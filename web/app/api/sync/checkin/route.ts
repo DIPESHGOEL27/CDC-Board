@@ -1,0 +1,74 @@
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { after } from "next/server";
+import { deliverEvents } from "@/lib/alerts/deliver";
+import { findDueReminders } from "@/lib/alerts/reminders";
+import { getDb } from "@/lib/db/client";
+import { contributorState, jobDetails, jobSightings, jobs } from "@/lib/db/schema";
+import { requireApiKeyUser } from "@/lib/session";
+import { acquireNoticesLease, getNoticesState } from "@/lib/sync/lease";
+import { consumeRateLimit } from "@/lib/sync/ratelimit";
+import { computeNextCheckinSec, effectiveFreshnessMin, freshnessFromEnv, isJobsDue } from "@/lib/sync/steering";
+
+const CHECKINS_PER_HOUR = 30;
+const STEERING_WINDOW_MIN = 60;
+const MAX_DETAILS_WANTED = 5;
+
+export async function POST(req: Request) {
+  const user = await requireApiKeyUser(req);
+  if (user instanceof Response) return user;
+
+  const db = getDb();
+  const now = new Date();
+  if (!(await consumeRateLimit(db, `checkin:${user.id}`, CHECKINS_PER_HOUR, 3600, now))) {
+    return Response.json({ error: "rate_limited", nextCheckinSec: 3600 }, { status: 429 });
+  }
+
+  const body = (await req.json().catch(() => ({}))) as { erpSession?: unknown };
+  const freshness = effectiveFreshnessMin(now, freshnessFromEnv());
+
+  await db
+    .insert(contributorState)
+    .values({ userId: user.id, lastCheckinAt: now })
+    .onConflictDoUpdate({ target: contributorState.userId, set: { lastCheckinAt: now } });
+  const recent = await db
+    .select({ userId: contributorState.userId })
+    .from(contributorState)
+    .where(gt(contributorState.lastCheckinAt, new Date(now.getTime() - STEERING_WINDOW_MIN * 60_000)));
+  const nextCheckinSec = computeNextCheckinSec(recent.length, STEERING_WINDOW_MIN, freshness, Math.random);
+
+  // Deadline reminders ride on check-in traffic (no frequent cron on Hobby).
+  after(async () => {
+    const reminders = await findDueReminders(db, now);
+    await deliverEvents(db, reminders, false, now);
+  });
+
+  if (body.erpSession !== true) {
+    return Response.json({
+      nextCheckinSec,
+      notices: { granted: false, contentHash: null },
+      jobs: { due: false, lastHash: null },
+      detailsWanted: [],
+    });
+  }
+
+  const lease = await acquireNoticesLease(db, user.id, now, freshness);
+  const state = await getNoticesState(db);
+  const [mine] = await db.select().from(contributorState).where(eq(contributorState.userId, user.id));
+  const detailsWanted = await db
+    .select({ jobKey: jobSightings.jobKey })
+    .from(jobSightings)
+    .innerJoin(jobs, eq(jobs.jobKey, jobSightings.jobKey))
+    .leftJoin(jobDetails, eq(jobDetails.jobKey, jobSightings.jobKey))
+    .where(and(eq(jobSightings.userId, user.id), isNull(jobDetails.jobKey)))
+    .orderBy(desc(jobs.resumeEnd))
+    .limit(MAX_DETAILS_WANTED);
+
+  return Response.json({
+    nextCheckinSec,
+    notices: lease.granted
+      ? { granted: true, leaseId: lease.leaseId, leaseExpiresAt: lease.expiresAt, contentHash: state?.contentHash ?? null }
+      : { granted: false, contentHash: state?.contentHash ?? null },
+    jobs: { due: isJobsDue(mine ?? null, now, freshness), lastHash: mine?.jobsLastHash ?? null },
+    detailsWanted: detailsWanted.map((d) => d.jobKey),
+  });
+}

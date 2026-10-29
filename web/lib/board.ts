@@ -1,0 +1,118 @@
+import { and, count, desc, eq, gt, ilike, or, type SQL } from "drizzle-orm";
+import type { Db } from "@/lib/db/client";
+import { jobDetails, jobSightings, jobStars, jobs, notices, syncState } from "@/lib/db/schema";
+
+export type JobStatus = "upcoming" | "open" | "closed" | "unknown";
+
+export function jobStatus(resumeStart: Date | null, resumeEnd: Date | null, now: Date): JobStatus {
+  if (!resumeEnd) return "unknown";
+  if (resumeStart && now < resumeStart) return "upcoming";
+  return now <= resumeEnd ? "open" : "closed";
+}
+
+export type BoardJob = {
+  jobKey: string;
+  year: string;
+  comId: string;
+  jnfId: string;
+  company: string;
+  profile: string;
+  ctc: number | null;
+  currency: string;
+  hasPPT: boolean;
+  hasJD: boolean;
+  resumeStart: string | null;
+  resumeEnd: string | null;
+  status: JobStatus;
+  verified: boolean;
+  sightings: number;
+  sighted: boolean;
+  starred: boolean;
+  detail: { formType: string; designation: string; description: string; fields: Record<string, string> } | null;
+};
+
+/** Every job with details, plus whether this user's extension has seen it / they starred it. */
+export async function listJobs(db: Db, userId: string, now = new Date()): Promise<BoardJob[]> {
+  const [rows, mySightings, myStars] = await Promise.all([
+    db.select().from(jobs).leftJoin(jobDetails, eq(jobDetails.jobKey, jobs.jobKey)).orderBy(desc(jobs.resumeEnd)),
+    db.select({ jobKey: jobSightings.jobKey }).from(jobSightings).where(eq(jobSightings.userId, userId)),
+    db.select({ jobKey: jobStars.jobKey }).from(jobStars).where(eq(jobStars.userId, userId)),
+  ]);
+  const sighted = new Set(mySightings.map((s) => s.jobKey));
+  const starred = new Set(myStars.map((s) => s.jobKey));
+
+  return rows.map(({ jobs: j, job_details: d }) => ({
+    jobKey: j.jobKey,
+    year: j.year,
+    comId: j.comId,
+    jnfId: j.jnfId,
+    company: j.company,
+    profile: j.profile,
+    ctc: j.ctc,
+    currency: j.currency,
+    hasPPT: j.hasPPT,
+    hasJD: j.hasJD,
+    resumeStart: j.resumeStart?.toISOString() ?? null,
+    resumeEnd: j.resumeEnd?.toISOString() ?? null,
+    status: jobStatus(j.resumeStart, j.resumeEnd, now),
+    verified: j.verified,
+    sightings: j.sightings,
+    sighted: sighted.has(j.jobKey),
+    starred: starred.has(j.jobKey),
+    detail: d ? { formType: d.formType, designation: d.designation, description: d.description, fields: d.fields } : null,
+  }));
+}
+
+export type NoticeQuery = { q?: string; type?: string; category?: string; page?: number; pageSize?: number; since?: Date };
+
+export async function listNotices(db: Db, query: NoticeQuery) {
+  const pageSize = Math.min(Math.max(query.pageSize ?? 50, 1), 500);
+  const page = Math.max(query.page ?? 1, 1);
+  const filters: SQL[] = [];
+  if (query.type) filters.push(eq(notices.type, query.type));
+  if (query.category) filters.push(eq(notices.category, query.category));
+  if (query.since) filters.push(gt(notices.firstSeenAt, query.since));
+  if (query.q) {
+    const like = `%${query.q.replace(/[%_\\]/g, "\\$&")}%`;
+    const text = or(ilike(notices.company, like), ilike(notices.content, like), ilike(notices.category, like));
+    if (text) filters.push(text);
+  }
+  const where = filters.length ? and(...filters) : undefined;
+
+  const [items, [{ total }]] = await Promise.all([
+    db
+      .select({
+        noticeKey: notices.noticeKey,
+        noticeId: notices.noticeId,
+        year: notices.year,
+        type: notices.type,
+        category: notices.category,
+        company: notices.company,
+        content: notices.content,
+        noticeAt: notices.noticeAt,
+        hasAttachments: notices.hasAttachments,
+        verified: notices.verified,
+      })
+      .from(notices)
+      .where(where)
+      .orderBy(desc(notices.noticeAt))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+    db.select({ total: count() }).from(notices).where(where),
+  ]);
+  return { items, total, page, pageSize };
+}
+
+export async function noticeFilterOptions(db: Db) {
+  const [types, categories] = await Promise.all([
+    db.selectDistinct({ v: notices.type }).from(notices).orderBy(notices.type),
+    db.selectDistinct({ v: notices.category }).from(notices).orderBy(notices.category),
+  ]);
+  return { types: types.map((t) => t.v).filter(Boolean), categories: categories.map((c) => c.v).filter(Boolean) };
+}
+
+/** When the community last refreshed the notice board. */
+export async function lastSyncedAt(db: Db): Promise<Date | null> {
+  const [row] = await db.select({ at: syncState.lastSuccessAt }).from(syncState).where(eq(syncState.kind, "notices"));
+  return row?.at ?? null;
+}

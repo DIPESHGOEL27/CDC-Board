@@ -1,0 +1,59 @@
+import { after } from "next/server";
+import { deliverEvents } from "@/lib/alerts/deliver";
+import { getDb } from "@/lib/db/client";
+import { requireApiKeyUser } from "@/lib/session";
+import { ingestJobDetail, ingestJobs, ingestNotices, type IngestResult } from "@/lib/sync/ingest";
+import { completeLease, ownsLease } from "@/lib/sync/lease";
+import { consumeRateLimit } from "@/lib/sync/ratelimit";
+import { readUploadBody } from "@/lib/sync/upload";
+
+const UPLOADS_PER_HOUR = 60;
+const KINDS = new Set(["notices", "jobs", "jobDetail"]);
+
+/**
+ * Body: gzip bytes of the raw ERP response. Headers: X-Kind, X-Sha256 (of the decompressed
+ * text), X-Lease-Id (notices), X-Job-Key (jobDetail).
+ */
+export async function POST(req: Request) {
+  const user = await requireApiKeyUser(req);
+  if (user instanceof Response) return user;
+
+  const db = getDb();
+  const now = new Date();
+  if (!(await consumeRateLimit(db, `upload:${user.id}`, UPLOADS_PER_HOUR, 3600, now))) {
+    return Response.json({ accepted: false, reason: "rate_limited" }, { status: 429 });
+  }
+
+  const kind = req.headers.get("x-kind") ?? "";
+  const sha256 = req.headers.get("x-sha256") ?? "";
+  if (!KINDS.has(kind) || !/^[0-9a-f]{64}$/i.test(sha256)) {
+    return Response.json({ accepted: false, reason: "bad_request" }, { status: 400 });
+  }
+
+  const leaseId = req.headers.get("x-lease-id") ?? "";
+  if (kind === "notices" && !(await ownsLease(db, leaseId, user.id, now))) {
+    return Response.json({ accepted: false, reason: "lease" }, { status: 409 });
+  }
+
+  const body = await readUploadBody(req, sha256);
+  if ("error" in body) {
+    return Response.json({ accepted: false, reason: body.error }, { status: body.error === "too_large" ? 413 : 400 });
+  }
+
+  let result: IngestResult;
+  if (kind === "notices") {
+    result = await ingestNotices(db, { userId: user.id, xml: body.text, sha256, bytes: body.bytes, now });
+    if (result.result === "accepted") await completeLease(db, leaseId, sha256.toLowerCase(), now);
+  } else if (kind === "jobs") {
+    result = await ingestJobs(db, { userId: user.id, xml: body.text, sha256: sha256.toLowerCase(), bytes: body.bytes, now });
+  } else {
+    const jobKey = req.headers.get("x-job-key") ?? "";
+    result = await ingestJobDetail(db, { userId: user.id, jobKey, html: body.text, sha256, bytes: body.bytes, now });
+  }
+
+  if (result.events.length) after(() => deliverEvents(db, result.events, result.summaryOnly, now));
+  return Response.json(
+    { accepted: result.result === "accepted", reason: result.reason, counts: result.counts },
+    { status: result.result === "accepted" ? 200 : 422 },
+  );
+}

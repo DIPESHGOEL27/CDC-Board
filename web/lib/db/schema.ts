@@ -206,3 +206,12 @@ export const rateLimits = pgTable(
   },
   (t) => [primaryKey({ columns: [t.key, t.windowStart] })],
 );
+
+/** Users removed by an admin: their keys are revoked and they can't sign in or upload again. */
+export const bannedUsers = pgTable("banned_users", {
+  userId: text("user_id").primaryKey(),
+  bannedAt: createdNow("banned_at"),
+  reason: text("reason").notNull().default(""),
+});
+
+export * from "./auth-schema";
