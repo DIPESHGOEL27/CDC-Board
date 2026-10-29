@@ -1,0 +1,208 @@
+// Shared tables hold only data that is identical for every student (spec §7).
+// Never add: ERP cookies, passwords, roll numbers, application status, raw upload bodies.
+import {
+  bigint,
+  bigserial,
+  boolean,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  serial,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
+
+const tstz = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+const createdNow = (name: string) => tstz(name).notNull().defaultNow();
+
+export const notices = pgTable(
+  "notices",
+  {
+    noticeKey: text("notice_key").primaryKey(),
+    noticeId: text("notice_id").notNull(),
+    year: text("year").notNull().default(""),
+    type: text("type").notNull().default(""),
+    category: text("category").notNull().default(""),
+    company: text("company").notNull().default(""),
+    content: text("content").notNull().default(""),
+    rawDateTime: text("raw_date_time").notNull(),
+    noticeAt: tstz("notice_at"),
+    hasAttachments: boolean("has_attachments").notNull().default(false),
+    firstSeenAt: createdNow("first_seen_at"),
+    lastSeenAt: createdNow("last_seen_at"),
+    firstContributorId: text("first_contributor_id").notNull(),
+    uploadId: bigint("upload_id", { mode: "number" }),
+    verified: boolean("verified").notNull().default(false),
+  },
+  (t) => [index("notices_notice_at_idx").on(t.noticeAt.desc())],
+);
+
+export const jobs = pgTable(
+  "jobs",
+  {
+    jobKey: text("job_key").primaryKey(),
+    year: text("year").notNull(),
+    comId: text("com_id").notNull(),
+    jnfId: text("jnf_id").notNull(),
+    company: text("company").notNull(),
+    profile: text("profile").notNull().default(""),
+    ctc: doublePrecision("ctc"),
+    currency: text("currency").notNull().default(""),
+    hasCompanyDetails: boolean("has_company_details").notNull().default(false),
+    hasPPT: boolean("has_ppt").notNull().default(false),
+    hasJD: boolean("has_jd").notNull().default(false),
+    resumeStart: tstz("resume_start"),
+    resumeEnd: tstz("resume_end"),
+    interviewDate: text("interview_date").notNull().default(""),
+    contract: text("contract").notNull().default(""),
+    firstSeenAt: createdNow("first_seen_at"),
+    lastSeenAt: createdNow("last_seen_at"),
+    firstContributorId: text("first_contributor_id").notNull(),
+    uploadId: bigint("upload_id", { mode: "number" }),
+    sightings: integer("sightings").notNull().default(0),
+    verified: boolean("verified").notNull().default(false),
+  },
+  (t) => [index("jobs_resume_end_idx").on(t.resumeEnd.desc())],
+);
+
+export const jobDetails = pgTable("job_details", {
+  jobKey: text("job_key")
+    .primaryKey()
+    .references(() => jobs.jobKey, { onDelete: "cascade" }),
+  formType: text("form_type").notNull().default(""),
+  designation: text("designation").notNull().default(""),
+  description: text("description").notNull().default(""),
+  fields: jsonb("fields").$type<Record<string, string>>().notNull().default({}),
+  fetchedAt: createdNow("fetched_at"),
+  contributorId: text("contributor_id").notNull(),
+  contentHash: text("content_hash").notNull(),
+  uploadId: bigint("upload_id", { mode: "number" }),
+});
+
+/** Which students' extensions have seen a job (= their eligibility). User-approved exception. */
+export const jobSightings = pgTable(
+  "job_sightings",
+  {
+    jobKey: text("job_key")
+      .notNull()
+      .references(() => jobs.jobKey, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    firstSeenAt: createdNow("first_seen_at"),
+  },
+  (t) => [primaryKey({ columns: [t.jobKey, t.userId] }), index("job_sightings_user_idx").on(t.userId)],
+);
+
+export const jobStars = pgTable(
+  "job_stars",
+  {
+    userId: text("user_id").notNull(),
+    jobKey: text("job_key")
+      .notNull()
+      .references(() => jobs.jobKey, { onDelete: "cascade" }),
+    createdAt: createdNow("created_at"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.jobKey] })],
+);
+
+/** Global notices lease (one row, kind = 'notices'). */
+export const syncState = pgTable("sync_state", {
+  kind: text("kind").primaryKey(),
+  lastSuccessAt: tstz("last_success_at"),
+  contentHash: text("content_hash"),
+  leaseId: text("lease_id"),
+  leaseHolder: text("lease_holder"),
+  leaseExpiresAt: tstz("lease_expires_at"),
+});
+
+export const contributorState = pgTable("contributor_state", {
+  userId: text("user_id").primaryKey(),
+  lastCheckinAt: tstz("last_checkin_at"),
+  jobsLastHash: text("jobs_last_hash"),
+  jobsLastUploadAt: tstz("jobs_last_upload_at"),
+});
+
+/** Provenance/audit. Never stores the uploaded body. */
+export const uploads = pgTable(
+  "uploads",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    userId: text("user_id").notNull(),
+    kind: text("kind").notNull(),
+    sha256: text("sha256").notNull(),
+    bytes: integer("bytes").notNull().default(0),
+    receivedAt: createdNow("received_at"),
+    result: text("result").notNull(),
+    reason: text("reason"),
+    counts: jsonb("counts").$type<{ new: number; updated: number }>().notNull().default({ new: 0, updated: 0 }),
+  },
+  (t) => [index("uploads_received_at_idx").on(t.receivedAt.desc())],
+);
+
+export const events = pgTable(
+  "events",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    type: text("type").notNull(),
+    refKey: text("ref_key").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull().default(""),
+    verified: boolean("verified").notNull().default(false),
+    createdAt: createdNow("created_at"),
+  },
+  (t) => [index("events_created_at_idx").on(t.createdAt.desc())],
+);
+
+export type PushPrefs = {
+  types: string[];
+  jobsScope: "eligible" | "all";
+  noticeTypes: string[];
+  companyContains: string;
+  minCtcLpa: number | null;
+};
+
+export const DEFAULT_PUSH_PREFS: PushPrefs = {
+  types: ["notice.new", "job.new", "job.window_changed", "deadline"],
+  jobsScope: "eligible",
+  noticeTypes: [],
+  companyContains: "",
+  minCtcLpa: null,
+};
+
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  id: serial("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  endpoint: text("endpoint").notNull().unique(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  kind: text("kind").$type<"web" | "extension">().notNull(),
+  prefs: jsonb("prefs").$type<PushPrefs>().notNull().default(DEFAULT_PUSH_PREFS),
+  createdAt: createdNow("created_at"),
+  lastSuccessAt: tstz("last_success_at"),
+  failureCount: integer("failure_count").notNull().default(0),
+  // Per-recipient circuit breaker: pushes sent in the current rolling hour window.
+  hourWindowStart: tstz("hour_window_start"),
+  hourCount: integer("hour_count").notNull().default(0),
+});
+
+export const deadlineAlertsSent = pgTable(
+  "deadline_alerts_sent",
+  {
+    jobKey: text("job_key").notNull(),
+    thresholdHours: integer("threshold_hours").notNull(),
+    sentAt: createdNow("sent_at"),
+  },
+  (t) => [primaryKey({ columns: [t.jobKey, t.thresholdHours] })],
+);
+
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    key: text("key").notNull(),
+    windowStart: tstz("window_start").notNull(),
+    count: integer("count").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.key, t.windowStart] })],
+);
