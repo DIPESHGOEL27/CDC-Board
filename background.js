@@ -1,4 +1,6 @@
 // Background service worker for CDC Notice Monitor
+importScripts("sync-config.js", "sync-core.js", "sync.js");
+
 class CDCNoticeMonitor {
   constructor() {
     this.monitoringInterval = null;
@@ -81,7 +83,10 @@ class CDCNoticeMonitor {
     if (typeof chrome !== "undefined" && chrome.alarms) {
       chrome.alarms.onAlarm.addListener((alarm) => {
         if (alarm.name === "checkNotices") {
-          this.checkForUpdates();
+          // Connected to the CDC Board: the board is the source, skip local ERP polling.
+          self.CDCSync.shouldSkipLocalPolling().then((skip) => {
+            if (!skip) this.checkForUpdates();
+          });
         }
       });
     } else {

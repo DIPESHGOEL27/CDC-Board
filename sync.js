@@ -1,0 +1,261 @@
+// Contributor mode: fetch ERP in this browser's own session and upload the data (never cookies)
+// to the CDC Board, when the server says it's this browser's turn. Loaded by background.js.
+(() => {
+  const { siteUrl, vapidPublicKey } = self.CDC_SYNC_CONFIG;
+  const ERP = "https://erp.iitkgp.ac.in/TrainingPlacementSSO";
+  const ALARM = "cdc-sync";
+  const STATE_KEY = "cdcSync";
+  const NO_SESSION_BACKOFF_MS = 15 * 60 * 1000;
+  const ERROR_BACKOFF_MS = 10 * 60 * 1000;
+  const SITE_FRESH_MS = 30 * 60 * 1000;
+  const LOCAL_POLL_MIN_MS = 15 * 60 * 1000;
+  const MAX_DETAILS = 5;
+  const VERSION = chrome.runtime.getManifest().version;
+
+  const gridUrl = (id) =>
+    `${ERP}/ERPMonitoring.htm?action=fetchData&jqqueryid=${id}&_search=false&nd=${Date.now()}` +
+    "&rows=500&page=1&sidx=&sord=asc&totalrows=500";
+
+  async function getState() {
+    const { [STATE_KEY]: state = {} } = await chrome.storage.local.get(STATE_KEY);
+    return { contributor: true, contributions: 0, ...state };
+  }
+
+  async function setState(patch) {
+    const current = await getState();
+    await chrome.storage.local.set({ [STATE_KEY]: { ...current, ...patch } });
+  }
+
+  async function api(path, { method = "GET", body, headers = {} } = {}) {
+    const { apiKey } = await getState();
+    const res = await fetch(`${siteUrl}${path}`, {
+      method,
+      body,
+      headers: { Authorization: `Bearer ${apiKey}`, ...headers },
+    });
+    if (res.status === 401) {
+      await setState({ apiKey: null }); // key revoked or banned
+      throw new Error("Disconnected: the board no longer accepts this extension's key");
+    }
+    await setState({ lastSiteContactAt: Date.now() });
+    return { ok: res.ok, status: res.status, data: await res.json().catch(() => ({})) };
+  }
+
+  const postJson = (path, payload) =>
+    api(path, { method: "POST", body: JSON.stringify(payload), headers: { "Content-Type": "application/json" } });
+
+  /** Service-worker fetch first; if ERP doesn't see a session there, fetch inside an open ERP tab. */
+  async function fetchErp(url) {
+    try {
+      const res = await fetch(url, { credentials: "include" });
+      const text = await res.text();
+      const kind = SyncCore.classifyErpResponse(text);
+      if (kind !== "no_session" && kind !== "unknown") return { text, kind };
+    } catch (err) {
+      console.warn("CDC sync: service-worker ERP fetch failed", err);
+    }
+    const tabs = await chrome.tabs.query({ url: "https://erp.iitkgp.ac.in/*" });
+    for (const tab of tabs) {
+      try {
+        const [result] = await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          func: async (u) => (await fetch(u, { credentials: "include" })).text(),
+          args: [url],
+        });
+        const text = typeof result?.result === "string" ? result.result : "";
+        const kind = SyncCore.classifyErpResponse(text);
+        if (kind !== "no_session" && kind !== "unknown") return { text, kind };
+      } catch (err) {
+        console.warn("CDC sync: in-tab ERP fetch failed", err);
+      }
+    }
+    return { text: "", kind: "no_session" };
+  }
+
+  async function upload(kind, text, extraHeaders = {}) {
+    const sha = await SyncCore.sha256Hex(text);
+    const body = await SyncCore.gzip(text);
+    return api("/api/sync/upload", {
+      method: "POST",
+      body,
+      headers: { "Content-Type": "application/octet-stream", "X-Kind": kind, "X-Sha256": sha, ...extraHeaders },
+    });
+  }
+
+  async function syncOrUnchanged(kind, text, knownHash, extraHeaders = {}, leaseId) {
+    const sha = await SyncCore.sha256Hex(text);
+    if (knownHash && sha === knownHash) return postJson("/api/sync/unchanged", { kind, leaseId, sha256: sha });
+    return upload(kind, text, extraHeaders);
+  }
+
+  /** Roll number comes from job data the existing job-board scraper stored locally; it's never uploaded. */
+  async function getRollNo() {
+    const { jobs = {} } = await chrome.storage.local.get("jobs");
+    const job = Object.values(jobs).find((j) => j && (j.rollNo || j.rollno));
+    return job ? job.rollNo || job.rollno : "";
+  }
+
+  async function runCycle() {
+    const state = await getState();
+    if (!state.apiKey || !state.contributor || Date.now() < (state.nextCheckinAt || 0)) return;
+    await setState({ nextCheckinAt: Date.now() + ERROR_BACKOFF_MS }); // overwritten on success
+
+    try {
+      const jobsGrid = await fetchErp(gridUrl(37));
+      const erpSession = jobsGrid.kind === "jobs_grid" || jobsGrid.kind === "empty_grid";
+      const { data: plan } = await postJson("/api/sync/checkin", { extVersion: VERSION, erpSession });
+      if (!erpSession) {
+        await setState({ nextCheckinAt: Date.now() + NO_SESSION_BACKOFF_MS, lastResult: "Not logged into ERP" });
+        return;
+      }
+      await setState({ nextCheckinAt: Date.now() + (plan.nextCheckinSec || 600) * 1000 });
+
+      let contributed = 0;
+      if (plan.notices?.granted) {
+        const notices = await fetchErp(gridUrl(54));
+        if (notices.kind === "notices_grid") {
+          await syncOrUnchanged("notices", notices.text, plan.notices.contentHash, { "X-Lease-Id": plan.notices.leaseId }, plan.notices.leaseId);
+          contributed += 1;
+        }
+      }
+      if (plan.jobs?.due) {
+        await syncOrUnchanged("jobs", SyncCore.redactJobListXml(jobsGrid.text), plan.jobs.lastHash);
+        contributed += 1;
+      }
+
+      const rollNo = await getRollNo();
+      for (const jobKey of (plan.detailsWanted || []).slice(0, MAX_DETAILS)) {
+        const parts = SyncCore.parseJobKey(jobKey);
+        if (!rollNo || !parts) break;
+        const url =
+          `${ERP}/JnfMoreDet.jsp?mode=jnfMoreDet&rollno=${encodeURIComponent(rollNo)}` +
+          `&year=${parts.year}&com_id=${parts.comId}&jnf_id=${parts.jnfId}`;
+        const detail = await fetchErp(url);
+        if (detail.kind !== "job_detail" || SyncCore.containsRollNumber(detail.text, rollNo)) continue;
+        await upload("jobDetail", detail.text, { "X-Job-Key": jobKey });
+        contributed += 1;
+      }
+
+      const after = await getState();
+      await setState({
+        lastResult: contributed ? `Contributed ${contributed} update(s)` : "Board already fresh",
+        lastContributionAt: contributed ? Date.now() : after.lastContributionAt,
+        contributions: after.contributions + contributed,
+      });
+    } catch (err) {
+      console.warn("CDC sync cycle failed", err);
+      await setState({ lastResult: `Error: ${err.message}` });
+    }
+  }
+
+  function base64UrlToBytes(value) {
+    const pad = "=".repeat((4 - (value.length % 4)) % 4);
+    return Uint8Array.from(atob((value + pad).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  }
+
+  async function subscribePush() {
+    if (!vapidPublicKey || !self.registration?.pushManager) return false;
+    try {
+      const sub =
+        (await self.registration.pushManager.getSubscription()) ||
+        (await self.registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: base64UrlToBytes(vapidPublicKey),
+        }));
+      const { ok } = await postJson("/api/push/subscribe", { subscription: sub.toJSON(), kind: "extension" });
+      return ok;
+    } catch (err) {
+      console.warn("CDC sync: push subscription failed", err);
+      return false;
+    }
+  }
+
+  async function connect() {
+    const redirectUri = chrome.identity.getRedirectURL();
+    const responseUrl = await chrome.identity.launchWebAuthFlow({
+      url: `${siteUrl}/extension/connect?redirect_uri=${encodeURIComponent(redirectUri)}`,
+      interactive: true,
+    });
+    const key = new URLSearchParams(new URL(responseUrl).hash.slice(1)).get("key");
+    if (!key) throw new Error("The board did not return a key");
+    await setState({ apiKey: key, contributor: true, nextCheckinAt: 0, lastResult: "Connected" });
+    await chrome.alarms.create(ALARM, { periodInMinutes: 1 });
+    const pushOk = await subscribePush();
+    runCycle();
+    return { pushOk };
+  }
+
+  async function disconnect() {
+    await setState({ apiKey: null, lastResult: "Disconnected" });
+    const sub = await self.registration?.pushManager?.getSubscription();
+    if (sub) await sub.unsubscribe();
+  }
+
+  /**
+   * Gate for the existing local ERP polling in background.js. Connected and the board was reachable
+   * recently: skip (the board is the source). Otherwise allow, but at most every 15 minutes.
+   */
+  async function shouldSkipLocalPolling() {
+    const state = await getState();
+    if (state.apiKey && Date.now() - (state.lastSiteContactAt || 0) < SITE_FRESH_MS) return true;
+    if (Date.now() - (state.lastLocalPollAt || 0) < LOCAL_POLL_MIN_MS) return true;
+    await setState({ lastLocalPollAt: Date.now() });
+    return false;
+  }
+
+  // Push from the board → desktop notification; clicking opens the board.
+  self.addEventListener("push", (event) => {
+    let data = {};
+    try {
+      data = event.data ? event.data.json() : {};
+    } catch {
+      data = { title: "CDC Board", body: event.data ? event.data.text() : "" };
+    }
+    const path = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/";
+    event.waitUntil(
+      chrome.notifications.create(`cdc-board:${Date.now()}:${path}`, {
+        type: "basic",
+        iconUrl: "icons/icon128.png",
+        title: data.title || "CDC Board",
+        message: data.body || "",
+      }),
+    );
+  });
+
+  chrome.notifications.onClicked.addListener((id) => {
+    if (!id.startsWith("cdc-board:")) return;
+    const path = id.split(":").slice(2).join(":") || "/";
+    chrome.tabs.create({ url: `${siteUrl}${path}` });
+    chrome.notifications.clear(id);
+  });
+
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === ALARM) runCycle();
+  });
+
+  chrome.runtime.onStartup.addListener(async () => {
+    if ((await getState()).apiKey) await chrome.alarms.create(ALARM, { periodInMinutes: 1 });
+  });
+
+  chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
+    const handlers = {
+      cdcSyncStatus: async () => ({ ...(await getState()), apiKey: undefined, connected: Boolean((await getState()).apiKey), siteUrl }),
+      cdcSyncConnect: connect,
+      cdcSyncDisconnect: disconnect,
+      cdcSyncSetContributor: async () => setState({ contributor: Boolean(request.enabled) }),
+      cdcSyncRunNow: async () => {
+        await setState({ nextCheckinAt: 0 });
+        await runCycle();
+        return getState().then((s) => ({ lastResult: s.lastResult }));
+      },
+    };
+    const handler = handlers[request?.action];
+    if (!handler) return false;
+    handler()
+      .then((result) => sendResponse({ success: true, ...(result || {}) }))
+      .catch((err) => sendResponse({ success: false, error: err.message }));
+    return true;
+  });
+
+  self.CDCSync = { shouldSkipLocalPolling, runCycle };
+})();

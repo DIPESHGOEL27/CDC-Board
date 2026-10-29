@@ -481,6 +481,21 @@
       </button>
     </div>
 
+    <section id="cdcSync" style="margin: 10px; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 12px">
+      <strong>Community CDC Board</strong>
+      <p id="cdcSyncStatus" style="margin: 6px 0">Checking…</p>
+      <label id="cdcSyncContributeRow" style="display: none; margin-bottom: 6px">
+        <input type="checkbox" id="cdcSyncContribute" /> Contribute ERP data (never cookies or your roll number)
+      </label>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap">
+        <button id="cdcSyncConnect" type="button">Connect to CDC Board</button>
+        <button id="cdcSyncRun" type="button" style="display: none">Sync now</button>
+        <button id="cdcSyncOpen" type="button" style="display: none">Open board</button>
+        <button id="cdcSyncDisconnect" type="button" style="display: none">Disconnect</button>
+      </div>
+    </section>
+
     <script src="popup.js"></script>
+    <script src="popup-sync.js"></script>
   </body>
 </html>
