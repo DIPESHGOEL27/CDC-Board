@@ -14,6 +14,9 @@ import {
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
+import { DEFAULT_PUSH_PREFS, type PushPrefs } from "@/lib/push-prefs";
+
+export { DEFAULT_PUSH_PREFS, type PushPrefs };
 
 const tstz = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 const createdNow = (name: string) => tstz(name).notNull().defaultNow();
@@ -154,22 +157,6 @@ export const events = pgTable(
   },
   (t) => [index("events_created_at_idx").on(t.createdAt.desc())],
 );
-
-export type PushPrefs = {
-  types: string[];
-  jobsScope: "eligible" | "all";
-  noticeTypes: string[];
-  companyContains: string;
-  minCtcLpa: number | null;
-};
-
-export const DEFAULT_PUSH_PREFS: PushPrefs = {
-  types: ["notice.new", "job.new", "job.window_changed", "deadline"],
-  jobsScope: "eligible",
-  noticeTypes: [],
-  companyContains: "",
-  minCtcLpa: null,
-};
 
 export const pushSubscriptions = pgTable("push_subscriptions", {
   id: serial("id").primaryKey(),

@@ -16,7 +16,8 @@ export function isAdmin(email: string): boolean {
 }
 
 export async function getSessionUser(): Promise<SessionUser | null> {
-  const session = await getAuth().api.getSession({ headers: await headers() });
+  const requestHeaders = await headers(); // first: marks the route dynamic before any DB access
+  const session = await getAuth().api.getSession({ headers: requestHeaders });
   if (!session) return null;
   const { id, email, name } = session.user;
   return { id, email, name, isAdmin: isAdmin(email) };
