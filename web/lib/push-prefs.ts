@@ -30,3 +30,15 @@ export function sanitizePrefs(input: unknown): PushPrefs {
     minCtcLpa: minCtc,
   };
 }
+
+// Browser push services. The server POSTs to subscription endpoints, so accept only these hosts.
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /(^|\.)push\.apple\.com$/, /\.notify\.windows\.com$/];
+
+export function isPushServiceEndpoint(endpoint: string): boolean {
+  try {
+    const url = new URL(endpoint);
+    return url.protocol === "https:" && !url.port && PUSH_HOSTS.some((re) => re.test(url.hostname));
+  } catch {
+    return false;
+  }
+}

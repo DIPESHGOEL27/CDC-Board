@@ -5,7 +5,7 @@ import { getDb } from "@/lib/db/client";
 import { uploads } from "@/lib/db/schema";
 import { formatIst } from "@/lib/format";
 import { requireUser } from "@/lib/session";
-import { BanButton, RevertButton } from "./AdminActions";
+import { BanButton, DeleteAccountButton, RevertButton } from "./AdminActions";
 
 export const metadata: Metadata = { title: "Admin" };
 export const dynamic = "force-dynamic";
@@ -48,6 +48,7 @@ export default async function AdminPage() {
                 <td className="mono small">{u.userId.slice(0, 10)}…</td>
                 <td>
                   {u.result === "accepted" && <RevertButton uploadId={u.id} />}
+                  <DeleteAccountButton userId={u.userId} />
                   <BanButton userId={u.userId} />
                 </td>
               </tr>

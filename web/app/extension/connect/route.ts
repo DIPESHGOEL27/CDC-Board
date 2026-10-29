@@ -1,4 +1,7 @@
+import { eq } from "drizzle-orm";
 import { getAuth } from "@/lib/auth";
+import { getDb } from "@/lib/db/client";
+import { apikey } from "@/lib/db/schema";
 import { getSessionUser } from "@/lib/session";
 
 const REDIRECT_PATTERN = /^https:\/\/([a-p]{32})\.chromiumapp\.org\/$/;
@@ -30,6 +33,8 @@ export async function GET(req: Request) {
     return Response.redirect(new URL(`/sign-in?next=${encodeURIComponent(back)}`, url.origin), 302);
   }
 
+  // One extension key per student: connecting again replaces (revokes) the previous one.
+  await getDb().delete(apikey).where(eq(apikey.referenceId, user.id));
   const created = await getAuth().api.createApiKey({
     body: { name: `extension ${new Date().toISOString().slice(0, 10)}`, userId: user.id },
   });

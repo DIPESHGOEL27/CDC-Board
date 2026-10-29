@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { deliverEvents } from "@/lib/alerts/deliver";
 import { findDueReminders } from "@/lib/alerts/reminders";
@@ -7,10 +7,15 @@ import { contributorState, jobDetails, jobSightings, jobs } from "@/lib/db/schem
 import { requireApiKeyUser } from "@/lib/session";
 import { acquireNoticesLease, getNoticesState } from "@/lib/sync/lease";
 import { consumeRateLimit } from "@/lib/sync/ratelimit";
-import { computeNextCheckinSec, effectiveFreshnessMin, freshnessFromEnv, isJobsDue } from "@/lib/sync/steering";
+import {
+  ACTIVE_WINDOW_MIN,
+  computeNextCheckinSec,
+  effectiveFreshnessMin,
+  freshnessFromEnv,
+  isJobsDue,
+} from "@/lib/sync/steering";
 
 const CHECKINS_PER_HOUR = 30;
-const STEERING_WINDOW_MIN = 60;
 const MAX_DETAILS_WANTED = 5;
 
 export async function POST(req: Request) {
@@ -26,15 +31,19 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as { erpSession?: unknown };
   const freshness = effectiveFreshnessMin(now, freshnessFromEnv());
 
-  await db
-    .insert(contributorState)
-    .values({ userId: user.id, lastCheckinAt: now })
-    .onConflictDoUpdate({ target: contributorState.userId, set: { lastCheckinAt: now } });
-  const recent = await db
+  const hasErpSession = body.erpSession === true;
+  if (hasErpSession) {
+    // Only contributors who can actually fetch ERP count toward steering.
+    await db
+      .insert(contributorState)
+      .values({ userId: user.id, lastCheckinAt: now })
+      .onConflictDoUpdate({ target: contributorState.userId, set: { lastCheckinAt: now } });
+  }
+  const active = await db
     .select({ userId: contributorState.userId })
     .from(contributorState)
-    .where(gt(contributorState.lastCheckinAt, new Date(now.getTime() - STEERING_WINDOW_MIN * 60_000)));
-  const nextCheckinSec = computeNextCheckinSec(recent.length, STEERING_WINDOW_MIN, freshness, Math.random);
+    .where(gt(contributorState.lastCheckinAt, new Date(now.getTime() - ACTIVE_WINDOW_MIN * 60_000)));
+  const nextCheckinSec = computeNextCheckinSec(active.length, freshness, Math.random);
 
   // Deadline reminders ride on check-in traffic (no frequent cron on Hobby).
   after(async () => {
@@ -42,7 +51,7 @@ export async function POST(req: Request) {
     await deliverEvents(db, reminders, false, now);
   });
 
-  if (body.erpSession !== true) {
+  if (!hasErpSession) {
     return Response.json({
       nextCheckinSec,
       notices: { granted: false, contentHash: null },
@@ -60,7 +69,7 @@ export async function POST(req: Request) {
     .innerJoin(jobs, eq(jobs.jobKey, jobSightings.jobKey))
     .leftJoin(jobDetails, eq(jobDetails.jobKey, jobSightings.jobKey))
     .where(and(eq(jobSightings.userId, user.id), isNull(jobDetails.jobKey)))
-    .orderBy(desc(jobs.resumeEnd))
+    .orderBy(sql`${jobs.resumeEnd} desc nulls last`)
     .limit(MAX_DETAILS_WANTED);
 
   return Response.json({

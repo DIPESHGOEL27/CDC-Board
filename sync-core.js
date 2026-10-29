@@ -18,18 +18,25 @@
     return "unknown";
   }
 
-  /**
-   * Blanks the student's own Application status (9th cell, index 8) in every job row.
-   * Everything else stays byte-identical so the server can still parse the raw grid.
-   */
-  function redactJobListXml(xml) {
+  /** Blanks one cell in every grid row; everything else stays byte-identical for the server's parser. */
+  function blankCell(xml, cellIndex) {
     return xml.replace(/<row\b[^>]*>[\s\S]*?<\/row>/g, (row) => {
       let index = -1;
       return row.replace(/<cell>[\s\S]*?<\/cell>/g, (cell) => {
         index += 1;
-        return index === 8 ? "<cell><![CDATA[]]></cell>" : cell;
+        return index === cellIndex ? "<cell><![CDATA[]]></cell>" : cell;
       });
     });
+  }
+
+  /** Job grid: removes the student's own Application status (cell index 8). */
+  function redactJobListXml(xml) {
+    return blankCell(xml, 8);
+  }
+
+  /** Notice grid: removes the hidden noticeBy column (cell index 5), the posting student's roll number. */
+  function redactNoticesXml(xml) {
+    return blankCell(xml, 5);
   }
 
   async function sha256Hex(text) {
@@ -52,5 +59,5 @@
     return match ? { year: match[1], comId: match[2], jnfId: match[3] } : null;
   }
 
-  return { classifyErpResponse, redactJobListXml, sha256Hex, gzip, containsRollNumber, parseJobKey };
+  return { classifyErpResponse, redactJobListXml, redactNoticesXml, sha256Hex, gzip, containsRollNumber, parseJobKey };
 });

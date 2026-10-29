@@ -88,9 +88,13 @@ export async function ingestNotices(
   const state = await getNoticesState(db);
   if (state?.lastSuccessAt && args.now < state.lastSuccessAt) return reject(db, meta, "stale");
 
-  const stored = await db.select({ key: notices.noticeKey }).from(notices);
+  const stored = await db.select({ key: notices.noticeKey, lastSeenAt: notices.lastSeenAt }).from(notices);
   const storedKeys = new Set(stored.map((s) => s.key));
-  if (!checkNoticeCoverage(storedKeys, records).ok) return reject(db, meta, "coverage");
+  // Coverage is measured against the latest accepted board only: rows present in an accepted upload all
+  // share its timestamp, so a notice CDC deactivated costs coverage once instead of forever.
+  const latest = stored.reduce((max, s) => Math.max(max, s.lastSeenAt.getTime()), 0);
+  const latestKeys = new Set(stored.filter((s) => s.lastSeenAt.getTime() === latest).map((s) => s.key));
+  if (!checkNoticeCoverage(latestKeys, records).ok) return reject(db, meta, "coverage");
 
   const summaryOnly =
     storedKeys.size === 0 ||

@@ -51,10 +51,12 @@ describe("planFanout", () => {
     expect(planFanout([noticeEvent(1)], [sub(1, "u1")], none, none, new Map([[1, 20]]), false)).toHaveLength(0);
   });
 
-  it("sends exactly one summary per subscription in summary mode", () => {
+  it("in summary mode sends one summary, only to subscribers who want at least one of the events", () => {
     const evts = Array.from({ length: 3 }, (_, i) => noticeEvent(i));
-    const messages = planFanout(evts, [sub(1, "u1"), sub(2, "u2")], none, none, new Map(), true);
-    expect(messages.map((m) => m.subId)).toEqual([1, 2]);
+    const deadlinesOnly = sub(2, "u2", { types: ["deadline"] });
+    const messages = planFanout(evts, [sub(1, "u1"), deadlinesOnly], none, none, new Map(), true);
+    expect(messages.map((m) => m.subId)).toEqual([1]);
+    expect(messages[0].body).toContain("3 new updates");
   });
 
   it("respects a notice-type filter", () => {

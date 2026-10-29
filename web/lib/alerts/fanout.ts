@@ -71,7 +71,7 @@ export function planFanout(
 
     const sighted = eligibility.get(sub.userId) ?? none;
     const starred = stars.get(sub.userId) ?? none;
-    const matched = summaryOnly ? events : events.filter((e) => wants(e, sub, sighted, starred));
+    const matched = events.filter((e) => wants(e, sub, sighted, starred));
     if (!matched.length) continue;
 
     if (summaryOnly || matched.length > MAX_PER_INGEST || sentSoFar + matched.length > MAX_PER_HOUR) {

@@ -1,0 +1,5 @@
+# Normalise line endings in the repository (the working copy follows the platform).
+* text=auto
+*.png binary
+*.ico binary
+*.xlsx binary

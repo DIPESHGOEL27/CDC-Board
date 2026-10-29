@@ -30,6 +30,12 @@ export async function findDueReminders(db: Db, now: Date): Promise<IngestEvent[]
       const tightest = applicable[applicable.length - 1];
       if (tightest === undefined || sentSet.has(`${job.jobKey}|${tightest}`)) continue;
 
+      const claimed = await tx
+        .insert(deadlineAlertsSent)
+        .values({ jobKey: job.jobKey, thresholdHours: tightest, sentAt: now })
+        .onConflictDoNothing()
+        .returning({ jobKey: deadlineAlertsSent.jobKey });
+      if (!claimed.length) continue;
       await tx
         .insert(deadlineAlertsSent)
         .values(applicable.map((t) => ({ jobKey: job.jobKey, thresholdHours: t, sentAt: now })))

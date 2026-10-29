@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db/client";
 import { apikey, contributorState, uploads } from "@/lib/db/schema";
 import { timeAgo } from "@/lib/format";
 import { requireUser } from "@/lib/session";
+import { RevokeAllButton } from "./RevokeAllButton";
 
 export const metadata: Metadata = { title: "Extension" };
 export const dynamic = "force-dynamic";
@@ -52,9 +53,10 @@ export default async function ExtensionPage() {
             <span className="mono">{contributions.n}</span> uploads · last check-in {timeAgo(mine?.lastCheckinAt ?? null)}
           </p>
           <p className="small muted">
-            Signing out of the extension or banning by an admin revokes its key. Lost a laptop? Contact an admin to
-            revoke all your keys.
+            Disconnecting in the extension revokes its key, and connecting again replaces the old one. Lost a laptop?
+            Revoke every key here.
           </p>
+          <RevokeAllButton />
         </section>
       </div>
     </>

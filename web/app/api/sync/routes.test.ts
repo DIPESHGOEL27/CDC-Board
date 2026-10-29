@@ -1,23 +1,26 @@
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setDbForTests } from "@/lib/db/client";
-import { contributorState } from "@/lib/db/schema";
+import { apikey, contributorState, pushSubscriptions } from "@/lib/db/schema";
 import { sha256Hex } from "@/lib/sync/upload";
 import { createTestDb, type TestDb } from "@/test/db";
 
 // API keys are verified by Better Auth; here "Bearer key-<user>" authenticates <user>.
-vi.mock("@/lib/session", () => ({
-  requireApiKeyUser: async (req: Request) => {
+vi.mock("@/lib/session", () => {
+  const fromKey = async (req: Request) => {
     const user = req.headers.get("authorization")?.match(/^Bearer key-(.+)$/)?.[1];
-    return user ? { id: user } : Response.json({ error: "unauthorized" }, { status: 401 });
-  },
-}));
+    return user ? { id: user, keyId: `kid-${user}` } : Response.json({ error: "unauthorized" }, { status: 401 });
+  };
+  return { requireApiKeyUser: fromKey, requireReader: fromKey };
+});
 vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<object>()), after: () => {} }));
 
 const { POST: checkin } = await import("./checkin/route");
 const { POST: upload } = await import("./upload/route");
 const { POST: unchanged } = await import("./unchanged/route");
 const { GET: cron } = await import("../cron/daily/route");
+const { POST: revoke } = await import("../extension/revoke/route");
+const { POST: subscribe } = await import("../push/subscribe/route");
 
 const req = (url: string, user: string | null, init: RequestInit = {}) =>
   new Request(`http://x${url}`, {
@@ -72,6 +75,30 @@ describe("sync routes", () => {
     await t.db.insert(contributorState).values({ userId: "a", jobsLastHash: "a".repeat(64) });
     const res = await unchanged(req("/api/sync/unchanged", "a", json({ kind: "jobs", sha256: "b".repeat(64) })));
     expect(res.status).toBe(409);
+  });
+
+  it("doesn't count a check-in without an ERP session toward steering", async () => {
+    await checkin(req("/api/sync/checkin", "a", json({ erpSession: false })));
+    expect(await t.db.select().from(contributorState)).toHaveLength(0);
+  });
+
+  it("lets an extension revoke its own key", async () => {
+    const now = new Date();
+    await t.db.insert(apikey).values({ id: "kid-a", referenceId: "a", key: "hashed", createdAt: now, updatedAt: now });
+    const res = await revoke(req("/api/extension/revoke", "a"));
+    expect(res.status).toBe(200);
+    expect(await t.db.select().from(apikey)).toHaveLength(0);
+  });
+
+  it("only accepts push endpoints on known push services", async () => {
+    const keys = { p256dh: "k", auth: "a" };
+    const bad = await subscribe(req("/api/push/subscribe", "a", json({ subscription: { endpoint: "https://evil.example/x", keys } })));
+    expect(bad.status).toBe(400);
+    const good = await subscribe(
+      req("/api/push/subscribe", "a", json({ subscription: { endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys } })),
+    );
+    expect(good.status).toBe(200);
+    expect(await t.db.select().from(pushSubscriptions)).toHaveLength(1);
   });
 
   it("protects the cron route with CRON_SECRET", async () => {

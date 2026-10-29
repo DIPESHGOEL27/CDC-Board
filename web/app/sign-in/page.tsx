@@ -1,14 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { safeNext } from "@/lib/safe-next";
 import { GoogleButton } from "./GoogleButton";
 
 export const metadata: Metadata = { title: "Sign in" };
-
-/** Only same-site relative paths are allowed as the post-sign-in destination. */
-function safeNext(value: string | string[] | undefined): string {
-  const next = typeof value === "string" ? value : "/";
-  return next.startsWith("/") && !next.startsWith("//") ? next : "/";
-}
 
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
   const sp = await searchParams;

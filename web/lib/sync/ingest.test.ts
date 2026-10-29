@@ -73,6 +73,13 @@ describe("ingestNotices", () => {
     expect(result).toMatchObject({ result: "rejected", reason: "coverage" });
   });
 
+  it("measures coverage against the latest accepted board, so removed notices don't block sync forever", async () => {
+    await ingest(NOTICES); // 150 stored
+    expect((await ingest(grid(rows(NOTICES).slice(10)), "user-a", at(5))).result).toBe("accepted"); // 140
+    // 130 is 93% of the latest board (140) but only 87% of everything ever stored (150).
+    expect((await ingest(grid(rows(NOTICES).slice(20)), "user-a", at(10))).result).toBe("accepted");
+  });
+
   it("ignores an upload older than the last successful sync", async () => {
     await t.db.insert(syncState).values({ kind: "notices", lastSuccessAt: at(10) });
     const result = await ingest(NOTICES, "user-a", NOW);

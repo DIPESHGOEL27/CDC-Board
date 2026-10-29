@@ -32,7 +32,11 @@ export default function PrivacyPage() {
       </ul>
 
       <h2>Deleting your data</h2>
-      <p>Ask an admin to delete your account: your sessions, extension keys, sightings, stars and alert subscriptions are removed.</p>
+      <p>
+        Ask an admin to delete your account: your Google sign-in record, sessions, extension keys, sightings, stars,
+        alert subscriptions and contribution state are removed. Notices and job postings you helped sync stay on the
+        board, because they are CDC&apos;s, not yours. You can revoke your extension keys yourself on the Extension page.
+      </p>
     </main>
   );
 }

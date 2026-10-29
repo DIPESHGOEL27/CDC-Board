@@ -5,7 +5,7 @@
   const ERP = "https://erp.iitkgp.ac.in/TrainingPlacementSSO";
   const ALARM = "cdc-sync";
   const STATE_KEY = "cdcSync";
-  const NO_SESSION_BACKOFF_MS = 15 * 60 * 1000;
+  const NO_SESSION_BACKOFF_MS = [15 * 60 * 1000, 60 * 60 * 1000, 6 * 60 * 60 * 1000];
   const ERROR_BACKOFF_MS = 10 * 60 * 1000;
   const SITE_FRESH_MS = 30 * 60 * 1000;
   const LOCAL_POLL_MIN_MS = 15 * 60 * 1000;
@@ -33,8 +33,8 @@
       body,
       headers: { Authorization: `Bearer ${apiKey}`, ...headers },
     });
-    if (res.status === 401) {
-      await setState({ apiKey: null }); // key revoked or banned
+    if (res.status === 401 || res.status === 403) {
+      await setState({ apiKey: null }); // key revoked, or account banned
       throw new Error("Disconnected: the board no longer accepts this extension's key");
     }
     await setState({ lastSiteContactAt: Date.now() });
@@ -103,24 +103,28 @@
     try {
       const jobsGrid = await fetchErp(gridUrl(37));
       const erpSession = jobsGrid.kind === "jobs_grid" || jobsGrid.kind === "empty_grid";
-      const { data: plan } = await postJson("/api/sync/checkin", { extVersion: VERSION, erpSession });
       if (!erpSession) {
-        await setState({ nextCheckinAt: Date.now() + NO_SESSION_BACKOFF_MS, lastResult: "Not logged into ERP" });
+        // Not logged into ERP: don't check in at all; back off 15 min, then 1 h, then 6 h.
+        const streak = (state.noSessionStreak || 0) + 1;
+        const wait = NO_SESSION_BACKOFF_MS[Math.min(streak, NO_SESSION_BACKOFF_MS.length) - 1];
+        await setState({ nextCheckinAt: Date.now() + wait, noSessionStreak: streak, lastResult: "Not logged into ERP" });
         return;
       }
-      await setState({ nextCheckinAt: Date.now() + (plan.nextCheckinSec || 600) * 1000 });
+      const { data: plan } = await postJson("/api/sync/checkin", { extVersion: VERSION, erpSession });
+      await setState({ nextCheckinAt: Date.now() + (plan.nextCheckinSec || 600) * 1000, noSessionStreak: 0 });
 
       let contributed = 0;
       if (plan.notices?.granted) {
         const notices = await fetchErp(gridUrl(54));
         if (notices.kind === "notices_grid") {
-          await syncOrUnchanged("notices", notices.text, plan.notices.contentHash, { "X-Lease-Id": plan.notices.leaseId }, plan.notices.leaseId);
-          contributed += 1;
+          const text = SyncCore.redactNoticesXml(notices.text);
+          const { ok } = await syncOrUnchanged("notices", text, plan.notices.contentHash, { "X-Lease-Id": plan.notices.leaseId }, plan.notices.leaseId);
+          if (ok) contributed += 1;
         }
       }
       if (plan.jobs?.due) {
-        await syncOrUnchanged("jobs", SyncCore.redactJobListXml(jobsGrid.text), plan.jobs.lastHash);
-        contributed += 1;
+        const { ok } = await syncOrUnchanged("jobs", SyncCore.redactJobListXml(jobsGrid.text), plan.jobs.lastHash);
+        if (ok) contributed += 1;
       }
 
       const rollNo = await getRollNo();
@@ -132,8 +136,8 @@
           `&year=${parts.year}&com_id=${parts.comId}&jnf_id=${parts.jnfId}`;
         const detail = await fetchErp(url);
         if (detail.kind !== "job_detail" || SyncCore.containsRollNumber(detail.text, rollNo)) continue;
-        await upload("jobDetail", detail.text, { "X-Job-Key": jobKey });
-        contributed += 1;
+        const { ok } = await upload("jobDetail", detail.text, { "X-Job-Key": jobKey });
+        if (ok) contributed += 1;
       }
 
       const after = await getState();
@@ -186,6 +190,12 @@
   }
 
   async function disconnect() {
+    try {
+      await api("/api/extension/revoke", { method: "POST" });
+    } catch (err) {
+      console.warn("CDC sync: could not revoke the key on the board", err);
+    }
+    await chrome.alarms.clear(ALARM);
     await setState({ apiKey: null, lastResult: "Disconnected" });
     const sub = await self.registration?.pushManager?.getSubscription();
     if (sub) await sub.unsubscribe();
@@ -233,9 +243,13 @@
     if (alarm.name === ALARM) runCycle();
   });
 
-  chrome.runtime.onStartup.addListener(async () => {
-    if ((await getState()).apiKey) await chrome.alarms.create(ALARM, { periodInMinutes: 1 });
-  });
+  async function ensureAlarm() {
+    if (!(await getState()).apiKey) return;
+    if (!(await chrome.alarms.get(ALARM))) await chrome.alarms.create(ALARM, { periodInMinutes: 1 });
+  }
+  chrome.runtime.onStartup.addListener(ensureAlarm);
+  chrome.runtime.onInstalled.addListener(ensureAlarm); // updates clear alarms
+  ensureAlarm();
 
   chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
     const handlers = {

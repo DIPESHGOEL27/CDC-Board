@@ -39,18 +39,19 @@ export async function requireAdmin(): Promise<SessionUser | Response> {
 }
 
 /** For extension endpoints: Authorization: Bearer <api key>. */
-export async function requireApiKeyUser(req: Request): Promise<{ id: string } | Response> {
+export async function requireApiKeyUser(req: Request): Promise<{ id: string; keyId: string } | Response> {
   const header = req.headers.get("authorization") ?? "";
   const key = header.match(/^Bearer\s+(\S+)$/i)?.[1];
   if (!key) return Response.json({ error: "unauthorized" }, { status: 401 });
 
   const result = await getAuth().api.verifyApiKey({ body: { key } });
   const userId = result.valid ? result.key?.referenceId : null;
-  if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
+  const keyId = result.valid ? result.key?.id : null;
+  if (!userId || !keyId) return Response.json({ error: "unauthorized" }, { status: 401 });
 
   const banned = await getDb().select().from(bannedUsers).where(eq(bannedUsers.userId, userId));
   if (banned.length) return Response.json({ error: "forbidden" }, { status: 403 });
-  return { id: userId };
+  return { id: userId, keyId };
 }
 
 /** Session cookie or API key — for read endpoints shared by the website and the extension. */

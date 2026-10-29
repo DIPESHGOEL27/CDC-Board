@@ -18,17 +18,16 @@ export function effectiveFreshnessMin(now: Date, base: number): number {
   return istMinutes < 7 * 60 ? base * NIGHT_MULTIPLIER : base;
 }
 
+/** Window for counting active contributors; longer than the max interval so slow checkers still count. */
+export const ACTIVE_WINDOW_MIN = 24 * 60;
+
 /**
- * @param recentCheckins distinct contributors who checked in within the last `windowMin` minutes
+ * Each of N active contributors checks in every N × freshness, so the network as a whole checks in
+ * about once per freshness window (clamped to [5 min, 6 h], jittered ±30%).
+ * @param activeContributors distinct contributors with an ERP session seen in the last ACTIVE_WINDOW_MIN
  */
-export function computeNextCheckinSec(
-  recentCheckins: number,
-  windowMin: number,
-  freshnessMin: number,
-  rand: () => number,
-): number {
-  const targetPerWindow = Math.max(windowMin / freshnessMin, 1);
-  const perClient = freshnessMin * 60 * Math.max(1, recentCheckins / targetPerWindow);
+export function computeNextCheckinSec(activeContributors: number, freshnessMin: number, rand: () => number): number {
+  const perClient = freshnessMin * 60 * Math.max(1, activeContributors);
   const jittered = perClient * (0.7 + 0.6 * rand());
   return Math.round(Math.min(MAX_CHECKIN_SEC, Math.max(MIN_CHECKIN_SEC, jittered)));
 }

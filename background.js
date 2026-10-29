@@ -1573,6 +1573,8 @@ const monitor = new CDCNoticeMonitor();
 
 // Handle messages from popup and content scripts
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  // Contributor-mode messages are answered by sync.js; don't reply "Unknown action" first.
+  if (typeof request?.action === "string" && request.action.startsWith("cdcSync")) return false;
   switch (request.action) {
     case "startMonitoring":
       monitor.startMonitoring().then(() => {

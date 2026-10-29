@@ -1,5 +1,6 @@
 import { getDb } from "@/lib/db/client";
 import { pushSubscriptions } from "@/lib/db/schema";
+import { isPushServiceEndpoint } from "@/lib/push-prefs";
 import { requireReader } from "@/lib/session";
 
 type Body = {
@@ -16,7 +17,7 @@ export async function POST(req: Request) {
   const endpoint = body.subscription?.endpoint ?? "";
   const { p256dh = "", auth = "" } = body.subscription?.keys ?? {};
   const kind = body.kind === "extension" ? "extension" : "web";
-  if (!/^https:\/\//.test(endpoint) || !p256dh || !auth) {
+  if (!isPushServiceEndpoint(endpoint) || !p256dh || !auth) {
     return Response.json({ ok: false, error: "invalid subscription" }, { status: 400 });
   }
 

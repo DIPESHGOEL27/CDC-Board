@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { parseJobListXml } from "@/lib/erp/jobs";
+import { parseNoticesXml } from "@/lib/erp/notices";
 
 // The extension's plain-JS helpers (UMD), tested here because the extension has no test runner.
 const SyncCore = createRequire(import.meta.url)("../../sync-core.js");
@@ -21,6 +22,14 @@ describe("extension sync-core", () => {
     expect(redacted).not.toContain("CDATA[Y]");
     expect(redacted).toBe(read("jobs.xml"));
     expect(parseJobListXml(redacted)).toHaveLength(62);
+  });
+
+  it("blanks the hidden noticeBy roll number in notice rows", () => {
+    const withRoll = read("notices.xml").replaceAll("<cell><![CDATA[REDACTED]]></cell>", "<cell><![CDATA[22CE3FP26]]></cell>");
+    expect(withRoll).toContain("22CE3FP26");
+    const redacted = SyncCore.redactNoticesXml(withRoll);
+    expect(redacted).not.toContain("22CE3FP26");
+    expect(parseNoticesXml(redacted)).toHaveLength(150);
   });
 
   it("classifies ERP responses like the server does", () => {

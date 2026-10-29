@@ -31,6 +31,24 @@ export function RevertButton({ uploadId }: { uploadId: number }) {
   );
 }
 
+export function DeleteAccountButton({ userId }: { userId: string }) {
+  const { busy, run } = useAction();
+  return (
+    <button
+      type="button"
+      className="btn ghost"
+      disabled={busy}
+      onClick={() =>
+        run("Delete this account and everything tied to it (keys, sightings, stars, alerts)? They can sign up again.", `/api/admin/users/${encodeURIComponent(userId)}`, {
+          method: "DELETE",
+        })
+      }
+    >
+      Delete account
+    </button>
+  );
+}
+
 export function BanButton({ userId }: { userId: string }) {
   const { busy, run } = useAction();
   return (
