@@ -1,0 +1,1326 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>CDC Notice Board Monitor - Events & Notices</title>
+    <style>
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        margin: 0;
+        padding: 20px;
+        background: linear-gradient(
+          135deg,
+          #1a1a2e 0%,
+          #16213e 50%,
+          #0f3460 100%
+        );
+        min-height: 100vh;
+        color: #e8eaed;
+      }
+
+      .container {
+        max-width: 1200px;
+        margin: 0 auto;
+      }
+
+      .header {
+        text-align: center;
+        margin-bottom: 30px;
+      }
+
+      .header h1 {
+        margin: 0;
+        font-size: 28px;
+        font-weight: 600;
+      }
+
+      .header p {
+        margin: 10px 0 0 0;
+        font-size: 16px;
+        opacity: 0.9;
+      }
+
+      .tabs {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 20px;
+        justify-content: center;
+      }
+
+      .tab {
+        padding: 10px 20px;
+        border: none;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.1);
+        color: white;
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 500;
+        transition: all 0.2s ease;
+      }
+
+      .tab.active {
+        background: rgba(255, 255, 255, 0.2);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+      }
+
+      .tab:hover {
+        background: rgba(255, 255, 255, 0.15);
+      }
+
+      .section {
+        display: none;
+      }
+
+      .section.active {
+        display: block;
+      }
+
+      .card {
+        background: rgba(45, 55, 75, 0.9);
+        border-radius: 16px;
+        padding: 24px;
+        margin-bottom: 20px;
+        backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        transition: all 0.3s ease;
+      }
+
+      .card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+        border-color: rgba(255, 255, 255, 0.2);
+      }
+
+      .event-card {
+        border-left: 4px solid #00bcd4;
+        background: rgba(0, 188, 212, 0.05);
+      }
+
+      .notice-card {
+        border-left: 4px solid #3f51b5;
+        background: rgba(63, 81, 181, 0.05);
+      }
+
+      .full-content-card {
+        border-left: 4px solid #9c27b0;
+        background: rgba(156, 39, 176, 0.05);
+      }
+
+      .card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 15px;
+      }
+
+      .card-title {
+        font-size: 18px;
+        font-weight: 600;
+        margin: 0;
+        flex: 1;
+        color: #f8f9fa;
+      }
+
+      .card-meta {
+        display: flex;
+        gap: 15px;
+        font-size: 12px;
+        opacity: 0.9;
+        margin-bottom: 15px;
+        color: #adb5bd;
+      }
+
+      .meta-item {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .meta-item.date-time {
+        background: linear-gradient(45deg, #ff6b6b, #4ecdc4);
+        color: #fff;
+        padding: 4px 8px;
+        border-radius: 12px;
+        font-weight: 600;
+        font-size: 11px;
+        box-shadow: 0 2px 8px rgba(255, 107, 107, 0.3);
+      }
+
+      .meta-item.company {
+        background: rgba(52, 152, 219, 0.2);
+        color: #3498db;
+        padding: 4px 8px;
+        border-radius: 8px;
+        font-weight: 500;
+        border: 1px solid rgba(52, 152, 219, 0.3);
+      }
+
+      .meta-item.type {
+        background: rgba(155, 89, 182, 0.2);
+        color: #9b59b6;
+        padding: 4px 8px;
+        border-radius: 8px;
+        font-weight: 500;
+        border: 1px solid rgba(155, 89, 182, 0.3);
+      }
+
+      .card-content {
+        font-size: 14px;
+        line-height: 1.7;
+        margin-bottom: 15px;
+        max-height: none;
+        overflow: visible;
+        color: #e9ecef;
+      }
+
+      .notice-content {
+        white-space: pre-wrap;
+        word-wrap: break-word;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        color: #e9ecef;
+      }
+
+      .content-actions {
+        border-top: 1px solid rgba(255, 255, 255, 0.15);
+        padding-top: 15px;
+        margin-top: 15px;
+      }
+
+      .notice-card .card-header {
+        border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+        padding-bottom: 15px;
+        margin-bottom: 15px;
+      }
+
+      .status-indicator {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 10px;
+        border-radius: 12px;
+        font-size: 10px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+      }
+
+      .status-full-content {
+        background: linear-gradient(45deg, #00c851, #26a69a);
+        color: #fff;
+        box-shadow: 0 2px 8px rgba(0, 200, 81, 0.3);
+      }
+
+      .status-summary-only {
+        background: linear-gradient(45deg, #ffbb33, #ff8800);
+        color: #fff;
+        box-shadow: 0 2px 8px rgba(255, 187, 51, 0.3);
+      }
+
+      .card-actions .btn {
+        margin-right: 8px;
+        margin-bottom: 8px;
+      }
+
+      .full-content-card {
+        border-left: 4px solid #9c27b0;
+      }
+
+      .full-content-display {
+        max-height: 500px;
+        overflow-y: auto;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 12px;
+        padding: 20px;
+        background: rgba(30, 39, 52, 0.8);
+        margin-bottom: 15px;
+        backdrop-filter: blur(10px);
+      }
+
+      .full-content-display::-webkit-scrollbar {
+        width: 8px;
+      }
+
+      .full-content-display::-webkit-scrollbar-track {
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 4px;
+      }
+
+      .full-content-display::-webkit-scrollbar-thumb {
+        background: linear-gradient(45deg, #667eea, #764ba2);
+        border-radius: 4px;
+      }
+
+      .full-content-display::-webkit-scrollbar-thumb:hover {
+        background: linear-gradient(45deg, #764ba2, #667eea);
+      }
+
+      .full-content-display p {
+        margin: 12px 0;
+        line-height: 1.7;
+        color: #e9ecef;
+      }
+
+      .full-content-display strong {
+        color: #00bcd4;
+        font-weight: 600;
+      }
+
+      .card-actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .btn {
+        padding: 10px 18px;
+        border: none;
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        letter-spacing: 0.3px;
+      }
+
+      .btn-primary {
+        background: linear-gradient(45deg, #00bcd4, #0097a7);
+        color: white;
+        box-shadow: 0 4px 15px rgba(0, 188, 212, 0.3);
+      }
+
+      .btn-primary:hover {
+        background: linear-gradient(45deg, #0097a7, #00838f);
+        box-shadow: 0 6px 20px rgba(0, 188, 212, 0.4);
+      }
+
+      .btn-secondary {
+        background: rgba(255, 255, 255, 0.1);
+        color: #e8eaed;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+      }
+
+      .btn-secondary:hover {
+        background: rgba(255, 255, 255, 0.2);
+        border-color: rgba(255, 255, 255, 0.3);
+      }
+
+      .btn:hover {
+        transform: translateY(-2px);
+      }
+
+      .event-details {
+        background: rgba(76, 175, 80, 0.1);
+        border: 1px solid rgba(76, 175, 80, 0.3);
+        border-radius: 8px;
+        padding: 15px;
+        margin-bottom: 15px;
+      }
+
+      .event-detail-row {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        font-size: 13px;
+      }
+
+      .event-detail-row:last-child {
+        margin-bottom: 0;
+      }
+
+      .event-detail-label {
+        font-weight: 600;
+        opacity: 0.9;
+      }
+
+      .event-detail-value {
+        opacity: 0.8;
+      }
+
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 20px;
+        margin-bottom: 30px;
+      }
+
+      .stat-card {
+        text-align: center;
+        padding: 24px;
+        background: linear-gradient(
+          145deg,
+          rgba(102, 126, 234, 0.15),
+          rgba(118, 75, 162, 0.1)
+        );
+        border: 1px solid rgba(102, 126, 234, 0.3);
+        position: relative;
+        overflow: hidden;
+      }
+
+      .stat-card::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: linear-gradient(90deg, #667eea, #764ba2);
+      }
+
+      .stat-card.urgent-stat {
+        background: linear-gradient(
+          145deg,
+          rgba(244, 67, 54, 0.15),
+          rgba(255, 152, 0, 0.1)
+        );
+        border-color: rgba(244, 67, 54, 0.3);
+      }
+
+      .stat-card.urgent-stat::before {
+        background: linear-gradient(90deg, #f44336, #ff9800);
+      }
+
+      .stat-number {
+        font-size: 42px;
+        font-weight: 700;
+        margin-bottom: 8px;
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+      }
+
+      .stat-card.urgent-stat .stat-number {
+        background: linear-gradient(135deg, #f44336, #ff9800);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+      }
+
+      .stat-card.job-stat {
+        background: linear-gradient(
+          135deg,
+          rgba(33, 150, 243, 0.15),
+          rgba(3, 169, 244, 0.08)
+        );
+        border-color: rgba(33, 150, 243, 0.3);
+      }
+
+      .stat-card.job-stat::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: linear-gradient(90deg, #2196f3, #03a9f4);
+        border-radius: 10px 10px 0 0;
+      }
+
+      .stat-card.job-stat .stat-number {
+        background: linear-gradient(135deg, #2196f3, #03a9f4);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+      }
+
+      .stat-label {
+        font-size: 13px;
+        opacity: 0.8;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+      }
+
+      .empty-state {
+        text-align: center;
+        padding: 40px;
+        opacity: 0.7;
+      }
+
+      .empty-state h3 {
+        margin: 0 0 10px 0;
+        font-size: 20px;
+      }
+
+      .filter-bar {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 20px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+
+      .filter-input {
+        padding: 10px 14px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 8px;
+        background: rgba(45, 55, 75, 0.8);
+        color: #e8eaed;
+        font-size: 14px;
+        min-width: 200px;
+        transition: all 0.3s ease;
+      }
+
+      .filter-input:focus {
+        outline: none;
+        border-color: #00bcd4;
+        box-shadow: 0 0 0 3px rgba(0, 188, 212, 0.2);
+        background: rgba(45, 55, 75, 1);
+      }
+
+      .filter-input::placeholder {
+        color: rgba(232, 234, 237, 0.5);
+      }
+
+      .filter-select {
+        padding: 10px 14px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 8px;
+        background: rgba(45, 55, 75, 0.8);
+        color: #e8eaed;
+        font-size: 14px;
+        transition: all 0.3s ease;
+      }
+
+      .filter-select:focus {
+        outline: none;
+        border-color: #00bcd4;
+        box-shadow: 0 0 0 3px rgba(0, 188, 212, 0.2);
+        background: rgba(45, 55, 75, 1);
+      }
+
+      .refresh-btn {
+        margin-left: auto;
+      }
+
+      /* Urgency Indicators */
+      .urgent-notice {
+        position: relative;
+      }
+
+      .urgency-critical {
+        border-left-color: #f44336 !important;
+        background: rgba(244, 67, 54, 0.1) !important;
+        animation: urgent-pulse 2s infinite;
+      }
+
+      .urgency-high {
+        border-left-color: #ff5722 !important;
+        background: rgba(255, 87, 34, 0.1) !important;
+      }
+
+      .urgency-medium {
+        border-left-color: #ff9800 !important;
+        background: rgba(255, 152, 0, 0.1) !important;
+      }
+
+      .urgency-low {
+        border-left-color: #ffc107 !important;
+        background: rgba(255, 193, 7, 0.1) !important;
+      }
+
+      .urgency-expired {
+        border-left-color: #9e9e9e !important;
+        background: rgba(158, 158, 158, 0.1) !important;
+        opacity: 0.7;
+      }
+
+      .urgency-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        white-space: nowrap;
+        text-transform: uppercase;
+        animation: urgency-glow 3s ease-in-out infinite;
+      }
+
+      @keyframes urgent-pulse {
+        0% {
+          box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+        50% {
+          box-shadow:
+            0 8px 32px rgba(244, 67, 54, 0.4),
+            0 0 20px rgba(244, 67, 54, 0.3);
+        }
+        100% {
+          box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+      }
+
+      @keyframes urgency-glow {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.8;
+        }
+      }
+
+      /* Notice type badges and highlights */
+      .notice-type-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 8px;
+        border-radius: 12px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.5px;
+        margin: 2px;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        transition: all 0.3s ease;
+      }
+
+      .notice-type-badge:hover {
+        transform: scale(1.05);
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+      }
+
+      /* Minimal content highlighting - removed excessive colors */
+      .notice-content {
+        line-height: 1.6;
+        color: #e8eaed;
+        white-space: pre-wrap; /* Preserve whitespace and line breaks */
+      }
+
+      .notice-content div {
+        margin: 0;
+        text-align: left;
+        white-space: pre-wrap; /* Ensure nested divs also preserve whitespace */
+      }
+
+      .notice-content p {
+        margin: 8px 0;
+        text-align: left;
+      }
+
+      .notice-content p:first-child {
+        margin-top: 0;
+      }
+
+      .notice-content p:last-child {
+        margin-bottom: 0;
+      }
+
+      .notice-content br {
+        line-height: 1.6;
+      }
+
+      .notice-content strong {
+        color: #f8f9fa;
+        font-weight: 600;
+      }
+
+      /* Only essential highlights remain */
+      .notice-content span[style*="color: #2196f3"] {
+        color: #64b5f6 !important;
+        font-weight: 500;
+      }
+
+      .notice-content span[style*="color: #f44336"] {
+        color: #ef5350 !important;
+        font-weight: 600;
+      }
+
+      /* Enhanced notice card styling for types */
+      .notice-card .card-header {
+        border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+        padding-bottom: 15px;
+        margin-bottom: 15px;
+      }
+
+      .notice-card .card-title {
+        margin-bottom: 8px;
+      }
+
+      .notice-types-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 10px;
+      }
+
+      .notice-status-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        justify-content: flex-end;
+      }
+
+      /* Attachments Section Styling */
+      .attachments-section {
+        margin-top: 15px;
+        padding: 15px;
+        background: rgba(0, 150, 136, 0.1);
+        border: 1px solid rgba(0, 150, 136, 0.3);
+        border-radius: 12px;
+      }
+
+      .attachments-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 12px;
+        font-weight: 600;
+        color: #26a69a;
+      }
+
+      .attachments-icon {
+        font-size: 18px;
+      }
+
+      .attachments-title {
+        font-size: 14px;
+      }
+
+      .attachments-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      .attachment-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 14px;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 8px;
+        text-decoration: none;
+        color: #e8eaed;
+        transition: all 0.3s ease;
+        cursor: pointer;
+      }
+
+      .attachment-item:hover {
+        background: rgba(0, 150, 136, 0.3);
+        border-color: #26a69a;
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0, 150, 136, 0.3);
+      }
+
+      .attachment-icon {
+        font-size: 20px;
+      }
+
+      .attachment-name {
+        font-size: 13px;
+        font-weight: 500;
+        max-width: 200px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .attachment-type {
+        font-size: 10px;
+        padding: 2px 6px;
+        background: rgba(0, 150, 136, 0.4);
+        border-radius: 4px;
+        font-weight: 600;
+        letter-spacing: 0.5px;
+      }
+
+      /* Type-specific card styling */
+      .notice-card.type-cv-submission {
+        border-left-color: #2196f3;
+        background: rgba(33, 150, 243, 0.03);
+      }
+
+      .notice-card.type-date-extension {
+        border-left-color: #ff9800;
+        background: rgba(255, 152, 0, 0.03);
+      }
+
+      .notice-card.type-ppt-workshop {
+        border-left-color: #4caf50;
+        background: rgba(76, 175, 80, 0.03);
+      }
+
+      .notice-card.type-urgent {
+        border-left-color: #f44336;
+        background: rgba(244, 67, 54, 0.03);
+        animation: subtle-glow 3s infinite;
+      }
+
+      .notice-card.type-placement {
+        border-left-color: #9c27b0;
+        background: rgba(156, 39, 176, 0.03);
+      }
+
+      .notice-card.type-internship {
+        border-left-color: #00bcd4;
+        background: rgba(0, 188, 212, 0.03);
+      }
+
+      @keyframes subtle-glow {
+        0% {
+          box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+        50% {
+          box-shadow: 0 8px 32px rgba(244, 67, 54, 0.2);
+        }
+        100% {
+          box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+      }
+
+      /* Notice type filter styling */
+      .notice-type-filter {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 15px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+
+      .notice-type-filter .filter-label {
+        font-size: 12px;
+        font-weight: 600;
+        opacity: 0.8;
+        margin-right: 5px;
+      }
+
+      .notice-type-filter .type-filter-btn {
+        padding: 6px 12px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 16px;
+        background: rgba(45, 55, 75, 0.8);
+        color: #e8eaed;
+        font-size: 11px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.3s ease;
+      }
+
+      .notice-type-filter .type-filter-btn:hover {
+        background: rgba(255, 255, 255, 0.1);
+        border-color: rgba(255, 255, 255, 0.3);
+      }
+
+      .notice-type-filter .type-filter-btn.active {
+        background: rgba(0, 188, 212, 0.8);
+        border-color: #00bcd4;
+        color: white;
+      }
+
+      /* Enhanced sort indicator */
+      .sort-indicator {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 16px;
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 8px;
+        margin-bottom: 15px;
+        font-size: 12px;
+        font-weight: 500;
+        opacity: 0.8;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      .sort-indicator::before {
+        content: "ℹ️";
+        font-size: 14px;
+      }
+
+      @media (max-width: 768px) {
+        .container {
+          padding: 10px;
+        }
+
+        .card-header {
+          flex-direction: column;
+          gap: 10px;
+        }
+
+        .card-meta {
+          flex-direction: column;
+          gap: 5px;
+        }
+
+        .filter-bar {
+          flex-direction: column;
+          align-items: stretch;
+        }
+
+        .refresh-btn {
+          margin-left: 0;
+        }
+      }
+
+      /* Job Card Styles */
+      .job-card {
+        background: linear-gradient(
+          135deg,
+          rgba(30, 35, 60, 0.95),
+          rgba(20, 25, 45, 0.95)
+        );
+        border-radius: 12px;
+        padding: 20px;
+        margin-bottom: 15px;
+        border-left: 4px solid #2196f3;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+        transition: all 0.3s ease;
+      }
+
+      .job-card:hover {
+        transform: translateX(5px);
+        box-shadow: 0 6px 20px rgba(33, 150, 243, 0.2);
+      }
+
+      .job-card .card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 15px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        padding-bottom: 15px;
+      }
+
+      .job-card .card-title {
+        font-size: 18px;
+        font-weight: 600;
+        color: #f8f9fa;
+        margin: 0;
+        flex: 1;
+      }
+
+      .job-card .job-type-badge {
+        background: linear-gradient(135deg, #2196f3, #03a9f4);
+        color: white;
+        padding: 4px 12px;
+        border-radius: 15px;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+      }
+
+      .job-card .job-type-badge.internship {
+        background: linear-gradient(135deg, #9c27b0, #e91e63);
+      }
+
+      .job-card .job-type-badge.placement {
+        background: linear-gradient(135deg, #4caf50, #8bc34a);
+      }
+
+      .job-card .job-details {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 12px;
+        margin-bottom: 15px;
+      }
+
+      .job-card .detail-item {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .job-card .detail-label {
+        font-size: 11px;
+        color: #adb5bd;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+      }
+
+      .job-card .detail-value {
+        font-size: 14px;
+        color: #e9ecef;
+        font-weight: 500;
+      }
+
+      .job-card .detail-value.ctc {
+        color: #4caf50;
+        font-weight: 600;
+      }
+
+      .job-card .detail-value.deadline {
+        color: #ff9800;
+        font-weight: 600;
+      }
+
+      .job-card .job-description {
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 8px;
+        padding: 15px;
+        margin-top: 15px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      .job-card .job-description-title {
+        font-size: 12px;
+        color: #adb5bd;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        margin-bottom: 8px;
+      }
+
+      .job-card .job-description-content {
+        font-size: 14px;
+        line-height: 1.6;
+        color: #e9ecef;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+      }
+
+      .job-card .card-actions {
+        display: flex;
+        gap: 10px;
+        margin-top: 15px;
+        padding-top: 15px;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      .job-card .action-btn {
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        color: #e9ecef;
+        padding: 8px 16px;
+        border-radius: 8px;
+        font-size: 13px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .job-card .action-btn:hover {
+        background: rgba(255, 255, 255, 0.2);
+        transform: translateY(-2px);
+      }
+
+      .job-card .action-btn.primary {
+        background: linear-gradient(135deg, #2196f3, #03a9f4);
+        border: none;
+      }
+
+      .job-card .action-btn.primary:hover {
+        box-shadow: 0 4px 15px rgba(33, 150, 243, 0.4);
+      }
+
+      .job-urgency-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 10px;
+        border-radius: 12px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+
+      .job-urgency-badge.urgent {
+        background: rgba(244, 67, 54, 0.2);
+        color: #f44336;
+        border: 1px solid rgba(244, 67, 54, 0.3);
+      }
+
+      .job-urgency-badge.soon {
+        background: rgba(255, 152, 0, 0.2);
+        color: #ff9800;
+        border: 1px solid rgba(255, 152, 0, 0.3);
+      }
+
+      .job-urgency-badge.normal {
+        background: rgba(76, 175, 80, 0.2);
+        color: #4caf50;
+        border: 1px solid rgba(76, 175, 80, 0.3);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <h1>🎯 CDC Notice Board Monitor</h1>
+        <p>
+          Track events, notices, and automatically generate calendar invites
+        </p>
+      </div>
+
+      <!-- Statistics -->
+      <div class="stats">
+        <div class="card stat-card">
+          <div class="stat-number" id="total-notices">0</div>
+          <div class="stat-label">Notices (Last 7 Days)</div>
+        </div>
+        <div class="card stat-card urgent-stat">
+          <div class="stat-number" id="urgent-notices">0</div>
+          <div class="stat-label">Urgent Notices</div>
+        </div>
+        <div class="card stat-card job-stat">
+          <div class="stat-number" id="total-jobs">0</div>
+          <div class="stat-label">Active Jobs</div>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="tabs">
+        <button class="tab active" data-tab="notices">📢 All Notices</button>
+        <button class="tab" data-tab="jobs">💼 Job Board</button>
+        <button class="tab" data-tab="settings">⚙️ Settings</button>
+      </div>
+
+      <!-- Notices Section -->
+      <div id="notices-section" class="section active">
+        <div class="filter-bar">
+          <input
+            type="text"
+            class="filter-input"
+            id="notices-search"
+            placeholder="Search notices..."
+          />
+          <select class="filter-select" id="notices-type-filter">
+            <option value="">All Types</option>
+            <option value="CV Submission">CV Submission</option>
+            <option value="Date Extension">Date Extension</option>
+            <option value="PPT/Workshop/Seminar">PPT/Workshop/Seminar</option>
+            <option value="Urgent">Urgent</option>
+            <option value="Placement Drive">Placement Drive</option>
+            <option value="Internship">Internship</option>
+            <option value="Scholarship">Scholarship</option>
+            <option value="Exam/Test">Exam/Test</option>
+            <option value="Registration">Registration</option>
+            <option value="Result/Update">Result/Update</option>
+            <option value="Academic Notice">Academic Notice</option>
+            <option value="Company Notice">Company Notice</option>
+            <option value="General Notice">General Notice</option>
+            <option value="Event">Event</option>
+          </select>
+          <button class="btn btn-secondary refresh-btn" id="refresh-notices">
+            🔄 Refresh
+          </button>
+          <button
+            class="btn"
+            id="debug-pipeline"
+            style="background: #ff9800; color: white; margin-left: 10px"
+          >
+            🔧 Debug Pipeline
+          </button>
+          <button
+            class="btn"
+            id="complete-test-btn"
+            style="background: #9c27b0; color: white; margin-left: 10px"
+          >
+            🚀 Complete Test
+          </button>
+        </div>
+        <div id="notices-list">
+          <!-- Notices will be loaded here -->
+          <div
+            class="card"
+            id="no-data-info"
+            style="
+              display: none;
+              background: rgba(255, 193, 7, 0.1);
+              border-left: 4px solid #ffc107;
+            "
+          >
+            <h3>📋 No Notice Data Found</h3>
+            <p>
+              It looks like the extension hasn't collected any notice data yet.
+              Here's what you can try:
+            </p>
+            <ol>
+              <li>
+                <strong>Open the CDC Notice Board:</strong> Visit
+                <a
+                  href="https://erp.iitkgp.ac.in/TrainingPlacementSSO/Notice.jsp"
+                  target="_blank"
+                  rel="noopener"
+                  >CDC Notice Board</a
+                >
+                and log in
+              </li>
+              <li>
+                <strong>Start Monitoring:</strong> Click the extension icon and
+                click "Start Monitoring"
+              </li>
+              <li>
+                <strong>Force Refresh:</strong> Click the "🚀 Force Refresh"
+                button below
+              </li>
+              <li>
+                <strong>Check Console:</strong> Click "🔍 Debug Storage" to see
+                what data is available
+              </li>
+            </ol>
+            <div style="margin-top: 15px">
+              <button
+                class="btn btn-primary"
+                onclick="
+                  window.open(
+                    'https://erp.iitkgp.ac.in/TrainingPlacementSSO/Notice.jsp',
+                    '_blank',
+                  )
+                "
+              >
+                🌐 Open Notice Board
+              </button>
+              <button class="btn btn-secondary" id="force-refresh-inline">
+                🚀 Force Refresh
+              </button>
+              <button class="btn btn-secondary" id="debug-storage-inline">
+                🔍 Debug Storage
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Jobs Section -->
+      <div id="jobs-section" class="section">
+        <div class="filter-bar">
+          <input
+            type="text"
+            class="filter-input"
+            id="jobs-search"
+            placeholder="Search jobs by company..."
+          />
+          <select class="filter-select" id="jobs-type-filter">
+            <option value="all">All Types</option>
+            <option value="internship">Internship</option>
+            <option value="placement">Placement</option>
+          </select>
+          <select class="filter-select" id="jobs-view-mode">
+            <option value="latest20" selected>
+              Latest 20 (by Resume Upload End)
+            </option>
+            <option value="all">All Jobs</option>
+          </select>
+          <button class="btn btn-secondary refresh-btn" id="refresh-jobs">
+            🔄 Refresh Jobs
+          </button>
+          <button class="btn btn-primary" id="fetch-all-job-details">
+            📥 Fetch All Details
+          </button>
+          <button class="btn btn-primary" id="export-jobs-xlsx">
+            📊 Export Jobs (XLSX)
+          </button>
+        </div>
+
+        <div id="jobs-list">
+          <!-- Jobs will be loaded here -->
+          <div
+            class="card"
+            id="no-jobs-info"
+            style="
+              display: none;
+              background: rgba(33, 150, 243, 0.1);
+              border-left: 4px solid #2196f3;
+            "
+          >
+            <h3>💼 No Jobs Found</h3>
+            <p>To load job listings:</p>
+            <ol>
+              <li>
+                Open the
+                <a
+                  href="https://erp.iitkgp.ac.in/TrainingPlacementSSO/TPStudent.jsp"
+                  target="_blank"
+                  >CDC Job Board</a
+                >
+              </li>
+              <li>Make sure you're logged in</li>
+              <li>Click "Refresh Jobs" above</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings Section -->
+      <div id="settings-section" class="section">
+        <div class="card">
+          <h3>Monitor Configuration</h3>
+          <div style="margin-bottom: 15px">
+            <label style="display: block; margin-bottom: 5px; font-weight: 500"
+              >Check Interval (minutes):</label
+            >
+            <input
+              type="number"
+              id="settings-interval"
+              class="filter-input"
+              placeholder="5"
+              min="1"
+              max="60"
+              style="width: 100px"
+            />
+          </div>
+          <div style="margin-bottom: 15px">
+            <label
+              style="
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                cursor: pointer;
+              "
+            >
+              <input type="checkbox" id="settings-browser-alerts" /> Enable
+              browser alerts
+            </label>
+          </div>
+          <div style="margin-bottom: 15px">
+            <label
+              style="
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                cursor: pointer;
+              "
+            >
+              <input type="checkbox" id="settings-refresh-notifications" /> Show
+              refresh notifications
+            </label>
+          </div>
+          <button class="btn btn-primary" id="save-monitor-settings">
+            💾 Save Monitor Settings
+          </button>
+        </div>
+
+        <div class="card">
+          <h3>🧹 Data Management</h3>
+          <p style="margin-bottom: 15px; opacity: 0.8">
+            Manage stored notices and events data.
+          </p>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap">
+            <button class="btn btn-secondary" id="export-data">
+              📤 Export Data
+            </button>
+            <button class="btn btn-secondary" id="clear-duplicates">
+              🔧 Fix Duplicates
+            </button>
+            <button class="btn btn-secondary" id="debug-storage">
+              🔍 Debug Storage
+            </button>
+            <button class="btn btn-secondary" id="force-refresh">
+              🚀 Force Refresh
+            </button>
+            <button class="btn btn-secondary" id="clear-events">
+              🗑️ Clear Events
+            </button>
+            <button class="btn btn-secondary" id="clear-all-data">
+              ⚠️ Clear All Data
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="utils.js"></script>
+    <script src="xlsx.min.js"></script>
+    <script src="notices-view.js"></script>
+  </body>
+</html>

@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CDC Notice Board Debug Helper</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 20px;
+        background: #f5f5f5;
+      }
+
+      .debug-section {
+        background: white;
+        margin: 20px 0;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      }
+
+      .debug-button {
+        background: #4caf50;
+        color: white;
+        border: none;
+        padding: 10px 20px;
+        margin: 10px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 16px;
+      }
+
+      .debug-button:hover {
+        background: #45a049;
+      }
+
+      .debug-button.warning {
+        background: #ff9800;
+      }
+
+      .debug-button.error {
+        background: #f44336;
+      }
+
+      .instructions {
+        background: #e3f2fd;
+        padding: 15px;
+        border-radius: 4px;
+        margin-bottom: 20px;
+      }
+
+      .console-output {
+        background: #1a1a1a;
+        color: #00ff00;
+        padding: 15px;
+        border-radius: 4px;
+        font-family: "Courier New", monospace;
+        font-size: 14px;
+        max-height: 400px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+        margin-top: 10px;
+      }
+
+      .status {
+        padding: 10px;
+        border-radius: 4px;
+        margin: 10px 0;
+      }
+
+      .status.success {
+        background: #d4edda;
+        color: #155724;
+      }
+      .status.warning {
+        background: #fff3cd;
+        color: #856404;
+      }
+      .status.error {
+        background: #f8d7da;
+        color: #721c24;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>🔧 CDC Notice Board Debug Helper</h1>
+
+    <div class="instructions">
+      <h3>📋 Instructions:</h3>
+      <ol>
+        <li>
+          <strong>First:</strong> Open the actual CDC Notice Board page:
+          <a
+            href="https://erp.iitkgp.ac.in/TrainingPlacementSSO/Notice.jsp"
+            target="_blank"
+            >CDC Notice Board</a
+          >
+        </li>
+        <li>
+          <strong>Second:</strong> Make sure you're logged in and can see the
+          notice table
+        </li>
+        <li>
+          <strong>Third:</strong> Come back to this page and click the debug
+          buttons below
+        </li>
+        <li>
+          <strong>Fourth:</strong> Check the browser console (F12) for detailed
+          logs
+        </li>
+      </ol>
+    </div>
+
+    <div class="debug-section">
+      <h3>🔍 Page Structure Analysis</h3>
+      <p>
+        This will analyze the actual CDC page structure to understand how to
+        extract notices properly.
+      </p>
+      <button class="debug-button" onclick="debugPageStructure()">
+        🔍 Analyze CDC Page Structure
+      </button>
+      <button class="debug-button" onclick="extractNoticesFromCDCPage()">
+        📄 Extract Notices from CDC Page
+      </button>
+      <div id="page-analysis-status" class="status" style="display: none"></div>
+    </div>
+
+    <div class="debug-section">
+      <h3>🔄 Complete Pipeline Test</h3>
+      <p>This will test the entire notice extraction and display pipeline.</p>
+      <button class="debug-button warning" onclick="testCompletePipeline()">
+        🔧 Test Complete Pipeline
+      </button>
+      <button class="debug-button" onclick="testStorageState()">
+        💾 Check Storage State
+      </button>
+      <div id="pipeline-status" class="status" style="display: none"></div>
+    </div>
+
+    <div class="debug-section">
+      <h3>🚀 Force Refresh & Data</h3>
+      <p>Force refresh the background script and reload notice data.</p>
+      <button class="debug-button error" onclick="forceRefreshData()">
+        🚀 Force Background Refresh
+      </button>
+      <button class="debug-button" onclick="openNoticesView()">
+        📋 Open Notices View
+      </button>
+      <div id="refresh-status" class="status" style="display: none"></div>
+    </div>
+
+    <div class="debug-section">
+      <h3>📊 Debug Results</h3>
+      <div id="debug-output" class="console-output">
+        Debug output will appear here...
+      </div>
+    </div>
+
+    <script>
+      let debugOutput = document.getElementById("debug-output");
+
+      function log(message, type = "info") {
+        const timestamp = new Date().toLocaleTimeString();
+        const typePrefix =
+          type === "error" ? "❌" : type === "warning" ? "⚠️" : "✅";
+        debugOutput.textContent += `[${timestamp}] ${typePrefix} ${message}\n`;
+        debugOutput.scrollTop = debugOutput.scrollHeight;
+
+        // Also log to browser console
+        console.log(`[CDC Debug] ${message}`);
+      }
+
+      function setStatus(elementId, message, type) {
+        const element = document.getElementById(elementId);
+        element.textContent = message;
+        element.className = `status ${type}`;
+        element.style.display = "block";
+      }
+
+      async function debugPageStructure() {
+        log("🔍 Starting page structure analysis...");
+        setStatus(
+          "page-analysis-status",
+          "Analyzing CDC page structure...",
+          "warning"
+        );
+
+        try {
+          // Check if we have any CDC tabs
+          const tabs = await chrome.tabs.query({
+            url: "*://erp.iitkgp.ac.in/TrainingPlacement*",
+          });
+
+          if (tabs.length === 0) {
+            throw new Error(
+              "No CDC pages found. Please open the CDC Notice Board page first."
+            );
+          }
+
+          log(`Found ${tabs.length} CDC tab(s)`);
+
+          // Send message to analyze page structure
+          const result = await chrome.tabs.sendMessage(tabs[0].id, {
+            action: "debugPageStructure",
+          });
+
+          if (result?.success) {
+            log(
+              `✅ Page analysis complete. Grid table found: ${result.result?.gridTableFound}`
+            );
+            log(`Row count: ${result.result?.rowCount || 0}`);
+            setStatus(
+              "page-analysis-status",
+              `Analysis complete. Found ${
+                result.result?.rowCount || 0
+              } notice rows.`,
+              "success"
+            );
+          } else {
+            throw new Error(result?.error || "Page analysis failed");
+          }
+        } catch (error) {
+          log(`❌ Page structure analysis failed: ${error.message}`, "error");
+          setStatus(
+            "page-analysis-status",
+            `Analysis failed: ${error.message}`,
+            "error"
+          );
+        }
+      }
+
+      async function extractNoticesFromCDCPage() {
+        log("📄 Extracting notices from CDC page...");
+
+        try {
+          const tabs = await chrome.tabs.query({
+            url: "*://erp.iitkgp.ac.in/TrainingPlacement*",
+          });
+
+          if (tabs.length === 0) {
+            throw new Error(
+              "No CDC pages found. Please open the CDC Notice Board page first."
+            );
+          }
+
+          const result = await chrome.tabs.sendMessage(tabs[0].id, {
+            action: "getNotices",
+          });
+
+          if (result?.notices) {
+            log(`✅ Extracted ${result.notices.length} notices from page`);
+            if (result.notices.length > 0) {
+              log(
+                `Sample notice: ${JSON.stringify(result.notices[0], null, 2)}`
+              );
+            }
+          } else {
+            throw new Error("Failed to extract notices");
+          }
+        } catch (error) {
+          log(`❌ Notice extraction failed: ${error.message}`, "error");
+        }
+      }
+
+      async function testCompletePipeline() {
+        log("🔧 Testing complete pipeline...");
+        setStatus("pipeline-status", "Testing complete pipeline...", "warning");
+
+        try {
+          const result = await chrome.runtime.sendMessage({
+            action: "debugCompleteFlowWithPageAnalysis",
+          });
+
+          if (result?.success) {
+            log(`✅ Pipeline test complete. Method: ${result.result?.method}`);
+            log(`Notice count: ${result.result?.noticeCount || 0}`);
+            setStatus(
+              "pipeline-status",
+              `Pipeline test complete. Found ${
+                result.result?.noticeCount || 0
+              } notices.`,
+              "success"
+            );
+          } else {
+            throw new Error(result?.error || "Pipeline test failed");
+          }
+        } catch (error) {
+          log(`❌ Pipeline test failed: ${error.message}`, "error");
+          setStatus(
+            "pipeline-status",
+            `Pipeline test failed: ${error.message}`,
+            "error"
+          );
+        }
+      }
+
+      async function testStorageState() {
+        log("💾 Checking storage state...");
+
+        try {
+          const data = await chrome.storage.local.get([
+            "lastNotices",
+            "fullNoticesCache",
+          ]);
+          const lastNoticesCount = Object.keys(data.lastNotices || {}).length;
+          const cacheCount = Object.keys(data.fullNoticesCache || {}).length;
+
+          log(
+            `✅ Storage state: lastNotices=${lastNoticesCount}, fullNoticesCache=${cacheCount}`
+          );
+        } catch (error) {
+          log(`❌ Storage check failed: ${error.message}`, "error");
+        }
+      }
+
+      async function forceRefreshData() {
+        log("🚀 Forcing background refresh...");
+        setStatus("refresh-status", "Forcing background refresh...", "warning");
+
+        try {
+          // Start monitoring if not already
+          await chrome.runtime.sendMessage({ action: "startMonitoring" });
+
+          // Force immediate check
+          const result = await chrome.runtime.sendMessage({
+            action: "checkNow",
+          });
+
+          log("✅ Background refresh triggered");
+          setStatus(
+            "refresh-status",
+            "Background refresh completed",
+            "success"
+          );
+        } catch (error) {
+          log(`❌ Force refresh failed: ${error.message}`, "error");
+          setStatus(
+            "refresh-status",
+            `Force refresh failed: ${error.message}`,
+            "error"
+          );
+        }
+      }
+
+      function openNoticesView() {
+        chrome.tabs.create({ url: chrome.runtime.getURL("notices-view.html") });
+      }
+
+      // Clear debug output
+      function clearDebugOutput() {
+        debugOutput.textContent = "Debug output cleared...\n";
+      }
+
+      // Initialize
+      log("🔧 CDC Debug Helper loaded. Ready for testing!");
+    </script>
+  </body>
+</html>

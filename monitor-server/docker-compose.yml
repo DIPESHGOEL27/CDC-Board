@@ -1,0 +1,17 @@
+version: "3.8"
+
+services:
+  cdc-monitor:
+    build: .
+    container_name: cdc-monitor
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    volumes:
+      # Persist database and cookies across restarts
+      - ./data:/app/data
+    environment:
+      - HEADLESS=true
+      - NODE_ENV=production

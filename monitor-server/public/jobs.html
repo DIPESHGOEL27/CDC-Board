@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CDC Job Board</title>
+  <style>
+    :root {
+      --bg-primary: #0a0e17;
+      --bg-secondary: #111827;
+      --bg-card: #161e2e;
+      --border: #263044;
+      --text-primary: #f3f4f6;
+      --text-secondary: #9ca3af;
+      --text-muted: #6b7280;
+      --accent-blue: #3b82f6;
+      --accent-green: #10b981;
+      --accent-orange: #f59e0b;
+      --accent-red: #ef4444;
+      --accent-purple: #8b5cf6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg-primary); color: var(--text-primary);
+      line-height: 1.5; min-height: 100vh;
+    }
+    .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+    .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+    .header h1 { font-size: 1.5rem; }
+    .header p { color: var(--text-secondary); font-size: 0.85rem; }
+    .nav-links { display: flex; gap: 8px; flex-wrap: wrap; }
+    .nav-links a {
+      color: var(--text-secondary); text-decoration: none; padding: 8px 14px;
+      border: 1px solid var(--border); border-radius: 8px; font-size: 0.85rem;
+    }
+    .nav-links a:hover { color: var(--text-primary); border-color: var(--accent-blue); }
+    .nav-links a.active { color: var(--text-primary); background: var(--accent-blue); border-color: var(--accent-blue); }
+
+    .banner { display: none; background: #3b2a0a; border: 1px solid var(--accent-orange); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+    .banner.show { display: block; }
+    .banner h3 { font-size: 0.95rem; margin-bottom: 6px; color: var(--accent-orange); }
+    .banner p { font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 8px; }
+    .banner textarea {
+      width: 100%; min-height: 70px; background: var(--bg-primary); color: var(--text-primary);
+      border: 1px solid var(--border); border-radius: 8px; padding: 8px; font-family: monospace; font-size: 0.78rem;
+    }
+    .banner .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+    .banner .msg { font-size: 0.8rem; color: var(--text-secondary); }
+
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .stat { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; border-left: 3px solid var(--accent-blue); }
+    .stat.green { border-left-color: var(--accent-green); }
+    .stat.orange { border-left-color: var(--accent-orange); }
+    .stat.purple { border-left-color: var(--accent-purple); }
+    .stat.red { border-left-color: var(--accent-red); }
+    .stat .value { font-size: 1.6rem; font-weight: 700; }
+    .stat .label { font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
+
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+    .toolbar input, .toolbar select {
+      background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px 12px; font-size: 0.85rem;
+    }
+    .toolbar input[type="search"] { flex: 1 1 240px; min-width: 200px; }
+    .toolbar input[type="number"] { width: 120px; }
+    .spacer { flex: 1; }
+    .btn {
+      background: var(--accent-blue); color: #fff; border: 0; border-radius: 8px;
+      padding: 9px 16px; font-size: 0.85rem; cursor: pointer; font-weight: 600;
+    }
+    .btn:hover { filter: brightness(1.1); }
+    .btn:disabled { opacity: 0.5; cursor: wait; }
+    .btn.green { background: var(--accent-green); }
+    .btn.ghost { background: transparent; border: 1px solid var(--border); color: var(--text-primary); }
+
+    .progress { font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 8px; min-height: 1.2em; }
+    .table-wrap { overflow-x: auto; background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th { text-align: left; padding: 11px 12px; color: var(--text-secondary); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    td { padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    tr.job-row:hover td { background: #1b2538; }
+    .expander { background: none; border: 0; color: var(--text-secondary); cursor: pointer; font-size: 0.9rem; padding: 2px 6px; }
+    .company { font-weight: 600; }
+    .sub { color: var(--text-muted); font-size: 0.78rem; }
+    .num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; }
+    .badge.open { background: #064e3b; color: #6ee7b7; }
+    .badge.upcoming { background: #1e3a8a; color: #93c5fd; }
+    .badge.closed { background: #374151; color: #d1d5db; }
+    .badge.unknown { background: #374151; color: #d1d5db; }
+    .badge.urgent { background: #7f1d1d; color: #fca5a5; }
+
+    tr.detail-row td { background: var(--bg-secondary); }
+    .detail { display: grid; gap: 14px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 0.78rem; }
+    .chip b { color: var(--text-secondary); font-weight: 600; margin-right: 4px; }
+    .desc { white-space: pre-wrap; max-height: 260px; overflow-y: auto; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 0.82rem; color: var(--text-secondary); }
+    .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px 18px; }
+    .field .k { font-size: 0.72rem; color: var(--text-muted); }
+    .field .v { font-size: 0.82rem; word-break: break-word; }
+    .empty { text-align: center; padding: 48px 16px; color: var(--text-secondary); }
+    .empty code { background: var(--bg-primary); padding: 2px 6px; border-radius: 4px; }
+    .toast { position: fixed; bottom: 20px; right: 20px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; font-size: 0.85rem; display: none; max-width: 360px; }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div>
+        <h1>💼 CDC Job Board</h1>
+        <p>IIT Kharagpur Training &amp; Placement — job listings with full details</p>
+      </div>
+      <nav class="nav-links">
+        <a href="/">🖥️ Monitor Dashboard</a>
+        <a href="/notices">📋 Notice Board</a>
+        <a href="/jobs" class="active">💼 Job Board</a>
+      </nav>
+    </header>
+
+    <section class="banner" id="sessionBanner">
+      <h3>ERP session not active</h3>
+      <p>
+        Copy the <b>Cookie</b> request header from your logged-in browser (DevTools → Network → any
+        <code>erp.iitkgp.ac.in</code> request) and paste it here. On a remote server, run
+        <code>npm run import-cookies -- cookie.txt</code> on the server instead.
+      </p>
+      <textarea id="cookieInput" placeholder="JSESSIONID=...; ssoToken=...; JSID#/TrainingPlacementSSO=..." spellcheck="false"></textarea>
+      <div class="row">
+        <button class="btn" id="saveCookies">Save session &amp; load jobs</button>
+        <span class="msg" id="cookieMsg"></span>
+      </div>
+    </section>
+
+    <section class="stats" id="stats"></section>
+
+    <section class="toolbar">
+      <input type="search" id="search" placeholder="Search company, profile, description…" />
+      <select id="statusFilter" aria-label="Status">
+        <option value="all">All statuses</option>
+        <option value="open">Open now</option>
+        <option value="soon">Closing within 48h</option>
+        <option value="upcoming">Upcoming</option>
+        <option value="closed">Closed</option>
+      </select>
+      <select id="formFilter" aria-label="Form type"><option value="">All form types</option></select>
+      <select id="currencyFilter" aria-label="Currency"><option value="">All currencies</option></select>
+      <input type="number" id="minCtc" min="0" step="1" placeholder="Min CTC (LPA, INR)" aria-label="Minimum CTC in lakhs per annum" />
+      <select id="sortBy" aria-label="Sort">
+        <option value="endDesc">Resume end: latest first</option>
+        <option value="endAsc">Resume end: soonest first</option>
+        <option value="ctc">CTC: high to low</option>
+        <option value="company">Company A–Z</option>
+      </select>
+      <span class="spacer"></span>
+      <button class="btn ghost" id="refreshBtn">↻ Refresh from ERP</button>
+      <button class="btn green" id="exportBtn">⬇ Download Excel</button>
+    </section>
+
+    <div class="progress" id="progress"></div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th></th><th>Company</th><th>Profile</th><th>CTC</th>
+            <th>Resume window (IST)</th><th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty" id="empty" style="display:none"></div>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+
+  <script>
+    const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    const INR_PER_LPA = 100000;
+    const SOON_HOURS = 48;
+    const POLL_MS = 3000;
+    const KEY_FIELDS = [
+      "Is there a CGPA Criteria?", "If Yes, minimum CGPA required", "Backlog Eligibility",
+      "Bonds", "Is the position also open to PwD/ DAP?", "Written Test", "Shortlist from resumes",
+    ];
+
+    const app = { jobs: [], summary: {}, server: {}, expanded: new Set(), pollTimer: null };
+    const $ = (id) => document.getElementById(id);
+
+    function esc(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (c) =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    }
+
+    function fmtDate(dt) {
+      const m = (dt || "").match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/);
+      return m ? `${parseInt(m[3], 10)} ${MONTHS[parseInt(m[2], 10) - 1]} ${m[1].slice(2)}, ${m[4]}:${m[5]}` : "—";
+    }
+
+    function fmtCtc(job) {
+      if (job.ctc == null) return "—";
+      if (job.currency === "INR") return `₹${(job.ctc / INR_PER_LPA).toFixed(1)} LPA`;
+      return `${Math.round(job.ctc).toLocaleString("en-US")} ${esc(job.currency)}`;
+    }
+
+    function fmtHours(hours) {
+      if (hours == null) return "";
+      if (hours < 1) return `${Math.max(1, Math.round(hours * 60))}m`;
+      if (hours < 48) return `${Math.floor(hours)}h ${Math.round((hours % 1) * 60)}m`;
+      return `${Math.floor(hours / 24)}d ${Math.round(hours % 24)}h`;
+    }
+
+    function statusBadge(job) {
+      if (job.status === "open") {
+        const urgent = job.hoursLeft <= SOON_HOURS;
+        return `<span class="badge ${urgent ? "urgent" : "open"}">Open</span><div class="sub">${fmtHours(job.hoursLeft)} left</div>`;
+      }
+      if (job.status === "upcoming") {
+        return `<span class="badge upcoming">Upcoming</span><div class="sub">opens in ${fmtHours(job.hoursLeft)}</div>`;
+      }
+      return `<span class="badge ${job.status}">${esc(job.status)}</span>`;
+    }
+
+    // ---- filtering / sorting -------------------------------------------------
+
+    function matchesStatus(job, filter) {
+      if (filter === "all") return true;
+      if (filter === "soon") return job.status === "open" && job.hoursLeft <= SOON_HOURS;
+      return job.status === filter;
+    }
+
+    function visibleJobs() {
+      const query = $("search").value.trim().toLowerCase();
+      const status = $("statusFilter").value;
+      const form = $("formFilter").value;
+      const currency = $("currencyFilter").value;
+      const minLpa = parseFloat($("minCtc").value);
+      const sortBy = $("sortBy").value;
+
+      const filtered = app.jobs.filter((job) => {
+        if (!matchesStatus(job, status)) return false;
+        if (form && job.formType !== form) return false;
+        if (currency && job.currency !== currency) return false;
+        if (!Number.isNaN(minLpa)) {
+          if (job.currency !== "INR" || job.ctc == null || job.ctc / INR_PER_LPA < minLpa) return false;
+        }
+        if (!query) return true;
+        return `${job.company} ${job.profile} ${job.description}`.toLowerCase().includes(query);
+      });
+
+      const byEnd = (a, b) => (a.resumeEnd || "").localeCompare(b.resumeEnd || "");
+      // No FX rates here, so never compare across currencies: INR first, then the rest
+      const byCtc = (a, b) =>
+        (b.currency === "INR") - (a.currency === "INR") ||
+        a.currency.localeCompare(b.currency) ||
+        (b.ctc ?? -1) - (a.ctc ?? -1);
+      const sorters = {
+        endDesc: (a, b) => byEnd(b, a),
+        endAsc: byEnd,
+        ctc: byCtc,
+        company: (a, b) => a.company.localeCompare(b.company),
+      };
+      return filtered.sort(sorters[sortBy]);
+    }
+
+    // ---- rendering -----------------------------------------------------------
+
+    function renderStats() {
+      const s = app.summary;
+      const cards = [
+        ["", s.total, "Total listings"],
+        ["green", s.open, "Open now"],
+        ["orange", s.closingSoon, "Closing ≤ 48h"],
+        ["purple", s.upcoming, "Upcoming"],
+        ["red", s.closed, "Closed"],
+      ];
+      $("stats").innerHTML = cards
+        .map(([cls, value, label]) =>
+          `<div class="stat ${cls}"><div class="value">${esc(value ?? "–")}</div><div class="label">${label}</div></div>`)
+        .join("");
+    }
+
+    function fillSelect(id, values, allLabel) {
+      const select = $(id);
+      const current = select.value;
+      select.innerHTML = `<option value="">${allLabel}</option>` +
+        values.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+      select.value = values.includes(current) ? current : "";
+    }
+
+    function detailHtml(job) {
+      if (!job.detailsFetchedAt) {
+        return `<div class="sub">Details not loaded yet${app.server.detailsRunning ? " — fetching…" : ". Use “Refresh from ERP”."}</div>`;
+      }
+      const chips = KEY_FIELDS
+        .filter((k) => job.fields[k])
+        .map((k) => `<span class="chip"><b>${esc(k.replace(/\?$/, ""))}</b>${esc(job.fields[k])}</span>`)
+        .join("");
+      const rest = Object.entries(job.fields)
+        .filter(([k, v]) => v && !KEY_FIELDS.includes(k))
+        .map(([k, v]) => `<div class="field"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`)
+        .join("");
+      return `<div class="detail">
+        ${chips ? `<div class="chips">${chips}</div>` : ""}
+        ${job.description ? `<div class="desc">${esc(job.description)}</div>` : ""}
+        ${rest ? `<div class="fields">${rest}</div>` : ""}
+        <div class="sub">Form: ${esc(job.formType || "—")} · Company ID ${esc(job.comId)} · JNF ${esc(job.jnfId)} · ${esc(job.year)}</div>
+      </div>`;
+    }
+
+    function renderRows() {
+      const jobs = visibleJobs();
+      $("rows").innerHTML = jobs.map((job) => {
+        const open = app.expanded.has(job.jobKey);
+        const row = `<tr class="job-row">
+          <td><button class="expander" data-key="${esc(job.jobKey)}" aria-expanded="${open}" aria-label="Toggle details">${open ? "▾" : "▸"}</button></td>
+          <td><div class="company">${esc(job.company)}</div>${job.formType ? `<div class="sub">${esc(job.formType)}</div>` : ""}</td>
+          <td>${esc(job.profile)}</td>
+          <td class="num">${fmtCtc(job)}</td>
+          <td class="num">${fmtDate(job.resumeStart)}<div class="sub">→ ${fmtDate(job.resumeEnd)}</div></td>
+          <td>${statusBadge(job)}</td>
+        </tr>`;
+        return open ? row + `<tr class="detail-row"><td></td><td colspan="5">${detailHtml(job)}</td></tr>` : row;
+      }).join("");
+
+      const empty = $("empty");
+      empty.style.display = jobs.length ? "none" : "block";
+      if (!jobs.length) {
+        empty.innerHTML = app.jobs.length
+          ? "No listings match these filters."
+          : "No job listings yet. Add your ERP session above, then press <b>Refresh from ERP</b>.";
+      }
+    }
+
+    function renderProgress() {
+      const s = app.server;
+      let text = "";
+      if (s.detailsRunning) text = `Loading job details… ${s.detailsDone}/${s.detailsTotal}`;
+      else if (s.lastError) text = `Last error: ${s.lastError}`;
+      else if (s.lastRefreshAt) text = `Last refreshed ${new Date(s.lastRefreshAt).toLocaleTimeString()} · details for ${app.summary.withDetails}/${app.summary.total} listings`;
+      $("progress").textContent = text;
+    }
+
+    function render() {
+      renderStats();
+      renderRows();
+      renderProgress();
+    }
+
+    // ---- data ----------------------------------------------------------------
+
+    async function loadJobs() {
+      const res = await fetch("/api/jobs");
+      const data = await res.json();
+      Object.assign(app, { jobs: data.jobs, summary: data.summary, server: data.state });
+      fillSelect("formFilter", [...new Set(app.jobs.map((j) => j.formType).filter(Boolean))].sort(), "All form types");
+      fillSelect("currencyFilter", [...new Set(app.jobs.map((j) => j.currency).filter(Boolean))].sort(), "All currencies");
+      render();
+      clearTimeout(app.pollTimer);
+      if (app.server.detailsRunning || app.server.listRunning) {
+        app.pollTimer = setTimeout(loadJobs, POLL_MS);
+      }
+    }
+
+    async function checkSession() {
+      try {
+        const res = await fetch("/api/session");
+        const { valid } = await res.json();
+        $("sessionBanner").classList.toggle("show", !valid);
+        return valid;
+      } catch {
+        return false;
+      }
+    }
+
+    function toast(message) {
+      const el = $("toast");
+      el.textContent = message;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 5000);
+    }
+
+    async function refreshFromErp() {
+      const btn = $("refreshBtn");
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/jobs/refresh", { method: "POST" });
+        const data = await res.json();
+        if (!data.ok) {
+          if (data.code === "SESSION_EXPIRED") $("sessionBanner").classList.add("show");
+          toast(data.message || "Refresh failed");
+          return;
+        }
+        $("sessionBanner").classList.remove("show");
+        toast(`Fetched ${data.fetched} listings`);
+        await loadJobs();
+      } catch (err) {
+        toast(`Refresh failed: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function downloadExcel() {
+      const btn = $("exportBtn");
+      const label = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Preparing Excel…";
+      try {
+        const res = await fetch("/api/jobs/export.xlsx");
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.message || `HTTP ${res.status}`);
+        }
+        const url = URL.createObjectURL(await res.blob());
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `cdc_jobs_export_${new Date().toISOString().slice(0, 10)}.xlsx`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        await loadJobs();
+      } catch (err) {
+        toast(`Export failed: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = label;
+      }
+    }
+
+    async function saveCookies() {
+      const msg = $("cookieMsg");
+      msg.textContent = "Saving…";
+      try {
+        const res = await fetch("/api/cookies", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cookie: $("cookieInput").value }),
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          msg.textContent = data.message;
+          return;
+        }
+        $("cookieInput").value = "";
+        msg.textContent = `Saved ${data.cookieCount} cookies`;
+        await refreshFromErp();
+        await checkSession();
+      } catch (err) {
+        msg.textContent = err.message;
+      }
+    }
+
+    // ---- wiring --------------------------------------------------------------
+
+    $("rows").addEventListener("click", (event) => {
+      const button = event.target.closest(".expander");
+      if (!button) return;
+      const key = button.dataset.key;
+      if (app.expanded.has(key)) app.expanded.delete(key);
+      else app.expanded.add(key);
+      renderRows();
+    });
+    ["search", "statusFilter", "formFilter", "currencyFilter", "minCtc", "sortBy"].forEach((id) =>
+      $(id).addEventListener(id === "search" || id === "minCtc" ? "input" : "change", renderRows));
+    $("refreshBtn").addEventListener("click", refreshFromErp);
+    $("exportBtn").addEventListener("click", downloadExcel);
+    $("saveCookies").addEventListener("click", saveCookies);
+
+    loadJobs().then(checkSession);
+  </script>
+</body>
+</html>

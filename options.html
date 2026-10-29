@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CDC Notice Monitor - Settings</title>
+    <style>
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          sans-serif;
+        max-width: 800px;
+        margin: 0 auto;
+        padding: 20px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+        color: white;
+      }
+
+      .header {
+        text-align: center;
+        margin-bottom: 30px;
+      }
+
+      .header h1 {
+        margin: 0;
+        font-size: 28px;
+        font-weight: 600;
+      }
+
+      .section {
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 12px;
+        padding: 20px;
+        margin-bottom: 20px;
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+      }
+
+      .section h2 {
+        margin: 0 0 20px 0;
+        font-size: 20px;
+        color: #fff;
+      }
+
+      .form-group {
+        margin-bottom: 15px;
+      }
+
+      .form-group label {
+        display: block;
+        margin-bottom: 5px;
+        font-weight: 500;
+      }
+
+      .form-group input,
+      .form-group select,
+      .form-group textarea {
+        width: 100%;
+        padding: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.1);
+        color: white;
+        font-size: 14px;
+        box-sizing: border-box;
+      }
+
+      .form-group input::placeholder,
+      .form-group textarea::placeholder {
+        color: rgba(255, 255, 255, 0.6);
+      }
+
+      .checkbox-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+
+      .checkbox-group input[type="checkbox"] {
+        width: auto;
+      }
+
+      .btn {
+        padding: 10px 20px;
+        border: none;
+        border-radius: 6px;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s ease;
+      }
+
+      .btn-primary {
+        background: #4caf50;
+        color: white;
+      }
+
+      .btn-primary:hover {
+        background: #45a049;
+        transform: translateY(-1px);
+      }
+
+      .btn-secondary {
+        background: rgba(255, 255, 255, 0.2);
+        color: white;
+      }
+
+      .btn-secondary:hover {
+        background: rgba(255, 255, 255, 0.3);
+      }
+
+      .form-actions {
+        display: flex;
+        gap: 10px;
+        margin-top: 20px;
+      }
+
+      .help-text {
+        font-size: 12px;
+        opacity: 0.8;
+        margin-top: 5px;
+        line-height: 1.4;
+      }
+
+      .status-message {
+        padding: 10px;
+        border-radius: 6px;
+        margin-bottom: 15px;
+        display: none;
+      }
+
+      .status-success {
+        background: rgba(76, 175, 80, 0.2);
+        border: 1px solid rgba(76, 175, 80, 0.4);
+        color: #4caf50;
+      }
+
+      .status-error {
+        background: rgba(244, 67, 54, 0.2);
+        border: 1px solid rgba(244, 67, 54, 0.4);
+        color: #f44336;
+      }
+
+      .link-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        color: #4caf50;
+        text-decoration: none;
+        font-size: 14px;
+        margin-left: 10px;
+      }
+
+      .link-button:hover {
+        text-decoration: underline;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <h1>🎯 CDC Notice Monitor Settings</h1>
+      <p>Configure monitoring, email automation, and event processing</p>
+    </div>
+
+    <div id="status-message" class="status-message"></div>
+
+    <!-- Email Configuration -->
+    <div class="section">
+      <h2>📧 Email & Event Automation</h2>
+      <form id="emailForm">
+        <div class="form-group">
+          <label for="userEmail">Your Email Address:</label>
+          <input
+            type="email"
+            id="userEmail"
+            placeholder="your.email@example.com"
+            required
+          />
+          <div class="help-text">
+            This email will be used for event notifications and calendar
+            invites.
+          </div>
+        </div>
+
+        <div class="checkbox-group">
+          <input type="checkbox" id="autoEmailEvents" />
+          <label for="autoEmailEvents"
+            >Automatically email event details with .ics attachments</label
+          >
+        </div>
+
+        <div class="checkbox-group">
+          <input type="checkbox" id="emailNotifications" />
+          <label for="emailNotifications"
+            >Enable email notifications for new events</label
+          >
+        </div>
+
+        <div class="checkbox-group">
+          <input type="checkbox" id="autoDownloadIcs" />
+          <label for="autoDownloadIcs"
+            >Auto-download .ics files for detected events</label
+          >
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">
+            💾 Save Email Settings
+          </button>
+          <a href="notices-view.html" class="link-button" target="_blank"
+            >📅 View Events & Notices</a
+          >
+        </div>
+      </form>
+    </div>
+
+    <!-- Monitor Configuration -->
+    <div class="section">
+      <h2>🔄 Monitor Configuration</h2>
+      <form id="monitorForm">
+        <div class="form-group">
+          <label for="refreshInterval">Check Interval (minutes):</label>
+          <input
+            type="number"
+            id="refreshInterval"
+            min="1"
+            max="60"
+            value="5"
+          />
+          <div class="help-text">
+            How often to check for new notices (1-60 minutes).
+          </div>
+        </div>
+
+        <div class="checkbox-group">
+          <input type="checkbox" id="browserAlertsEnabled" />
+          <label for="browserAlertsEnabled"
+            >Enable browser popup alerts for new notices</label
+          >
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">
+            💾 Save Monitor Settings
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Event Processing Configuration -->
+    <div class="section">
+      <h2>📅 Event Processing</h2>
+      <form id="eventForm">
+        <div class="form-group">
+          <label for="eventKeywords">Additional Event Keywords:</label>
+          <textarea
+            id="eventKeywords"
+            rows="3"
+            placeholder="webinar, interview, presentation"
+          ></textarea>
+          <div class="help-text">
+            Add custom keywords (comma-separated) to help detect events in
+            notices.
+          </div>
+        </div>
+
+        <div class="checkbox-group">
+          <input type="checkbox" id="autoProcessEvents" />
+          <label for="autoProcessEvents"
+            >Automatically process detected events</label
+          >
+        </div>
+
+        <div class="checkbox-group">
+          <input type="checkbox" id="includeReminders" />
+          <label for="includeReminders"
+            >Include 30-minute reminders in calendar events</label
+          >
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">
+            💾 Save Event Settings
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Data Management -->
+    <div class="section">
+      <h2>🗄️ Data Management</h2>
+      <div class="form-group">
+        <label>Backup & Restore:</label>
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" id="exportData">
+            📤 Export Data
+          </button>
+          <button type="button" class="btn btn-secondary" id="importData">
+            📥 Import Data
+          </button>
+          <input
+            type="file"
+            id="importFile"
+            accept=".json"
+            style="display: none"
+          />
+        </div>
+        <div class="help-text">
+          Export your notices and events data for backup or transfer to another
+          device.
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Clear Data:</label>
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" id="clearNotices">
+            🗑️ Clear Notices
+          </button>
+          <button type="button" class="btn btn-secondary" id="clearAllData">
+            ⚠️ Clear All Data
+          </button>
+        </div>
+        <div class="help-text">
+          Warning: These actions cannot be undone. Consider exporting data
+          first.
+        </div>
+      </div>
+    </div>
+
+    <!-- Advanced Settings -->
+    <div class="section">
+      <h2>⚙️ Advanced Settings</h2>
+      <form id="advancedForm">
+        <div class="form-group">
+          <label for="apiEndpoint">Custom API Endpoint:</label>
+          <input
+            type="url"
+            id="apiEndpoint"
+            placeholder="https://erp.iitkgp.ac.in/TrainingPlacementSSO/ERPMonitoring.htm"
+          />
+          <div class="help-text">
+            Override the default API endpoint (for testing or alternative
+            sources).
+          </div>
+        </div>
+
+        <div class="checkbox-group">
+          <input type="checkbox" id="debugMode" />
+          <label for="debugMode">Enable debug logging</label>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">
+            💾 Save Advanced Settings
+          </button>
+          <button type="button" class="btn btn-secondary" id="resetSettings">
+            🔄 Reset to Defaults
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <script src="options.js"></script>
+  </body>
+</html>

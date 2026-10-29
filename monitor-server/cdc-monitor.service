@@ -1,0 +1,16 @@
+[Unit]
+Description=CDC Notice Board Monitor
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/cdc-monitor/monitor-server
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=10
+Environment=NODE_ENV=production
+Environment=HEADLESS=true
+
+[Install]
+WantedBy=multi-user.target

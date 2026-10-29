@@ -1,0 +1,30 @@
+# Dependencies and build output
+node_modules/
+web/.next/
+.vercel/
+
+# Secrets and sessions — never commit
+.env*
+!.env.example
+Req_Header.txt
+cookie*.txt
+monitor-server/data/
+
+# Authenticated ERP captures (cookies, roll number, personal data)
+*.har
+*.mhtml
+*.htm
+CAREER DEVELOPMENT CENTRE (IIT-KGP).html
+CDC Notice Board Homepage.html
+*_files/
+CDC Job Board Files/
+CDC Notice Board Files/
+Notice_Board_Response.xml
+
+# Exports, logs, scratch
+cdc_jobs_export_*.xlsx
+*.log
+spikes/
+
+# Plan execution scratch
+.superpowers/

@@ -1,0 +1,29 @@
+{
+  "name": "cdc-notice-monitor-server",
+  "version": "1.0.0",
+  "description": "Headless browser monitoring server for IIT KGP CDC Notice Board with email alerts",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "login": "node auth.js --login",
+    "import-cookies": "node import-cookies.js",
+    "check": "node monitor.js --once",
+    "test-email": "node notifier.js --test"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.11.1",
+    "dotenv": "^16.4.0",
+    "exceljs": "^4.4.0",
+    "express": "^4.18.0",
+    "imap": "^0.8.17",
+    "mailparser": "^3.7.0",
+    "node-cron": "^3.0.3",
+    "nodemailer": "^8.0.1",
+    "puppeteer": "^23.0.0",
+    "winston": "^3.11.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
