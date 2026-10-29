@@ -1,0 +1,48 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { gunzipSync } from "node:zlib";
+import { describe, expect, it } from "vitest";
+import { parseJobListXml } from "@/lib/erp/jobs";
+
+// The extension's plain-JS helpers (UMD), tested here because the extension has no test runner.
+const SyncCore = createRequire(import.meta.url)("../../sync-core.js");
+const read = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
+
+describe("extension sync-core", () => {
+  it("blanks the application status cell and nothing else", () => {
+    // Fixtures already have cell 8 blank; put a student's status back to prove it gets removed.
+    const withStatus = read("jobs.xml").replace(/<row\b[^>]*>[\s\S]*?<\/row>/g, (row) => {
+      let i = -1;
+      return row.replace(/<cell>[\s\S]*?<\/cell>/g, (cell) => (++i === 8 ? "<cell><![CDATA[Y]]></cell>" : cell));
+    });
+    expect(withStatus).toContain("CDATA[Y]");
+
+    const redacted = SyncCore.redactJobListXml(withStatus);
+    expect(redacted).not.toContain("CDATA[Y]");
+    expect(redacted).toBe(read("jobs.xml"));
+    expect(parseJobListXml(redacted)).toHaveLength(62);
+  });
+
+  it("classifies ERP responses like the server does", () => {
+    expect(SyncCore.classifyErpResponse(read("login.html"))).toBe("no_session");
+    expect(SyncCore.classifyErpResponse(read("jobs.xml"))).toBe("jobs_grid");
+    expect(SyncCore.classifyErpResponse("<rows><page>1</page></rows>")).toBe("empty_grid");
+  });
+
+  it("detects the student's roll number in a body", () => {
+    expect(SyncCore.containsRollNumber("…99XX99999…", "99XX99999")).toBe(true);
+    expect(SyncCore.containsRollNumber("nothing here", "99XX99999")).toBe(false);
+    expect(SyncCore.containsRollNumber("anything", "")).toBe(false);
+  });
+
+  it("gzips text the server can read back and hashes it consistently", async () => {
+    const text = read("jobs.xml");
+    expect(gunzipSync(await SyncCore.gzip(text)).toString("utf8")).toBe(text);
+    expect(await SyncCore.sha256Hex("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  });
+
+  it("splits a job key into its ERP parameters", () => {
+    expect(SyncCore.parseJobKey("2026-2027-171-3")).toEqual({ year: "2026-2027", comId: "171", jnfId: "3" });
+    expect(SyncCore.parseJobKey("bogus")).toBeNull();
+  });
+});

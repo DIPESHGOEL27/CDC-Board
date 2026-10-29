@@ -1,7 +1,7 @@
 import { and, gt, isNotNull, lte } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { deadlineAlertsSent, events, jobs } from "@/lib/db/schema";
-import type { IngestEvent } from "@/lib/sync/ingest";
+import { eventRow, type IngestEvent } from "@/lib/sync/ingest";
 
 export const DEADLINE_THRESHOLDS_H = [24, 6, 1] as const;
 const HOUR_MS = 60 * 60 * 1000;
@@ -42,8 +42,7 @@ export async function findDueReminders(db: Db, now: Date): Promise<IngestEvent[]
         verified: job.verified,
         meta: { company: job.company },
       };
-      const { meta: _meta, ...row } = event;
-      await tx.insert(events).values(row);
+      await tx.insert(events).values(eventRow(event));
       created.push(event);
     }
     return created;

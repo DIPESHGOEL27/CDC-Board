@@ -16,6 +16,9 @@ export type IngestEvent = {
   meta: { noticeType?: string; company: string; ctc?: number | null; currency?: string };
 };
 
+/** The stored part of an event (meta is only used for routing alerts). */
+export const eventRow = (e: IngestEvent) => ({ type: e.type, refKey: e.refKey, title: e.title, body: e.body, verified: e.verified });
+
 export type IngestResult = {
   uploadId: number;
   result: "accepted" | "rejected";
@@ -69,7 +72,7 @@ function jobEvent(type: string, j: JobListing, body: string): IngestEvent {
 
 async function storeEvents(db: Db, list: IngestEvent[]): Promise<void> {
   for (const part of chunks(list, INSERT_CHUNK)) {
-    await db.insert(events).values(part.map(({ meta: _meta, ...e }) => e));
+    await db.insert(events).values(part.map(eventRow));
   }
 }
 

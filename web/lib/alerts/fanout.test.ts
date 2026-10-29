@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_PUSH_PREFS, type PushPrefs } from "@/lib/push-prefs";
+import type { IngestEvent } from "@/lib/sync/ingest";
+import { planFanout, type Sub } from "./fanout";
+
+const sub = (id: number, userId: string, prefs: Partial<PushPrefs> = {}): Sub => ({
+  id,
+  userId,
+  kind: "web",
+  prefs: { ...DEFAULT_PUSH_PREFS, ...prefs },
+});
+const jobEvent = (refKey: string, ctc = 1_700_000, currency = "INR"): IngestEvent => ({
+  type: "job.new",
+  refKey,
+  title: `Job ${refKey}`,
+  body: "",
+  verified: false,
+  meta: { company: "Acme", ctc, currency },
+});
+const noticeEvent = (i: number): IngestEvent => ({
+  type: "notice.new",
+  refKey: `n${i}`,
+  title: `Notice ${i}`,
+  body: "",
+  verified: false,
+  meta: { company: "Acme", noticeType: "PLACEMENT" },
+});
+const none = new Map<string, Set<string>>();
+
+describe("planFanout", () => {
+  it("sends job alerts in eligible scope only for sighted or starred jobs", () => {
+    const eligibility = new Map([["u1", new Set(["j1"])]]);
+    const stars = new Map([["u1", new Set(["j3"])]]);
+    const messages = planFanout([jobEvent("j1"), jobEvent("j2"), jobEvent("j3")], [sub(1, "u1")], eligibility, stars, new Map(), false);
+    expect(messages.map((m) => m.title)).toEqual(["Job j1", "Job j3"]);
+  });
+
+  it("applies the minimum CTC filter in all-jobs scope", () => {
+    const messages = planFanout([jobEvent("j1", 1_700_000)], [sub(1, "u1", { jobsScope: "all", minCtcLpa: 20 })], none, none, new Map(), false);
+    expect(messages).toHaveLength(0);
+  });
+
+  it("collapses more than 5 matching events into one summary", () => {
+    const evts = Array.from({ length: 7 }, (_, i) => noticeEvent(i));
+    const messages = planFanout(evts, [sub(1, "u1")], none, none, new Map(), false);
+    expect(messages).toHaveLength(1);
+    expect(messages[0].body).toContain("7 new updates");
+  });
+
+  it("sends nothing to a recipient already at 20 pushes this hour", () => {
+    expect(planFanout([noticeEvent(1)], [sub(1, "u1")], none, none, new Map([[1, 20]]), false)).toHaveLength(0);
+  });
+
+  it("sends exactly one summary per subscription in summary mode", () => {
+    const evts = Array.from({ length: 3 }, (_, i) => noticeEvent(i));
+    const messages = planFanout(evts, [sub(1, "u1"), sub(2, "u2")], none, none, new Map(), true);
+    expect(messages.map((m) => m.subId)).toEqual([1, 2]);
+  });
+
+  it("respects a notice-type filter", () => {
+    const messages = planFanout([noticeEvent(1)], [sub(1, "u1", { noticeTypes: ["INTERNSHIP"] })], none, none, new Map(), false);
+    expect(messages).toHaveLength(0);
+  });
+});

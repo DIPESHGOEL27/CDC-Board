@@ -9,5 +9,8 @@ export default defineConfig({
     environment: "node",
     include: ["lib/**/*.test.ts", "app/**/*.test.ts", "test/**/*.test.ts"],
     testTimeout: 30_000,
+    // Each DB test file boots an in-memory Postgres (PGlite) and runs migrations.
+    hookTimeout: 60_000,
+    maxWorkers: 4,
   },
 });
