@@ -5,6 +5,8 @@ CREATE TABLE "job_listing_pages" (
 	"additional_criteria" text DEFAULT '' NOT NULL,
 	"description" text DEFAULT '' NOT NULL,
 	"departments" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"fingerprint" text NOT NULL,
+	"verified" boolean DEFAULT false NOT NULL,
 	"fetched_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"contributor_id" text NOT NULL,
 	"content_hash" text NOT NULL,

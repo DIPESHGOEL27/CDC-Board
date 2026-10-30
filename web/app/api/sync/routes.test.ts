@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setDbForTests } from "@/lib/db/client";
-import { apikey, contributorState, pushSubscriptions } from "@/lib/db/schema";
+import { apikey, contributorState, jobListingPages, jobs, pushSubscriptions } from "@/lib/db/schema";
 import { ingestJobs } from "@/lib/sync/ingest";
 import { sha256Hex } from "@/lib/sync/upload";
 import { createTestDb, type TestDb } from "@/test/db";
@@ -83,9 +83,27 @@ describe("sync routes", () => {
     const xml = readFileSync(new URL("../../../test/fixtures/jobs.xml", import.meta.url), "utf8");
     await ingestJobs(t.db, { userId: "a", xml, sha256: "h", now: new Date() });
     const res = await (await checkin(req("/api/sync/checkin", "a", json({ erpSession: true })))).json();
-    expect(res.listingsWanted).toHaveLength(5);
+    expect(res.listingsWanted).toHaveLength(15);
     const other = await (await checkin(req("/api/sync/checkin", "b", json({ erpSession: true })))).json();
     expect(other.listingsWanted).toEqual([]);
+  });
+
+  it("asks other contributors to re-check listings nobody has confirmed yet", async () => {
+    const xml = readFileSync(new URL("../../../test/fixtures/jobs.xml", import.meta.url), "utf8");
+    await ingestJobs(t.db, { userId: "a", xml, sha256: "h", now: new Date() });
+    await ingestJobs(t.db, { userId: "b", xml, sha256: "h", now: new Date() });
+    const first = await (await checkin(req("/api/sync/checkin", "a", json({ erpSession: true })))).json();
+    const key = first.listingsWanted[0];
+    // Every other job already has a confirmed listing; this one only has a's upload. Missing listings come first,
+    // so this isolates the re-check.
+    const keys = (await t.db.select({ k: jobs.jobKey }).from(jobs)).map((row) => row.k);
+    await t.db
+      .insert(jobListingPages)
+      .values(keys.map((k) => ({ jobKey: k, contributorId: "a", contentHash: "x", fingerprint: "f", verified: k !== key })));
+    const a = await (await checkin(req("/api/sync/checkin", "a", json({ erpSession: true })))).json();
+    const b = await (await checkin(req("/api/sync/checkin", "b", json({ erpSession: true })))).json();
+    expect(a.listingsWanted).not.toContain(key);
+    expect(b.listingsWanted).toContain(key);
   });
 
   it("doesn't count a check-in without an ERP session toward steering", async () => {

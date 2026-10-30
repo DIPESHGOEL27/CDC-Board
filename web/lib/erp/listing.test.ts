@@ -53,4 +53,35 @@ describe("parseJobListingHtml", () => {
     expect(classifyErpResponse(LISTING)).toBe("job_listing");
     expect(classifyErpResponse(read("job-detail.html"))).toBe("job_detail");
   });
+  it("reads internship pages, which show a stipend instead of CTC", () => {
+    const internship = read("job-listing-internship.html");
+    expect(classifyErpResponse(internship)).toBe("job_listing");
+    expect(parseJobListingHtml(internship)).toMatchObject({
+      company: "Tata Capital Ltd",
+      formType: "INTERNSHIP",
+      stipend: "45000 INR",
+      ctcText: "",
+      cgpaCutoff: "0.0",
+    });
+    expect(parseJobListingHtml(internship)?.departments).toHaveLength(31);
+  });
+
+  it("caps sizes so a crafted page can't bloat every visitor's job list", () => {
+    const programs = Array.from({ length: 200 }, (_, i) => `<tr><td colspan="6">B.TECH --- ${"P".repeat(500)}${i}</td></tr>`).join("");
+    const depts = Array.from(
+      { length: 300 },
+      (_, i) => `<tr><td colspan="6" style="background-color: lightgrey;">${"D".repeat(500)}${i}</td></tr>${programs}`,
+    ).join("");
+    const html =
+      `<tr><td class="header">Company : X</td></tr><tr><td class="header">Job Profile</td></tr><tr><td><table>` +
+      `<tr><th>Form Type</th><th>Cost to Company per year</th></tr><tr><td>PLACEMENT</td><td>${"9".repeat(5000)}</td></tr></table></td></tr>` +
+      `<tr><td colspan="6" class="header">Job Description</td></tr><tr><td colspan="6">${"J".repeat(100_000)}</td></tr>` +
+      `<tr><td colspan="6" class="header">Allowed Departments and degrees</td></tr>${depts}`;
+    const page = parseJobListingHtml(html);
+    expect(page?.description.length).toBeLessThanOrEqual(20_000);
+    expect(page?.ctcText.length).toBeLessThanOrEqual(200);
+    expect(page?.departments.length).toBeLessThanOrEqual(60);
+    expect(Math.max(...(page?.departments ?? []).map((d) => d.programs.length))).toBeLessThanOrEqual(80);
+    expect(Math.max(...(page?.departments ?? []).map((d) => d.name.length))).toBeLessThanOrEqual(200);
+  });
 });

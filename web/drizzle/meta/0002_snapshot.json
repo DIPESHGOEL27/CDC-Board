@@ -1,5 +1,5 @@
 {
-  "id": "3fff835b-dcb6-472a-bb63-cf6c6116550c",
+  "id": "5485eb20-02d8-436d-973b-4ce3babcbe28",
   "prevId": "a3419296-3aa6-40c9-8d79-994c72099956",
   "version": "7",
   "dialect": "postgresql",
@@ -318,6 +318,19 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "fingerprint": {
+          "name": "fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verified": {
+          "name": "verified",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "fetched_at": {
           "name": "fetched_at",

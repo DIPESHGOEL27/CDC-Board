@@ -14,7 +14,9 @@
     }
     if (/<rows\b/.test(text)) return "empty_grid";
     if (/<h4>\s*Job Profile\s*<\/h4>/i.test(text)) return "job_detail";
-    if (/class="header"[^>]*>\s*Job Profile\s*</i.test(text) && /Cost to Company per year/i.test(text)) return "job_listing";
+    if (/class="header"[^>]*>\s*Job Profile\s*</i.test(text) && /Cost to Company per year|Stipend per month/i.test(text)) {
+      return "job_listing";
+    }
     if (/<form\b/i.test(text) && /login/i.test(text)) return "no_session";
     return "unknown";
   }
@@ -86,6 +88,21 @@
     return new Uint8Array(await new Response(stream).arrayBuffer());
   }
 
+  /**
+   * The shareable part of ERP's listing page: from the "Company :" row to the end of the departments table.
+   * Everything above it (Apply with CV / View applied Resume) is personal, so it is never uploaded.
+   */
+  function listingSection(html) {
+    const page = html || "";
+    const start = page.search(/<tr>\s*<td class="header"[^>]*>\s*Company\s*:/i);
+    const end = page.lastIndexOf("</table>");
+    if (start < 0 || end < start) return "";
+    return page
+      .slice(start, end + "</table>".length)
+      .replace(/<script\b[\s\S]*?<\/script>/gi, "")
+      .replace(/<!--[\s\S]*?-->/g, "");
+  }
+
   /** Removes every occurrence of the student's roll number (pages echo it in links); the rest is unchanged. */
   function stripRollNumber(body, rollNo) {
     if (!rollNo) return body || "";
@@ -112,6 +129,7 @@
     redactNoticesXml,
     sha256Hex,
     gzip,
+    listingSection,
     stripRollNumber,
     containsRollNumber,
     parseJobKey,

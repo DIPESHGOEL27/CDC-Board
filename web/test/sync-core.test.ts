@@ -97,4 +97,16 @@ describe("extension sync-core", () => {
     expect(SyncCore.containsRollNumber(clean, "22NA30011")).toBe(false);
     expect(clean).toContain("jnfMoreDet('2026-2027', '', '92', '2')");
   });
+  it("uploads only the listing section, never the apply or applied-resume buttons", () => {
+    for (const name of ["job-listing.html", "job-listing-internship.html"]) {
+      const page = readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "latin1");
+      const section = SyncCore.listingSection(page);
+      expect(section).toMatch(/Company\s*:/);
+      expect(section).toContain("Allowed Departments and degrees");
+      expect(section).not.toMatch(/Apply with CV|View applied Resume|TPStudentResume/i);
+      expect(section).not.toMatch(/<script/i);
+      expect(SyncCore.classifyErpResponse(section)).toBe("job_listing");
+    }
+    expect(SyncCore.listingSection("<html>nothing here</html>")).toBe("");
+  });
 });

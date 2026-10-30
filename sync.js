@@ -10,6 +10,7 @@
   const SITE_FRESH_MS = 30 * 60 * 1000;
   const LOCAL_POLL_MIN_MS = 15 * 60 * 1000;
   const MAX_DETAILS = 5;
+  const LISTING_SKIP_MS = 24 * 60 * 60 * 1000;
   const VERSION = chrome.runtime.getManifest().version;
 
   const gridUrl = (id) =>
@@ -117,7 +118,37 @@
     } catch (err) {
       console.warn("CDC sync: couldn't open the CDC job page", err);
     }
-    return fetchErp(gridUrl(37));
+    const grid = await fetchErp(gridUrl(37));
+    if (grid.kind === "jobs_grid") return grid;
+    // The service worker may not share the tab's ERP session: open the job page from an ERP tab instead.
+    const tabs = await chrome.tabs.query({ url: "https://erp.iitkgp.ac.in/*" });
+    for (const tab of tabs) {
+      try {
+        await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          func: async (u) => {
+            await fetch(u, { credentials: "include", redirect: "manual" });
+          },
+          args: [`${ERP}/TPStudent.jsp`],
+        });
+        const again = await fetchErp(gridUrl(37));
+        if (again.kind === "jobs_grid") return again;
+      } catch (err) {
+        console.warn("CDC sync: couldn't open the CDC job page in a tab", err);
+      }
+    }
+    return grid;
+  }
+
+  /** Listing pages that failed here recently: { jobKey: skippedAt }, entries older than a day dropped. */
+  async function listingSkips() {
+    const { listingSkips: skips = {} } = await getState();
+    const fresh = Object.fromEntries(Object.entries(skips).filter(([, at]) => Date.now() - at < LISTING_SKIP_MS));
+    return fresh;
+  }
+
+  async function skipListing(jobKey) {
+    await setState({ listingSkips: { ...(await listingSkips()), [jobKey]: Date.now() } });
   }
 
   async function runCycle() {
@@ -173,20 +204,26 @@
         if (ok) contributed += 1;
       }
 
-      // Listing pages: CGPA cut-off, full JD and allowed departments. ERP echoes the roll number in its links,
-      // so every occurrence is removed before upload; the page is skipped if any remains.
-      for (const jobKey of (plan.listingsWanted || []).slice(0, MAX_DETAILS)) {
+      // Listing pages: CGPA cut-off, full JD and allowed departments. Only the section from "Company :" on is
+      // uploaded (the Apply / View applied Resume buttons above it would reveal this student's application), with
+      // the roll number ERP echoes in links removed. Pages that fail are skipped for a day so they can't block others.
+      const skips = await listingSkips();
+      const wanted = (plan.listingsWanted || []).filter((key) => !skips[key]).slice(0, MAX_DETAILS);
+      for (const jobKey of wanted) {
         const parts = SyncCore.parseJobKey(jobKey);
         if (!rollNo || !parts) break;
         const url =
           `${ERP}/TPJNFView.jsp?jnf_id=${parts.jnfId}&com_id=${parts.comId}&yop=${parts.year}` +
           `&user_type=SU&rollno=${encodeURIComponent(rollNo)}`;
         const page = await fetchErp(url);
-        if (page.kind !== "job_listing") continue;
-        const html = SyncCore.stripRollNumber(page.text, rollNo);
-        if (SyncCore.containsRollNumber(html, rollNo)) continue;
+        const html = page.kind === "job_listing" ? SyncCore.stripRollNumber(SyncCore.listingSection(page.text), rollNo) : "";
+        if (!html || SyncCore.containsRollNumber(html, rollNo)) {
+          await skipListing(jobKey);
+          continue;
+        }
         const { ok } = await upload("jobListing", html, { "X-Job-Key": jobKey });
         if (ok) contributed += 1;
+        else await skipListing(jobKey);
       }
 
       const after = await getState();

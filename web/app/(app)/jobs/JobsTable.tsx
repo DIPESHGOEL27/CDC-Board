@@ -117,7 +117,8 @@ export function JobsTable({ jobs, focusKey }: Props) {
         if (j.status !== "open" || left == null || left > SOON_HOURS) return false;
       } else if (status !== "all" && j.status !== status) return false;
       if (mineOnly && !j.sighted && !starred.has(j.jobKey)) return false;
-      if (myDepartment && myDepartmentOnly && !allowedForMe(j)) return false;
+      // Only hide when the department list is known and excludes me; a job still waiting for its list stays visible.
+      if (myDepartment && myDepartmentOnly && j.listing && !allowedForMe(j)) return false;
       if (currency && j.currency !== currency) return false;
       if (!Number.isNaN(min) && (j.currency !== "INR" || j.ctc == null || j.ctc / INR_PER_LPA < min)) return false;
       if (!q) return true;
@@ -264,9 +265,12 @@ export function JobsTable({ jobs, focusKey }: Props) {
                         <span className="badge source">1 source</span>
                       )}
                       {j.sighted && <span className="muted"> · shown to me</span>}
-                      {myDepartment && j.listing && (
-                        <span className={`badge ${allowedForMe(j) ? "open" : "closed"}`} style={{ marginLeft: 6 }}>
-                          {allowedForMe(j) ? "my dept" : "not my dept"}
+                      {myDepartment && (
+                        <span
+                          className={`badge ${!j.listing ? "upcoming" : allowedForMe(j) ? "open" : "closed"}`}
+                          style={{ marginLeft: 6 }}
+                        >
+                          {!j.listing ? "dept list pending" : allowedForMe(j) ? "my dept" : "not my dept"}
                         </span>
                       )}
                     </div>

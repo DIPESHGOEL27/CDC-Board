@@ -189,6 +189,30 @@ describe("ingestJobListing", () => {
     expect(await ingest(LISTING, "user-a", accenture)).toMatchObject({ result: "rejected", reason: "company_mismatch" });
   });
 
+  it("refuses a page whose company only partly matches the job's", async () => {
+    const partial = LISTING.replace("Company : Capital One Services India Pvt. Ltd.", "Company : Capital");
+    expect(await ingest(partial)).toMatchObject({ result: "rejected", reason: "company_mismatch" });
+  });
+
+  it("confirms a listing when a second contributor's page says the same", async () => {
+    await ingestJobs(t.db, { userId: "user-b", xml: JOBS, sha256: "h", now: NOW });
+    await ingest(LISTING, "user-a");
+    await ingest(LISTING, "user-b");
+    const [row] = await t.db.select().from(jobListingPages).where(eq(jobListingPages.jobKey, KEY));
+    expect(row.verified).toBe(true);
+    expect(row.contributorId).toBe("user-a");
+  });
+
+  it("replaces an unconfirmed listing that a second contributor's page contradicts", async () => {
+    await ingestJobs(t.db, { userId: "user-b", xml: JOBS, sha256: "h", now: NOW });
+    const forged = LISTING.replace("<td>7.0</td>", "<td>9.5</td>");
+    await ingest(forged, "user-a");
+    expect((await t.db.select().from(jobListingPages))[0].cgpaCutoff).toBe("9.5");
+    await ingest(LISTING, "user-b");
+    const [row] = await t.db.select().from(jobListingPages).where(eq(jobListingPages.jobKey, KEY));
+    expect(row).toMatchObject({ cgpaCutoff: "7.0", verified: false, contributorId: "user-b" });
+  });
+
   it("refuses anything that isn't a listing page", async () => {
     expect(await ingest(DETAIL)).toMatchObject({ result: "rejected", reason: "not_erp_page" });
     expect(await ingest(LOGIN)).toMatchObject({ result: "rejected", reason: "not_erp_page" });

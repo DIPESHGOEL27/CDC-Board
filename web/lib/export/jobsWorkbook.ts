@@ -7,6 +7,7 @@ const EXCEL_CELL_LIMIT = 32_000;
 type Column = { header: string; width: number; value: (s: JobSummary, i: number) => unknown; wrap?: boolean };
 
 const clip = (text: string | undefined) => (text ?? "").slice(0, EXCEL_CELL_LIMIT);
+const cell = (value: unknown) => (typeof value === "string" ? clip(value) : value);
 
 /** ERP's own "YYYY-MM-DD HH:MM", in IST. */
 const ist = (iso: string | null) => {
@@ -68,7 +69,8 @@ function styleHeader(sheet: ExcelJS.Worksheet) {
 function addSheet(workbook: ExcelJS.Workbook, name: string, columns: Column[], summaries: JobSummary[]) {
   const sheet = workbook.addWorksheet(name, { views: [{ state: "frozen", ySplit: 1, xSplit: 2 }] });
   sheet.columns = columns.map((c) => ({ header: c.header, width: c.width }));
-  summaries.forEach((s, i) => sheet.addRow(columns.map((c) => c.value(s, i))));
+  // Every text cell is clipped: values come from contributor-uploaded pages, and Excel rejects cells over 32,767 chars.
+  summaries.forEach((s, i) => sheet.addRow(columns.map((c) => cell(c.value(s, i)))));
   columns.forEach((c, i) => {
     if (c.wrap) sheet.getColumn(i + 1).alignment = { wrapText: true, vertical: "top" };
   });
@@ -89,14 +91,11 @@ function addAllFields(workbook: ExcelJS.Workbook, rows: BoardJob[]) {
     ...labels.map((label) => ({ header: label, width: Math.min(Math.max(label.length + 2, 14), 40) })),
   ];
   for (const job of rows) {
-    sheet.addRow([
-      job.company,
-      job.detail?.designation || job.profile,
-      job.comId,
-      job.jnfId,
-      job.year,
-      ...labels.map((label) => clip(job.detail?.fields[label])),
-    ]);
+    sheet.addRow(
+      [job.company, job.detail?.designation || job.profile, job.comId, job.jnfId, job.year].map(cell).concat(
+        labels.map((label) => clip(job.detail?.fields[label])),
+      ),
+    );
   }
   styleHeader(sheet);
 }

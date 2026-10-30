@@ -95,6 +95,9 @@ export const jobListingPages = pgTable("job_listing_pages", {
   additionalCriteria: text("additional_criteria").notNull().default(""),
   description: text("description").notNull().default(""),
   departments: jsonb("departments").$type<{ name: string; programs: string[] }[]>().notNull().default([]),
+  /** Hash of the parsed content; a second contributor's identical parse sets `verified`. */
+  fingerprint: text("fingerprint").notNull(),
+  verified: boolean("verified").notNull().default(false),
   fetchedAt: createdNow("fetched_at"),
   contributorId: text("contributor_id").notNull(),
   contentHash: text("content_hash").notNull(),

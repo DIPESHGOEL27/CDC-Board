@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, count, eq, gt, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { contributorState, events, jobDetails, jobListingPages, jobSightings, jobs, notices, uploads } from "@/lib/db/schema";
@@ -311,19 +312,26 @@ export async function ingestJobDetail(
   });
 }
 
-/** Same company despite suffix and punctuation differences ("Capital One Services India Pvt. Ltd."). */
+/**
+ * Same company once case, punctuation and legal suffixes are ignored. Exact match only: a loose "contains" would let
+ * a short name ("EY") vouch for any company that contains it.
+ */
 function sameCompany(a: string, b: string): boolean {
   const key = (s: string) =>
     s
       .toLowerCase()
       .replace(/&/g, " and ")
-      .replace(/\b(?:pvt|private|ltd|limited|inc|llp|llc|india|the|co)\b/g, " ")
+      .replace(/(?:pvt|private|ltd|limited|inc|llp|llc|india|the|co)/g, " ")
       .replace(/[^a-z0-9]+/g, "");
   const [x, y] = [key(a), key(b)];
-  return Boolean(x && y) && (x === y || x.includes(y) || y.includes(x));
+  return Boolean(x) && x === y;
 }
 
-/** ERP's listing page for a job the contributor's ERP shows them; must name the same company as the job. */
+/**
+ * ERP's listing page for a job the contributor's ERP shows them; it must name the job's company. A second
+ * contributor whose page parses identically confirms it (verified); one that disagrees replaces an unconfirmed row,
+ * so a bad upload is corrected by the next honest one instead of standing forever.
+ */
 export async function ingestJobListing(
   db: Db,
   args: { userId: string; jobKey: string; html: string; sha256: string; bytes?: number; now: Date },
@@ -340,27 +348,50 @@ export async function ingestJobListing(
   if (!sighting) return reject(db, meta, "not_sighted");
   if (!sameCompany(sighting.company, page.company)) return reject(db, meta, "company_mismatch");
 
+  const content = {
+    cgpaCutoff: page.cgpaCutoff,
+    bond: page.bond,
+    additionalCriteria: page.additionalCriteria,
+    description: page.description,
+    departments: page.departments,
+  };
+  const fingerprint = createHash("sha256").update(JSON.stringify(content)).digest("hex");
+  const [existing] = await db.select().from(jobListingPages).where(eq(jobListingPages.jobKey, args.jobKey));
+  const confirms = Boolean(existing && existing.fingerprint === fingerprint && existing.contributorId !== args.userId);
+  // A verified row only changes when its own contributor re-uploads (ERP edited the listing).
+  if (existing?.verified && existing.fingerprint !== fingerprint && existing.contributorId !== args.userId) {
+    return reject(db, meta, "contradicts_verified");
+  }
+
   return db.transaction(async (tx) => {
     const [upload] = await tx
       .insert(uploads)
-      .values({ ...meta, bytes: args.bytes ?? 0, result: "accepted", counts: { new: 1, updated: 0 } })
+      .values({ ...meta, bytes: args.bytes ?? 0, result: "accepted", counts: { new: existing ? 0 : 1, updated: existing ? 1 : 0 } })
       .returning({ id: uploads.id });
-    const row = {
-      cgpaCutoff: page.cgpaCutoff,
-      bond: page.bond,
-      additionalCriteria: page.additionalCriteria,
-      description: page.description,
-      departments: page.departments,
-      fetchedAt: args.now,
-      contributorId: args.userId,
-      contentHash: args.sha256,
+    if (confirms) {
+      await tx.update(jobListingPages).set({ verified: true }).where(eq(jobListingPages.jobKey, args.jobKey));
+    } else if (existing?.fingerprint !== fingerprint || existing?.contributorId === args.userId) {
+      const row = {
+        ...content,
+        fingerprint,
+        verified: false,
+        fetchedAt: args.now,
+        contributorId: args.userId,
+        contentHash: args.sha256,
+        uploadId: upload.id,
+      };
+      await tx
+        .insert(jobListingPages)
+        .values({ jobKey: args.jobKey, ...row })
+        .onConflictDoUpdate({ target: jobListingPages.jobKey, set: row });
+    }
+    return {
       uploadId: upload.id,
+      result: "accepted" as const,
+      counts: { new: existing ? 0 : 1, updated: existing ? 1 : 0 },
+      events: [],
+      summaryOnly: false,
     };
-    await tx
-      .insert(jobListingPages)
-      .values({ jobKey: args.jobKey, ...row })
-      .onConflictDoUpdate({ target: jobListingPages.jobKey, set: row });
-    return { uploadId: upload.id, result: "accepted" as const, counts: { new: 1, updated: 0 }, events: [], summaryOnly: false };
   });
 }
 

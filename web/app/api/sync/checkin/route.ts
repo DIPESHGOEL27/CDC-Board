@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { deliverEvents } from "@/lib/alerts/deliver";
 import { findDueReminders } from "@/lib/alerts/reminders";
@@ -17,7 +17,7 @@ import {
 
 const CHECKINS_PER_HOUR = 30;
 const MAX_DETAILS_WANTED = 5;
-const MAX_LISTINGS_WANTED = 5;
+const MAX_LISTINGS_WANTED = 15; // the extension fetches 5, skipping pages that failed for it recently
 
 export async function POST(req: Request) {
   const user = await requireApiKeyUser(req);
@@ -73,14 +73,23 @@ export async function POST(req: Request) {
     .where(and(eq(jobSightings.userId, user.id), isNull(jobDetails.jobKey)))
     .orderBy(sql`${jobs.resumeEnd} desc nulls last`)
     .limit(MAX_DETAILS_WANTED);
-  // Listing pages (CGPA cut-off, full JD, allowed departments) for jobs this contributor's ERP shows them.
+  // Listing pages (CGPA cut-off, full JD, allowed departments) for jobs this contributor's ERP shows them:
+  // missing ones, and ones only someone else has uploaded so far (a second matching page confirms them).
   const listingsWanted = await db
     .select({ jobKey: jobSightings.jobKey })
     .from(jobSightings)
     .innerJoin(jobs, eq(jobs.jobKey, jobSightings.jobKey))
     .leftJoin(jobListingPages, eq(jobListingPages.jobKey, jobSightings.jobKey))
-    .where(and(eq(jobSightings.userId, user.id), isNull(jobListingPages.jobKey)))
-    .orderBy(sql`${jobs.resumeEnd} desc nulls last`)
+    .where(
+      and(
+        eq(jobSightings.userId, user.id),
+        or(
+          isNull(jobListingPages.jobKey),
+          and(eq(jobListingPages.verified, false), ne(jobListingPages.contributorId, user.id)),
+        ),
+      ),
+    )
+    .orderBy(sql`${isNull(jobListingPages.jobKey)} desc`, sql`${jobs.resumeEnd} desc nulls last`)
     .limit(MAX_LISTINGS_WANTED);
 
   return Response.json({
