@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   description: "Community-synced IIT Kharagpur CDC notices and job openings, for KGP students.",
   robots: { index: false, follow: false },
   appleWebApp: { capable: true, title: "CDC Board", statusBarStyle: "default" },
-  icons: { icon: "/icons/icon-48.png", apple: "/icons/icon-128.png" },
+  icons: { icon: "/icons/icon-48.png", apple: "/icons/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {

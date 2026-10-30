@@ -1,121 +1,214 @@
-# Chrome Web Store Listing — CDC Notice & Job Board Monitor
+# Chrome Web Store — CDC Board: IIT Kharagpur notices & jobs
 
-> Last Updated: 2026-10-30
+> Last Updated: 2026-10-30 · extension version 3.6 · developer account: Dipesh Goel
+>
+> The second extension, EasyERP AutoLogin, has its own guide: `E:\EasyERP AutoLogin\CHROMEWEBSTORE.md`.
 
-## Store Listing
+Everything you type into the Chrome Web Store Developer Dashboard is below, in the order the dashboard asks for
+it. Text inside code blocks is ready to paste as is (the store shows plain text only).
 
-**Extension Name**
-CDC Notice & Job Board Monitor
+---
 
-**Short Description**
-Tracks IIT Kharagpur CDC notices and job openings from your ERP, and helps keep the shared CDC Board fresh for classmates.
+## 1. Before you open the dashboard
 
-**Detailed Description**
-Follow IIT Kharagpur CDC (Career Development Centre) notices and job openings without refreshing ERP all day.
+1. **Logo — done.** The master is `store-assets/logo.png`; the icons in `icons/` were made from it with
+   `node scripts/make-icons.mjs store-assets/logo.png` (the 16 and 32 px toolbar icons drop its transparent margin so
+   the tile fills them). To change the logo later, replace the master, run that command again, and bump `"version"`
+   in `manifest.json` if 3.6 is already uploaded. The website's favicon and app icons use the same logo.
+2. **Privacy policy is live**: open https://cdc-board.vercel.app/privacy and check it has the section "The CDC Board
+   Chrome extension" (it ships with the next site deploy).
+3. **Build the upload zip**:
+   ```
+   node scripts/package-extension.mjs
+   ```
+   It writes `release/cdc-board-iit-kharagpur-notices-jobs-v<version>.zip` with only the 16 files the extension
+   uses (never the ERP captures, docs or website in this folder) and removes the development `"key"`.
+4. **Test the zip once**: unzip it to a new folder, load that folder at `chrome://extensions` (Developer mode → Load
+   unpacked), open ERP's CDC notice board and job list, open the popup, and connect to CDC Board. Then remove this
+   test copy.
 
-While you are logged into ERP, the extension keeps an eye on the CDC notice board and the job board for you. It alerts you on your desktop about new notices, new job openings you are eligible for, and resume-upload deadlines closing in 24 hours, 6 hours and 1 hour. You can browse every notice and job, with full job descriptions, eligibility criteria and salary details, and export job listings to Excel.
+## 2. Create the item
 
-Connect to the student-run CDC Board website to share notice and job data with classmates. When it is your browser's turn, the extension reads the notice board and your job list from ERP and shares only the postings themselves. The board takes turns between students, so ERP is visited no more often than a single student would.
+Dashboard → **Items** → **+ New item** → upload the zip. The item gets its **ID** right away (shown on the item
+page). Copy it: you need it in [step 7](#7-after-the-first-upload-do-this-the-same-day).
 
-How to use it:
-1. Log into ERP as usual (an auto-login helper such as EasyERP AutoLogin keeps you logged in).
-2. Click the extension icon and choose "Connect to CDC Board", then sign in with your @kgpian.iitkgp.ac.in Google account.
-3. Leave "Share what I can see" on (popup settings). Alerts arrive on their own; open the board from the popup any time.
+## 3. Store listing tab
 
-Privacy: your ERP password, security answers, OTPs and session cookies never leave your computer. Your roll number and your personal application status are removed before anything is shared. Only notice and job-posting content, which CDC publishes to all students, is uploaded. You can disconnect at any time.
+**Name** — comes from the manifest:
+```
+CDC Board: IIT Kharagpur notices & jobs
+```
 
-Feedback and issues: see the support contact below.
+**Summary** (132 characters max) — also from the manifest:
+```
+Unofficial helper for IIT Kharagpur students: CDC notices, CV deadlines and job alerts from your ERP, shared on CDC Board.
+```
 
-**Category**
-Productivity
+**Description**:
+```
+See the IIT Kharagpur CDC notices and job openings from your own ERP in one place, with alerts before CV submissions close.
 
-**Single Purpose**
-Monitors IIT Kharagpur CDC notices and job openings on ERP and shares the postings with the student-run CDC Board.
+CDC Board is an unofficial, student-made tool. It is not affiliated with IIT Kharagpur or the Career Development Centre, and it only works for students who can sign in to the institute ERP.
 
-**Primary Language**
-English
+WHAT IT DOES
+• Closing soon: the CV submissions that close next, with the ones you have already applied to marked, and deadlines that CDC extended or reopened flagged.
+• Latest notices: new CDC notices as they are posted, with desktop alerts.
+• Desktop alerts for new notices, new job openings and CV deadlines (24 hours, 6 hours and 1 hour before).
+• CDC Board website: every notice with its original formatting and attachments, and every job with its full description, CGPA cut-off, selection process, pay and allowed departments, exportable to Excel.
 
-## Graphics & Assets
+HOW TO USE
+1. Sign in to ERP as usual and open the CDC notice board or job list once.
+2. Click the extension icon to see what closes next and the latest notices.
+3. To use the CDC Board website and its alerts, open Settings in the popup and connect with your @kgpian.iitkgp.ac.in Google account.
 
-| Asset | Dimensions | Status | Filename |
-|-------|-----------|--------|----------|
-| Store Icon | 128×128 PNG | ✅ Ready | icons/icon128.png |
-| Screenshot 1 | 1280×800 | ⬜ Not created | |
-| Screenshot 2 | 1280×800 | ⬜ Not created | |
-| Small Promo Tile | 440×280 | ⬜ Not created | |
+PRIVACY
+• Your ERP password, OTPs and session cookies are never read or sent anywhere.
+• Which jobs you applied to, and your roll number, stay on your computer.
+• Only after you connect does the extension share what CDC shows every student (notices and job postings), with your roll number and application status removed. Turn off "Share what I can see" in Settings to stop sharing.
+• No ads, no analytics, nothing sold.
+Privacy policy: https://cdc-board.vercel.app/privacy
 
-### Screenshot Notes
-1. The CDC Board jobs page with filters and an expanded job (eligibility chips, description).
-2. A desktop notification for a resume deadline, with the popup's "Closing soon" list visible.
-Use demo data; blur any roll numbers or names that appear in notices.
+PERMISSIONS
+• "Read and change your data on erp.iitkgp.ac.in": to read the CDC notice board, job list and job pages in your ERP.
+• "Read and change your data on cdc-board.vercel.app": to share postings with the CDC Board and receive its alerts after you connect.
+• "Display notifications": for the desktop alerts.
 
-## Permissions Justification
+SUPPORT
+Email dipeshgoel@kgpian.iitkgp.ac.in.
+```
 
-| Permission | Type | Justification |
-|------------|------|---------------|
-| storage | permissions | Saves the notices and jobs you have seen, your alert settings and the connection to the CDC Board on your computer. |
-| notifications | permissions | Shows desktop alerts for new CDC notices, new job openings and resume-upload deadlines. |
-| alarms | permissions | Schedules the periodic check of the CDC notice and job boards, and the turn-based sharing with the CDC Board. |
-| scripting | permissions | Reads the notice and job tables on the ERP pages you open, and fetches ERP pages from an open ERP tab when needed. |
-| tabs | permissions | Finds an open ERP tab to read the boards from, and opens the CDC Board when you click an alert. |
-| activeTab | permissions | Lets "Inspect notice table" (popup settings, Troubleshooting) read the ERP page you are looking at when you click it. |
-| identity | permissions | Signs you in to the CDC Board with your college Google account when you click "Connect to CDC Board". |
-| https://erp.iitkgp.ac.in/* | host_permissions | Reads the CDC notice board, job board and job details from IIT Kharagpur ERP while you are logged in. |
-| https://cdc-board.vercel.app/* | host_permissions | Shares notice and job postings with the CDC Board and receives alerts from it. |
+**Category**: Productivity → **Workflow & Planning** (if the dashboard shows the older single list, choose
+**Productivity**).
 
-## Privacy & Data Use
+**Language**: English.
 
-### Data Collection
+**Graphics** (all in `store-assets/`, made from sample data with made-up companies):
 
-**Does the extension collect user data?** Yes
+| Field | File | Size |
+|---|---|---|
+| Store icon | `icons/icon128.png` | 128×128 |
+| Screenshot 1 | `store-assets/screenshot-1-popup.png` | 1280×800 |
+| Screenshot 2 | `store-assets/screenshot-2-job-details.png` | 1280×800 |
+| Screenshot 3 | `store-assets/screenshot-3-board.png` | 1280×800 |
+| Screenshot 4 | `store-assets/screenshot-4-notices.png` | 1280×800 |
+| Small promo tile | `store-assets/promo-small-440x280.png` | 440×280 |
+| Marquee tile | not needed (only for featured items) | |
 
-| Data Type | Collected? | Transmitted Off-Device? | Purpose | Shared with Third Parties? |
-|-----------|-----------|------------------------|---------|---------------------------|
-| Personally identifiable info | Yes (Google account name and email, only when connecting) | Yes, to the CDC Board | Restrict the board to IIT Kharagpur students | No |
-| Health info | No | No | | No |
-| Financial info | No | No | | No |
-| Authentication info | No (ERP credentials and cookies never leave the device; the board issues its own revocable key) | No | | No |
-| Personal communications | No | No | | No |
-| Location | No | No | | No |
-| Web history | No | No | | No |
-| User activity | No | No | | No |
-| Website content | Yes (CDC notice and job-posting content from ERP, with roll number and application status removed) | Yes, to the CDC Board | Show the shared board and send alerts | No |
+**Official URL**: leave empty (it needs a site verified in Search Console; optional).
+**Homepage URL**: `https://cdc-board.vercel.app`
+**Support URL**: `mailto:dipeshgoel@kgpian.iitkgp.ac.in` (or a GitHub issues page if you make the repo public).
+**Mature content**: No.
 
-The CDC Board also records which job postings a connected student's ERP shows them (their eligibility), to send them only relevant job alerts. This is stated in the privacy policy.
+## 4. Privacy tab
 
-### Data Use Certification
-- [x] Data is NOT sold to third parties
-- [x] Data is NOT used for purposes unrelated to the extension's core functionality
-- [x] Data is NOT used for creditworthiness or lending purposes
+**Single purpose**:
+```
+Shows IIT Kharagpur students the CDC notices and job openings from their own ERP account, with deadline alerts, and shares those postings with the student-run CDC Board website.
+```
 
-## Privacy Policy
+**Permission justifications** (one box per permission):
 
-**Privacy Policy URL**
-https://cdc-board.vercel.app/privacy (update if the production domain differs)
+| Permission | Paste this |
+|---|---|
+| `storage` | `Keeps the CDC notices and job list read from the user's ERP, their settings (check interval, alerts) and the connection to the CDC Board on the user's computer, so the popup and alerts work without re-reading ERP.` |
+| `notifications` | `Shows desktop alerts for new CDC notices, new job openings and CV submission deadlines (24, 6 and 1 hour before).` |
+| `alarms` | `Runs the periodic check of the CDC notice board and job list at the interval the user picks (5 to 60 minutes), and the scheduled sync with the CDC Board.` |
+| `scripting` | `Reads the notice and job tables in the user's open ERP tab (erp.iitkgp.ac.in only) and, when ERP only answers inside that tab, fetches the CDC pages from it.` |
+| `identity` | `Opens the CDC Board sign-in window when the user clicks "Connect to CDC Board"; the board returns a revocable key for the user's account.` |
+| Host `https://erp.iitkgp.ac.in/*` | `Reads the CDC notice board, the job list and job pages from IIT Kharagpur's ERP while the user is signed in. The extension works only on this site.` |
+| Host `https://cdc-board.vercel.app/*` | `The extension's own website: after the user connects, it uploads the notices and job postings CDC shows every student (with the user's roll number and application status removed), checks in, and receives alerts.` |
 
-## Distribution
+**Remote code**: **No, I am not using remote code.** (Everything is in the package; the packager refuses remote
+scripts, `eval` and obfuscated code.)
 
-**Visibility**: Unlisted (share the link with KGP students)
-**Regions**: All regions
+**Data usage** — tick these, leave the rest unticked:
 
-## Developer Info
+| Type | Tick? | What it is |
+|---|---|---|
+| Personally identifiable information | ✅ | Roll number (kept on the computer, removed from uploads); the user's college Google account, used by the CDC Board website after they connect. |
+| Health information | ⬜ | |
+| Financial and payment information | ⬜ | |
+| Authentication information | ✅ | The CDC Board connection key (not ERP passwords, which are never read). |
+| Personal communications | ⬜ | |
+| Location | ⬜ | |
+| Web history | ⬜ | Only ERP's CDC pages are read, never browsing history. |
+| User activity | ⬜ | |
+| Website content | ✅ | CDC notices and job postings from ERP, shared with the CDC Board after connecting. |
 
-**Publisher Name**
-Dipesh Goel
+Tick all three certifications: not sold to third parties; not used for unrelated purposes; not used for
+creditworthiness or lending.
 
-**Contact Email**
-(to fill in before submission)
+**Privacy policy URL**: `https://cdc-board.vercel.app/privacy`
 
-**Support URL / Email**
-(to fill in)
+## 5. Test instructions tab (if shown) — notes for the reviewer
 
-**Homepage URL**
-https://cdc-board.vercel.app
+```
+This extension is for students of IIT Kharagpur. Its features need the student's own account on the institute ERP (erp.iitkgp.ac.in), which reviewers can't sign in to. Without one you can still:
+1. Open the popup: it shows the "Closing soon" and "Latest notices" lists (empty until ERP has been opened) and the Settings screen (watching on/off, check interval, desktop alerts, "Connect to CDC Board").
+2. Visit https://erp.iitkgp.ac.in: the extension's page scripts run only on ERP's CDC pages (Notice.jsp, TPStudent.jsp) and the ERP menu frame that shows them, and only read the notice and job tables.
+The CDC Board website (https://cdc-board.vercel.app) only accepts @kgpian.iitkgp.ac.in Google accounts. Screenshots use sample data with made-up companies. The extension never reads ERP passwords, OTPs or cookies, and never follows ERP redirects (which could sign the user out).
+```
+
+## 6. Distribution tab
+
+- **Visibility**: **Unlisted** — only people with the link can install it; share it with KGP students. (Public
+  makes it searchable; it only helps IIT Kharagpur students either way.)
+- **Regions**: All regions.
+- **Pricing**: Free.
+
+Then **Submit for review**. Untick "Publish automatically" if you want to choose the moment it goes live. Reviews
+usually take from a day to a few weeks; extensions with host permissions take longer.
+
+## 7. After the first upload (do this the same day)
+
+1. **Allow the store build to connect.** The website only accepts extensions listed in `ALLOWED_EXTENSION_IDS`. In
+   Vercel → cdc-board → Settings → Environment Variables, edit `ALLOWED_EXTENSION_IDS` (Production) and add the
+   store item's ID after a comma, keeping your development ID. Redeploy. Without this, "Connect to CDC Board"
+   answers "This extension is not allowed to connect."
+2. **Optional — give your local copy the store's ID**: on the item's **Package** tab, click **View public key**,
+   and paste it as `"key"` in `manifest.json`. Your unpacked copy then has the same ID as the store version. The
+   packager removes the key from uploads.
+3. Once approved, share the store link with students and in the CDC Board's Extension page.
+
+## 8. Logo prompt
+
+The current logo (`store-assets/logo.png`) was made with this prompt; keep it for a future redesign.
+
+Design brief: the extension follows the CDC Board site — warm paper `#F7F4EE`, KGP maroon `#8B1E2D`, ink
+`#1C1A17`. The wordmark is "CDC·Board" with a maroon middle dot. The icon must read at 16×16 in the toolbar, so: one
+bold symbol, two colours, no text.
+
+**Prompt** (works for ChatGPT / DALL·E, Gemini / Imagen, Ideogram; for Midjourney add `--ar 1:1 --style raw`):
+```
+A flat vector app icon on a 1024×1024 transparent canvas. A rounded square tile with soft corners (about 22% radius), solid deep maroon #8B1E2D, filling the central 82% of the canvas with even empty margin around it. Centered on the tile: a single off-white #F7F4EE notice card, very slightly tilted, pinned at the top by one round pin in warm near-black #1C1A17. On the card, two short thick horizontal bars in maroon suggest lines of text, and in its lower right corner a small solid maroon circle with a white clock hand hints at a deadline. Bold, geometric, minimal, generous negative space, crisp edges, perfectly centred, readable when shrunk to 16 pixels. No letters, no words, no gradients, no shadows, no 3D, no texture, no photorealism, no border around the canvas.
+```
+
+**If the result is too detailed at small size**, ask for: "the same icon, simplified: only the tilted card and the
+pin, no bars, no clock".
+
+**Check before using it**: square PNG, transparent outside the tile, nothing touching the edges, still
+recognisable when you zoom out to a 16-pixel thumbnail. Then run `node scripts/make-icons.mjs logo.png`.
+
+Don't use the IIT Kharagpur logo or crest anywhere: the store rejects listings that use another organisation's
+marks without permission.
+
+---
+
+## Store policy notes
+
+- **Name and trademark**: "IIT Kharagpur" is used only to say who the tool is for, with "Unofficial" in the summary
+  and description. Keep it that way; never imply it is official.
+- **Removed for review in 3.6**: the unused `tabs` and `activeTab` permissions (no more "Read your browsing history"
+  warning at install) and the old options page, whose email settings no longer did anything.
+- **Screenshots** show sample data only; real CDC postings and pay figures shouldn't appear on a public listing.
+- **Rebuilding store images**: the screenshots were rendered from the popup and site with sample data (scratch
+  tooling, not in the repo). After a big UI change, take new 1280×800 screenshots with sample data.
 
 ## Version History
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 3.6 | 2026-10-30 | Store-ready: renamed to "CDC Board: IIT Kharagpur notices & jobs"; new logo and icons; dropped the unused `tabs` and `activeTab` permissions and the old options page; clearer countdowns ("in 1 h", not "in 60 min"). | Draft |
 | 3.5 | 2026-10-30 | Reads every job from ERP's job list directly (no script added to the ERP page, which Chrome blocked), so the popup sees all jobs, not just the 20 on screen. Closing soon marks jobs you've applied to (from ERP, kept on your computer) and no longer flags them as urgent. | Draft |
 | 3.4 | 2026-10-30 | Shares ERP's own page for recent notices (up to 10 per sync, in one upload) so the board shows notices with their original line breaks; a page that names you is not shared. | Draft |
 | 3.3 | 2026-10-30 | Shares each job's ERP listing page (CGPA cut-off, full JD, allowed departments) with your roll number removed; loads the CDC job list even before you open it; reads ERP pages in their own character set. Popup buttons open the CDC Board. | Draft |
@@ -124,7 +217,6 @@ https://cdc-board.vercel.app
 
 ## Review Notes
 
-### Known Issues / Limitations
-- Remove the development `key` from manifest.json before uploading; the store assigns its own extension ID. Add that ID to the site's ALLOWED_EXTENSION_IDS.
-- The site URL in sync-config.js and host_permissions must match the deployed CDC Board domain.
-- Before wide rollout, consider informing CDC / the placement committee.
+- Before wide rollout, consider telling CDC / the placement committee.
+- If the site moves to another domain, change `sync-config.js`, `host_permissions` and the privacy URL together, and
+  bump the version.

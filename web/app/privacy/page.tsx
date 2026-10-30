@@ -37,6 +37,49 @@ export default function PrivacyPage() {
         alert subscriptions and contribution state are removed. Notices and job postings you helped sync stay on the
         board, because they are CDC&apos;s, not yours. You can revoke your extension keys yourself on the Extension page.
       </p>
+
+      <h1 style={{ marginTop: 24 }}>The CDC Board Chrome extension</h1>
+      <p>
+        The extension works only on erp.iitkgp.ac.in, while you are signed in to ERP, and only talks to ERP and to
+        cdc-board.vercel.app. It is unofficial and not affiliated with IIT Kharagpur.
+      </p>
+
+      <h2>Kept only on your computer</h2>
+      <ul>
+        <li>CDC notices and the job list it reads from your ERP pages, for the popup&apos;s &quot;Closing soon&quot; list and desktop alerts.</li>
+        <li>Your own application status for each job (which ones you applied to). This never leaves your browser.</li>
+        <li>Your roll number as ERP shows it, used to open job pages in your ERP and to remove it from anything shared.</li>
+        <li>Your settings: whether to watch for notices, how often to check, and desktop alerts.</li>
+      </ul>
+
+      <h2>Sent to CDC Board, only after you connect the extension</h2>
+      <ul>
+        <li>
+          The CDC notice board and job list, job details and job listing pages, and individual notice pages, as ERP shows
+          them to every student, with your application status and roll number removed. A notice page that names you is not
+          sent.
+        </li>
+        <li>A key that identifies your board account, so uploads can be checked and alerts sent to you. Disconnecting revokes it.</li>
+        <li>A push subscription, created when you connect, so the board can send you desktop alerts.</li>
+      </ul>
+      <p>
+        Turn off &quot;Share what I can see&quot; in the extension&apos;s settings to stop uploading; the extension then only
+        reads ERP for you. Uninstalling it deletes everything it kept on your computer.
+      </p>
+
+      <h2>Never</h2>
+      <ul>
+        <li>Your ERP password, security answers, OTPs or session cookies. The extension never reads them.</li>
+        <li>Your browsing on any site other than erp.iitkgp.ac.in and cdc-board.vercel.app.</li>
+        <li>Selling or sharing data with anyone else, advertising, or analytics.</li>
+      </ul>
+
+      <h2>Contact</h2>
+      <p>
+        Dipesh Goel, <a href="mailto:dipeshgoel@kgpian.iitkgp.ac.in">dipeshgoel@kgpian.iitkgp.ac.in</a>. EasyERP
+        AutoLogin, a separate extension by the same developer, has <a href="/privacy/easyerp">its own privacy policy</a>.
+      </p>
+      <p className="muted small">Last updated 30 October 2026.</p>
     </main>
   );
 }

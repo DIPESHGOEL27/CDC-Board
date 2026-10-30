@@ -52,17 +52,21 @@
   const clock = (date) => date.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
   function untilText(ms) {
-    if (ms < HOUR) return `in ${Math.max(1, Math.round(ms / 60000))} min`;
-    if (ms < DAY) return `in ${Math.round(ms / HOUR)} h`;
-    const days = Math.round(ms / DAY);
+    // Round once, then pick the unit: just under an hour reads "in 1 h", not "in 60 min".
+    const minutes = Math.max(1, Math.round(ms / 60000));
+    if (minutes < 60) return `in ${minutes} min`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `in ${hours} h`;
+    const days = Math.round(hours / 24);
     return `in ${days} day${days === 1 ? "" : "s"}`;
   }
 
   /** "3 min ago", "Yesterday", "27 Oct"; inSentence gives "yesterday" and "on 27 Oct". */
   function agoText(date, inSentence = false) {
     const ms = Date.now() - date.getTime();
-    if (ms < HOUR) return `${Math.max(1, Math.round(ms / 60000))} min ago`;
-    if (ms < DAY) return `${Math.round(ms / HOUR)} h ago`;
+    const minutes = Math.max(1, Math.round(ms / 60000));
+    if (minutes < 60) return `${minutes} min ago`;
+    if (Math.round(minutes / 60) < 24) return `${Math.round(minutes / 60)} h ago`;
     if (ms < 2 * DAY) return inSentence ? "yesterday" : "Yesterday";
     return inSentence ? `on ${dayMonth(date)}` : dayMonth(date);
   }

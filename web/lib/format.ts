@@ -33,7 +33,14 @@ export function hoursLeft(value: string | null, now = new Date()): number | null
 }
 
 export function formatDuration(hours: number): string {
-  if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} min`;
-  if (hours < 48) return `${Math.floor(hours)} h ${Math.round((hours % 1) * 60)} min`;
-  return `${Math.floor(hours / 24)} d ${Math.round(hours % 24)} h`;
+  // Round the total once, then split it: rounding each part on its own printed "29 h 60 min" and "4 d 24 h".
+  const minutes = Math.max(1, Math.round(hours * 60));
+  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 48 * 60) {
+    const m = minutes % 60;
+    return m ? `${Math.floor(minutes / 60)} h ${m} min` : `${minutes / 60} h`;
+  }
+  const wholeHours = Math.round(minutes / 60);
+  const h = wholeHours % 24;
+  return h ? `${Math.floor(wholeHours / 24)} d ${h} h` : `${wholeHours / 24} d`;
 }

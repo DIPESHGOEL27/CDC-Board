@@ -28,3 +28,6 @@ spikes/
 
 # Plan execution scratch
 .superpowers/
+
+# Store upload packages
+release/
