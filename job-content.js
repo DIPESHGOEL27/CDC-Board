@@ -101,32 +101,19 @@ class JobBoardMonitor {
     try {
       // Get existing jobs
       const storage = await chrome.storage.local.get(["jobs", "jobsCache"]);
-      const existingJobs = storage.jobs || {};
-      const jobsCache = storage.jobsCache || {};
+      // Fresh grid values (applied status, resume window) replace saved ones, so applying on ERP shows up in the
+      // popup; details fetched earlier are kept (mergeJobs, job-board.js).
+      const jobs = mergeJobs(storage.jobs, this.jobs);
+      const jobsCache = mergeJobs(storage.jobsCache, this.jobs);
 
-      // Merge new jobs
-      this.jobs.forEach((job) => {
-        const key = job.uniqueKey || `${job.jnfId}-${job.comId}`;
-
-        // Only update if new or has more details
-        if (
-          !existingJobs[key] ||
-          (job.fullDetailsFetched && !existingJobs[key].fullDetailsFetched)
-        ) {
-          existingJobs[key] = job;
-          jobsCache[key] = job;
-        }
-      });
-
-      // Store updated jobs
       await chrome.storage.local.set({
-        jobs: existingJobs,
-        jobsCache: jobsCache,
+        jobs,
+        jobsCache,
         lastJobUpdate: Date.now(),
         rollNo: this.rollNo,
       });
 
-      console.log(`🏢 Stored ${Object.keys(existingJobs).length} total jobs`);
+      console.log(`🏢 Stored ${Object.keys(jobs).length} total jobs`);
     } catch (error) {
       console.error("Error storing jobs:", error);
     }

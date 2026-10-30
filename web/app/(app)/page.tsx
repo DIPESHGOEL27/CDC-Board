@@ -3,10 +3,17 @@ import { lastSyncedAt, listJobs, listNotices } from "@/lib/board";
 import { getDb } from "@/lib/db/client";
 import { formatCtc, formatDuration, formatIst, hoursLeft, timeAgo } from "@/lib/format";
 import { requireUser } from "@/lib/session";
+import { paragraphs } from "@/lib/text/format";
 
 export const dynamic = "force-dynamic";
 const SOON_HOURS = 48;
 const STALE_MINUTES = 30;
+
+/** First ~180 characters of a notice, without the blank lines ERP puts between paragraphs. */
+const snippet = (text: string) => {
+  const compact = paragraphs(text).join("\n");
+  return compact.length > 180 ? `${compact.slice(0, 179)}…` : compact;
+};
 
 export default async function BoardPage() {
   const user = await requireUser();
@@ -96,7 +103,7 @@ export default async function BoardPage() {
                       · {n.category} · <span className="mono">{formatIst(n.noticeAt)}</span>
                     </span>
                   </div>
-                  <p>{n.text.length > 180 ? `${n.text.slice(0, 179)}…` : n.text}</p>
+                  <p>{snippet(n.text)}</p>
                 </li>
               ))}
             </ul>

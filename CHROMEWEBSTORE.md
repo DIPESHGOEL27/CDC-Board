@@ -116,6 +116,7 @@ https://cdc-board.vercel.app
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 3.5 | 2026-10-30 | Reads every job from ERP's job list directly (no script added to the ERP page, which Chrome blocked), so the popup sees all jobs, not just the 20 on screen. Closing soon marks jobs you've applied to (from ERP, kept on your computer) and no longer flags them as urgent. | Draft |
 | 3.4 | 2026-10-30 | Shares ERP's own page for recent notices (up to 10 per sync, in one upload) so the board shows notices with their original line breaks; a page that names you is not shared. | Draft |
 | 3.3 | 2026-10-30 | Shares each job's ERP listing page (CGPA cut-off, full JD, allowed departments) with your roll number removed; loads the CDC job list even before you open it; reads ERP pages in their own character set. Popup buttons open the CDC Board. | Draft |
 | 3.2 | 2026-10-30 | Redesigned popup: CV deadlines closing soon, latest notices, settings on their own screen. Never follows ERP redirects to logout; pauses while you sign in. | Draft |

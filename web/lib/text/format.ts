@@ -48,6 +48,14 @@ export function noticeDisplayText(n: { content: string; body: string; bodyVerifi
     : { text: reflowGridText(n.content), linkable: false };
 }
 
+/** Text split at blank lines; single line breaks stay inside a paragraph. */
+export function paragraphs(text: string): string[] {
+  return text
+    .split(/\n[ \t]*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
 /** Job descriptions pasted from PDFs keep the PDF's line wrapping; joins lines that continue mid-sentence. */
 export function unwrapLines(text: string): string {
   const lines = text.split("\n");

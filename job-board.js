@@ -1,76 +1,94 @@
 // CDC Job Board Extraction Module
 // Extracts job listings from the CDC Job Board (TPStudent.jsp in showmenu.htm iframe)
 
-/**
- * Bridge function to access jqGrid data from the page's JavaScript context.
- * Content scripts run in an isolated world and CANNOT access page JS variables
- * (jQuery, jqGrid, etc.). This injects a <script> tag into the page that runs
- * in the MAIN world, reads jqGrid data, and stores it in a DOM attribute
- * where the content script can read it.
- * @returns {Array|null} Grid data array or null if unavailable
- */
-function getGridDataFromPage() {
-  try {
-    const bridgeId = "cdc-grid-bridge-" + Date.now();
-    const bridge = document.createElement("div");
-    bridge.id = bridgeId;
-    bridge.style.display = "none";
-    document.body.appendChild(bridge);
+const ERP_ORIGIN = "https://erp.iitkgp.ac.in";
 
-    const script = document.createElement("script");
-    script.textContent = `
-      (function() {
-        try {
-          var el = document.getElementById('${bridgeId}');
-          if (!el) return;
-          if (typeof jQuery !== 'undefined') {
-            var grid = jQuery('#grid37');
-            if (grid && grid.jqGrid) {
-              var data = grid.jqGrid('getGridParam', 'data');
-              if (data && data.length > 0) {
-                el.setAttribute('data-result', JSON.stringify(data));
-              }
-            }
-          }
-        } catch(e) {
-          console.warn('CDC grid bridge error:', e);
-        }
-      })();
-    `;
-    // Inline scripts execute synchronously when appended
-    (document.head || document.documentElement).appendChild(script);
-    script.remove();
+// ERP's job grid (jqqueryid=37) in the page's jqGrid column order; its XML rows carry these 13 cells.
+const JOB_GRID_COLUMNS = [
+  "companyname",
+  "view2",
+  "view3",
+  "designation",
+  "description",
+  "ctc",
+  "Currency",
+  "view1",
+  "apply",
+  "resumedeadline_st",
+  "resumedeadline",
+  "interview_date_confirmed",
+  "contract",
+];
 
-    const result = bridge.getAttribute("data-result");
-    bridge.remove();
-
-    if (result) {
-      const data = JSON.parse(result);
-      console.log(`🏢 Page bridge: got ${data.length} jobs from jqGrid`);
-      return data;
-    }
-  } catch (e) {
-    console.warn("🏢 Grid page bridge failed:", e);
+/** Index of the next "<row" tag (not "<rows") at or after `from`, or -1. */
+function nextRowTag(text, from) {
+  for (let i = text.indexOf("<row", from); i >= 0; i = text.indexOf("<row", i + 4)) {
+    if (/[\s>]/.test(text[i + 4] || "")) return i;
   }
-  return null;
+  return -1;
 }
 
 /**
- * Extract jobs from the Job Board grid table (#grid37)
- * Uses page bridge to access jqGrid API for ALL rows including paginated ones
+ * ERP's job grid XML as row objects keyed by column name, like jqGrid's getGridParam("data").
+ * Scans with indexOf, so a truncated reply can't make it slow. [] for ERP's empty grid or any other page.
+ */
+function parseJobGridXml(xml) {
+  const text = xml || "";
+  const rows = [];
+  for (let at = nextRowTag(text, 0); at >= 0; ) {
+    const open = text.indexOf(">", at);
+    const close = open < 0 ? -1 : text.indexOf("</row>", open);
+    if (close < 0) break;
+    const id = (/id=['"]([^'"]*)['"]/.exec(text.slice(at, open)) || [])[1] || String(rows.length);
+    const body = text.slice(open + 1, close);
+    const cells = [];
+    for (let c = body.indexOf("<cell>"); c >= 0; ) {
+      const end = body.indexOf("</cell>", c);
+      if (end < 0) break;
+      cells.push(body.slice(c + "<cell>".length, end).replace(/^\s*<!\[CDATA\[/, "").replace(/\]\]>\s*$/, ""));
+      c = body.indexOf("<cell>", end);
+    }
+    const row = { id };
+    JOB_GRID_COLUMNS.forEach((name, i) => {
+      row[name] = cells[i] ?? "";
+    });
+    rows.push(row);
+    at = nextRowTag(text, close);
+  }
+  return rows;
+}
+
+/**
+ * Every job in ERP's grid, fetched the way the page's own jqGrid loads it (ERP sends all rows in one reply,
+ * whatever `rows=` says), so no script is ever injected into the page: MV3 blocks those (the CSP errors).
+ * Never follows a redirect: a lapsed ERP app session redirects to logout.htm, and following that would end the
+ * whole ERP sign-in. null when ERP sends no rows (job page not opened in this session, or no session).
+ */
+async function fetchGridData() {
+  try {
+    const url =
+      `${ERP_ORIGIN}/TrainingPlacementSSO/ERPMonitoring.htm?action=fetchData&jqqueryid=37&_search=false` +
+      `&nd=${Date.now()}&rows=500&page=1&sidx=&sord=asc&totalrows=500`;
+    const res = await fetch(url, { credentials: "include", redirect: "manual" });
+    if (res.type === "opaqueredirect" || !res.ok) return null;
+    const rows = parseJobGridXml(await res.text());
+    return rows.length ? rows : null;
+  } catch (e) {
+    console.warn("🏢 Couldn't fetch ERP's job grid:", e);
+    return null;
+  }
+}
+
+/**
+ * Extract jobs from the Job Board grid table (#grid37), synchronously: jqGrid data if this world can see it,
+ * else the visible rows. getAllJobsWithPagination() fetches every row from ERP instead.
  * @returns {Array} Array of job objects
  */
 function extractJobsFromTable() {
   const jobs = [];
 
   try {
-    // Method 1: Bridge to page context to access jqGrid API (gets ALL data)
-    const bridgeData = getGridDataFromPage();
-    if (bridgeData && bridgeData.length > 0) {
-      return extractJobsFromGridData(bridgeData);
-    }
-
-    // Method 2: Try content script's window.jQuery (usually fails due to isolated world)
+    // Method 1: content script's window.jQuery (usually missing: content scripts run in an isolated world)
     const grid = window.jQuery && window.jQuery("#grid37");
     if (grid && grid.jqGrid) {
       const allData = grid.jqGrid("getGridParam", "data");
@@ -80,7 +98,7 @@ function extractJobsFromTable() {
       }
     }
 
-    // Method 3: Fallback - extract from visible DOM rows only
+    // Method 2: Fallback - extract from visible DOM rows only
     console.log("🏢 Falling back to DOM extraction (visible rows only)");
     const gridTable = document.querySelector("#grid37");
     if (!gridTable) {
@@ -414,15 +432,15 @@ function extractJobFromRow(row, index) {
 }
 
 /**
- * Get all jobs using page bridge or jqGrid pagination API
+ * Get all jobs: ERP's whole job grid fetched directly, else jqGrid pagination, else the visible rows
  * This gets ALL jobs, not just the visible rows
  */
 async function getAllJobsWithPagination() {
-  // Method 1: Use page bridge to get all data directly (most reliable)
-  const bridgeData = getGridDataFromPage();
-  if (bridgeData && bridgeData.length > 0) {
-    console.log(`🏢 Got ALL ${bridgeData.length} jobs via page bridge`);
-    return extractJobsFromGridData(bridgeData);
+  // Method 1: fetch every row from ERP's job grid (no script injected into the page)
+  const gridRows = await fetchGridData();
+  if (gridRows) {
+    console.log(`🏢 Got ALL ${gridRows.length} jobs from ERP's job grid`);
+    return extractJobsFromGridData(gridRows);
   }
 
   // Method 2: Try jqGrid API directly (fails in isolated world, but try anyway)
@@ -497,6 +515,29 @@ function deduplicateJobs(jobs) {
     }
   });
   return Array.from(seen.values());
+}
+
+/**
+ * The saved jobs updated from a fresh read of the grid, as a new object: the grid's own fields (applied status,
+ * resume window, CTC) take the new values, so applying on ERP shows up; details fetched earlier (description,
+ * eligibility, ...) and a known roll number are kept. Jobs missing from the fresh read stay saved.
+ */
+function mergeJobs(saved, fresh) {
+  const merged = { ...(saved || {}) };
+  for (const job of fresh || []) {
+    const key = job.uniqueKey || `${job.jnfId}-${job.comId}`;
+    const old = merged[key];
+    if (!old) {
+      merged[key] = job;
+      continue;
+    }
+    const keptDetails =
+      old.fullDetailsFetched && !job.fullDetailsFetched
+        ? { description: old.description, summary: old.summary, fullDetailsFetched: true }
+        : {};
+    merged[key] = { ...old, ...job, rollNo: job.rollNo || old.rollNo || "", ...keptDetails };
+  }
+  return merged;
 }
 
 /**
@@ -683,11 +724,14 @@ function calculateJobUrgency(job) {
 if (typeof window !== "undefined") {
   window.extractJobsFromTable = extractJobsFromTable;
   window.extractJobsFromGridData = extractJobsFromGridData;
+  window.parseJobGridXml = parseJobGridXml;
+  window.fetchGridData = fetchGridData;
   window.getAllJobsWithPagination = getAllJobsWithPagination;
   window.fetchJobDetails = fetchJobDetails;
   window.calculateJobUrgency = calculateJobUrgency;
   window.parseJobDeadline = parseJobDeadline;
   window.deduplicateJobs = deduplicateJobs;
+  window.mergeJobs = mergeJobs;
 }
 
 // Export for module systems
@@ -695,10 +739,13 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     extractJobsFromTable,
     extractJobsFromGridData,
+    parseJobGridXml,
+    fetchGridData,
     getAllJobsWithPagination,
     fetchJobDetails,
     calculateJobUrgency,
     parseJobDeadline,
     deduplicateJobs,
+    mergeJobs,
   };
 }

@@ -188,7 +188,7 @@
           sub: s.sub,
           when: untilText(left),
           whenSmall: `${dayMonth(s.end)}, ${clock(s.end)}`,
-          urgent: left < URGENT_MS,
+          urgent: left < URGENT_MS && !s.applied, // nothing left to do once applied
           tags,
           onOpen: s.open,
         });

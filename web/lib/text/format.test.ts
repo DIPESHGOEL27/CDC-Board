@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkSegments, noticeDisplayText, reflowGridText, unwrapLines } from "./format";
+import { linkSegments, noticeDisplayText, paragraphs, reflowGridText, unwrapLines } from "./format";
 
 describe("reflowGridText", () => {
   // ERP's notice grid drops every line break, gluing lines together; these are real notices from the board.
@@ -74,6 +74,21 @@ describe("noticeDisplayText", () => {
     const guessed = { text: "PFA the list.\nVenue - CDC office\nCDC, IIT Kharagpur", linkable: false };
     expect(noticeDisplayText({ content, body: "", bodyVerified: false })).toEqual(guessed);
     expect(noticeDisplayText({ content, body: "Something else entirely", bodyVerified: true })).toEqual(guessed);
+  });
+});
+
+describe("paragraphs", () => {
+  // ERP's notice pages put a blank line between almost every line; shown as-is they read double-spaced.
+  it("splits text at blank lines, keeping single line breaks inside a paragraph", () => {
+    expect(paragraphs("Shortlist below.\n\nVenue: Nalanda\nTime: 7 PM\n\n\nCDC, IIT Kharagpur\n")).toEqual([
+      "Shortlist below.",
+      "Venue: Nalanda\nTime: 7 PM",
+      "CDC, IIT Kharagpur",
+    ]);
+  });
+
+  it("returns nothing for blank text", () => {
+    expect(paragraphs(" \n\n ")).toEqual([]);
   });
 });
 

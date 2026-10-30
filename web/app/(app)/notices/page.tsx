@@ -4,6 +4,7 @@ import { listNotices, noticeFilterOptions } from "@/lib/board";
 import { getDb } from "@/lib/db/client";
 import { formatIst } from "@/lib/format";
 import { requireUser } from "@/lib/session";
+import { paragraphs } from "@/lib/text/format";
 import { LinkedText } from "../LinkedText";
 
 export const metadata: Metadata = { title: "Notices" };
@@ -65,7 +66,12 @@ export default async function NoticesPage({ searchParams }: PageProps<"/notices"
                     · {n.type} · {n.category} · <span className="mono">{formatIst(n.noticeAt)}</span>
                   </span>
                 </div>
-                <p>{n.linkable ? <LinkedText text={n.text} /> : n.text}</p>
+                {/* ERP separates nearly every line with a blank one; a small gap per paragraph reads tighter. */}
+                <div className="notice-text">
+                  {paragraphs(n.text).map((para, i) => (
+                    <p key={i}>{n.linkable ? <LinkedText text={para} /> : para}</p>
+                  ))}
+                </div>
                 {n.attachmentUrl && (
                   <a className="attachment" href={n.attachmentUrl} target="_blank" rel="noopener noreferrer">
                     Open attachment on ERP
