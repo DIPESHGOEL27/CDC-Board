@@ -2,18 +2,10 @@ import { eq } from "drizzle-orm";
 import { getAuth } from "@/lib/auth";
 import { getDb } from "@/lib/db/client";
 import { apikey } from "@/lib/db/schema";
+import { allowedExtensionIds } from "@/lib/extensions";
 import { getSessionUser } from "@/lib/session";
 
 const REDIRECT_PATTERN = /^https:\/\/([a-p]{32})\.chromiumapp\.org\/$/;
-
-function allowedExtensionIds(): Set<string> {
-  return new Set(
-    (process.env.ALLOWED_EXTENSION_IDS ?? "")
-      .split(",")
-      .map((id) => id.trim())
-      .filter(Boolean),
-  );
-}
 
 /**
  * Opened by the extension via chrome.identity.launchWebAuthFlow. Mints a revocable API key for

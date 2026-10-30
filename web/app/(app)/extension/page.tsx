@@ -2,8 +2,10 @@ import { count, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import { getDb } from "@/lib/db/client";
 import { apikey, contributorState, uploads } from "@/lib/db/schema";
+import { CDC_BOARD_EXTENSION_ID, EASYERP_EXTENSION_ID, storeUrl } from "@/lib/extensions";
 import { timeAgo } from "@/lib/format";
 import { requireUser } from "@/lib/session";
+import { EasyErpCard } from "./EasyErpCard";
 import { RevokeAllButton } from "./RevokeAllButton";
 
 export const metadata: Metadata = { title: "Extension" };
@@ -23,19 +25,30 @@ export default async function ExtensionPage() {
       <section className="page-head">
         <h1>Help keep the board fresh</h1>
         <p className="muted" style={{ maxWidth: 680 }}>
-          The CDC Notice &amp; Job Board extension fetches ERP in <b>your own</b> logged-in browser (EasyERP AutoLogin
-          keeps you logged in) and uploads only the notice and job-posting data. Your ERP cookies, password, roll
+          The CDC Board extension fetches ERP in <b>your own</b> logged-in browser (EasyERP AutoLogin keeps you logged
+          in) and uploads only the notice and job-posting data. Your ERP cookies, password, roll
           number and application status never leave your computer. The server takes turns between contributors, so
           ERP sees roughly one fetch every few minutes no matter how many people install it.
         </p>
       </section>
 
       <div className="grid-2">
-        <section className="card card-pad" style={{ display: "grid", gap: 12 }}>
+        <section className="card card-pad" style={{ display: "grid", gap: 12, alignContent: "start" }}>
           <h2>Set up</h2>
           <ol style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 8 }}>
-            <li>Install the CDC Notice &amp; Job Board extension in Chrome.</li>
-            <li>Stay logged into ERP (EasyERP AutoLogin helps).</li>
+            <li>
+              <a href={storeUrl(CDC_BOARD_EXTENSION_ID)} target="_blank" rel="noopener noreferrer">
+                Install CDC Board
+              </a>{" "}
+              from the Chrome Web Store.
+            </li>
+            <li>
+              Stay logged into ERP:{" "}
+              <a href={storeUrl(EASYERP_EXTENSION_ID)} target="_blank" rel="noopener noreferrer">
+                EasyERP AutoLogin
+              </a>{" "}
+              does it for you.
+            </li>
             <li>
               Open the extension and click <b>Connect to CDC Board</b>. You&apos;ll sign in here once; the extension
               then gets its own key.
@@ -44,7 +57,7 @@ export default async function ExtensionPage() {
           </ol>
         </section>
 
-        <section className="card card-pad" style={{ display: "grid", gap: 8 }}>
+        <section className="card card-pad" style={{ display: "grid", gap: 8, alignContent: "start" }}>
           <h2>Your contribution</h2>
           <p>
             <span className="mono">{keys.n}</span> connected extension{keys.n === 1 ? "" : "s"}
@@ -58,6 +71,8 @@ export default async function ExtensionPage() {
           </p>
           <RevokeAllButton />
         </section>
+
+        <EasyErpCard />
       </div>
     </>
   );

@@ -74,7 +74,8 @@ PERMISSIONS
 • "Display notifications": for the desktop alerts.
 
 SUPPORT
-Email dipeshgoel@kgpian.iitkgp.ac.in.
+Help and common fixes: https://cdc-board.vercel.app/support
+Email: dipeshgoel@kgpian.iitkgp.ac.in
 ```
 
 **Category**: Productivity → **Workflow & Planning** (if the dashboard shows the older single list, choose
@@ -96,7 +97,8 @@ Email dipeshgoel@kgpian.iitkgp.ac.in.
 
 **Official URL**: leave empty (it needs a site verified in Search Console; optional).
 **Homepage URL**: `https://cdc-board.vercel.app`
-**Support URL**: `mailto:dipeshgoel@kgpian.iitkgp.ac.in` (or a GitHub issues page if you make the repo public).
+**Support URL**: `https://cdc-board.vercel.app/support` (a public help page with the contact email; the store rejects
+`mailto:` links here).
 **Mature content**: No.
 
 ## 4. Privacy tab
@@ -159,16 +161,21 @@ The CDC Board website (https://cdc-board.vercel.app) only accepts @kgpian.iitkgp
 Then **Submit for review**. Untick "Publish automatically" if you want to choose the moment it goes live. Reviews
 usually take from a day to a few weeks; extensions with host permissions take longer.
 
-## 7. After the first upload (do this the same day)
+## 7. After the first upload
 
-1. **Allow the store build to connect.** The website only accepts extensions listed in `ALLOWED_EXTENSION_IDS`. In
-   Vercel → cdc-board → Settings → Environment Variables, edit `ALLOWED_EXTENSION_IDS` (Production) and add the
-   store item's ID after a comma, keeping your development ID. Redeploy. Without this, "Connect to CDC Board"
-   answers "This extension is not allowed to connect."
-2. **Optional — give your local copy the store's ID**: on the item's **Package** tab, click **View public key**,
+Store IDs: **CDC Board** `fcbohknkjejoflcloieplbjocgbijkhf`, **EasyERP AutoLogin** `efoacjhmilkgflfkkknmjbchijlgcbdd`.
+Store pages: https://chromewebstore.google.com/detail/fcbohknkjejoflcloieplbjocgbijkhf and
+https://chromewebstore.google.com/detail/efoacjhmilkgflfkkknmjbchijlgcbdd (they open once the items are published).
+
+1. **The store build can connect — done in code.** The website always accepts the published CDC Board extension
+   (`web/lib/extensions.ts`); `ALLOWED_EXTENSION_IDS` in Vercel only needs your development copy's ID. If the store
+   item is ever replaced by a new one, change the ID in that file.
+2. **The website links to both store pages**: the Extension page (install steps and an EasyERP card), a dismissible
+   EasyERP tip on the Board page, and the support page.
+3. **Optional — give your local copy the store's ID**: on the item's **Package** tab, click **View public key**,
    and paste it as `"key"` in `manifest.json`. Your unpacked copy then has the same ID as the store version. The
    packager removes the key from uploads.
-3. Once approved, share the store link with students and in the CDC Board's Extension page.
+4. Once approved, share the store link with students.
 
 ## 8. Logo prompt
 
@@ -208,7 +215,7 @@ marks without permission.
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| 3.6 | 2026-10-30 | Store-ready: renamed to "CDC Board: IIT Kharagpur notices & jobs"; new logo and icons; dropped the unused `tabs` and `activeTab` permissions and the old options page; clearer countdowns ("in 1 h", not "in 60 min"). | Draft |
+| 3.6 | 2026-10-30 | Store-ready: renamed to "CDC Board: IIT Kharagpur notices & jobs"; new logo and icons; dropped the unused `tabs` and `activeTab` permissions and the old options page; clearer countdowns ("in 1 h", not "in 60 min"). Store ID fcbohknkjejoflcloieplbjocgbijkhf. | Submitted |
 | 3.5 | 2026-10-30 | Reads every job from ERP's job list directly (no script added to the ERP page, which Chrome blocked), so the popup sees all jobs, not just the 20 on screen. Closing soon marks jobs you've applied to (from ERP, kept on your computer) and no longer flags them as urgent. | Draft |
 | 3.4 | 2026-10-30 | Shares ERP's own page for recent notices (up to 10 per sync, in one upload) so the board shows notices with their original line breaks; a page that names you is not shared. | Draft |
 | 3.3 | 2026-10-30 | Shares each job's ERP listing page (CGPA cut-off, full JD, allowed departments) with your roll number removed; loads the CDC job list even before you open it; reads ERP pages in their own character set. Popup buttons open the CDC Board. | Draft |

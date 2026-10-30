@@ -12,8 +12,9 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Everything except public pages, API routes (they authenticate themselves), the auth
-    // callback, the extension connect flow, PWA files and static assets.
-    "/((?!sign-in|privacy|api/|extension/connect|sw\\.js|manifest\\.webmanifest|icons/|_next/|favicon\\.ico).*)",
+    // Everything except public pages (sign-in, privacy, support: the Chrome Web Store links to the last two),
+    // API routes (they authenticate themselves), the auth callback, the extension connect flow, PWA files and
+    // static assets.
+    "/((?!sign-in|privacy|support|api/|extension/connect|sw\\.js|manifest\\.webmanifest|icons/|_next/|favicon\\.ico).*)",
   ],
 };

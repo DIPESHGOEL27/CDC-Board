@@ -248,3 +248,22 @@ td.detail-cell { padding-left: 68px; } /* lines up with the company column */
 @media (prefers-reduced-motion: reduce) {
   .pin-card { animation: none; }
 }
+
+/* EasyERP AutoLogin suggestion: a dismissible tip on the board, a card on the Extension page */
+.easyerp-tip {
+  display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-6); padding: var(--space-3) var(--space-4);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+}
+.easyerp-tip img { flex: none; border-radius: 8px; }
+.easyerp-tip p { flex: 1; margin: 0; font-size: 0.92rem; color: var(--ink-2); }
+.easyerp-tip .btn { flex: none; }
+.easyerp-card { display: grid; gap: var(--space-3); align-content: start; }
+.easyerp-card p, .easyerp-card ul { margin: 0; }
+.easyerp-card ul { padding-left: var(--space-4); display: grid; gap: var(--space-1); color: var(--ink-2); font-size: 0.92rem; }
+.easyerp-head { display: flex; align-items: center; gap: var(--space-3); }
+.easyerp-head p { margin: 0; }
+.easyerp-actions { display: flex; align-items: center; gap: var(--space-4); }
+@media (max-width: 640px) {
+  .easyerp-tip { flex-wrap: wrap; }
+  .easyerp-tip p { flex-basis: calc(100% - 48px); }
+}

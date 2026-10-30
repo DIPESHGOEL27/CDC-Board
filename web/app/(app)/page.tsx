@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db/client";
 import { formatCtc, formatDuration, formatIst, hoursLeft, timeAgo } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 import { paragraphs } from "@/lib/text/format";
+import { EasyErpTip } from "./EasyErpTip";
 
 export const dynamic = "force-dynamic";
 const SOON_HOURS = 48;
@@ -40,6 +41,8 @@ export default async function BoardPage() {
           Notice board synced by the community {timeAgo(syncedAt, now)}
         </span>
       </section>
+
+      <EasyErpTip />
 
       <div className="stats">
         <div className="stat good">
