@@ -3,10 +3,13 @@
   const $ = (id) => document.getElementById(id);
   const DEFAULT_BOARD_URL = "https://cdc-board.vercel.app";
   const STATUS_TIMEOUT_MS = 8000; // quick reads only; checks and syncs may legitimately take longer
-  const CLOSING_LIMIT = 3;
-  const NOTICE_LIMIT = 4;
+  // From 2025-26 data: a median of 4 deadlines open at once in peak season, and CV windows that typically
+  // close within a day of opening, so "urgent" means under 6 h (under 24 h would flag most of the list).
+  const CLOSING_LIMIT = 5;
+  const NOTICE_LIMIT = 3;
   const HOUR = 60 * 60 * 1000;
   const DAY = 24 * HOUR;
+  const URGENT_MS = 6 * HOUR;
 
   let boardUrl = DEFAULT_BOARD_URL;
 
@@ -104,11 +107,11 @@
       return;
     }
     const now = Date.now();
-    const open = jobs
+    const allOpen = jobs
       .map((job) => ({ job, start: parseJobTime(job.resumeStartDate), end: parseJobTime(job.resumeEndDate) }))
       .filter(({ start, end }) => end && end.getTime() > now && (!start || start.getTime() <= now))
-      .sort((a, b) => a.end - b.end)
-      .slice(0, CLOSING_LIMIT);
+      .sort((a, b) => a.end - b.end);
+    const open = allOpen.slice(0, CLOSING_LIMIT);
     if (!open.length) {
       showEmpty(list, "No CV submissions are open right now.");
       return;
@@ -122,12 +125,19 @@
           sub: job.designation || "",
           when: untilText(left),
           whenSmall: `${dayMonth(end)}, ${clock(end)}`,
-          urgent: left < DAY,
+          urgent: left < URGENT_MS,
           tag: job.hasApplied ? "Applied" : "",
           onOpen: () => (link.startsWith("https://erp.iitkgp.ac.in/") ? chrome.tabs.create({ url: link }) : openViewer()),
         });
       }),
     );
+    const more = allOpen.length - open.length;
+    if (more > 0) {
+      const button = el("button", "more", `${more} more open`);
+      button.type = "button";
+      button.addEventListener("click", openViewer);
+      list.appendChild(el("li")).appendChild(button);
+    }
   }
 
   function renderNotices(noticesById) {

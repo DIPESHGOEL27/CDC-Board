@@ -84,7 +84,7 @@ select {
   padding: 14px 16px 16px;
 }
 
-.view > section {
+.view section {
   padding: 10px 0;
   border-top: 1px solid var(--rule);
 }
@@ -255,6 +255,21 @@ select {
   font-weight: 600;
 }
 
+.more {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.more:hover {
+  color: var(--ink);
+}
+
 .empty {
   padding: 4px 0 2px;
   color: var(--muted);
@@ -295,12 +310,33 @@ select {
   cursor: progress;
 }
 
+/* Chrome caps popups at 600 px: header and actions stay put, the lists scroll between them. */
+#home {
+  display: flex;
+  flex-direction: column;
+  max-height: 600px;
+}
+
+#home > :not(.scroll) {
+  flex: none;
+}
+
+.scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 -16px;
+  padding: 0 16px;
+  overflow-y: auto;
+}
+
 .actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-  padding-top: 12px;
+  margin: 0 -16px;
+  padding: 10px 16px 12px;
   border-top: 1px solid var(--rule);
+  background: var(--paper);
 }
 
 .button-row {
