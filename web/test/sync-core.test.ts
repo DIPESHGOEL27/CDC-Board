@@ -54,4 +54,23 @@ describe("extension sync-core", () => {
     expect(SyncCore.parseJobKey("2026-2027-171-3")).toEqual({ year: "2026-2027", comId: "171", jnfId: "3" });
     expect(SyncCore.parseJobKey("bogus")).toBeNull();
   });
+  it("never follows ERP redirects, which can land on logout.htm and end the whole ERP session", async () => {
+    expect(SyncCore.ERP_FETCH_INIT).toEqual({ credentials: "include", redirect: "manual" });
+    let bodyRead = false;
+    const opaque = { type: "opaqueredirect", status: 0, text: async () => ((bodyRead = true), "<html>login</html>") };
+    expect(await SyncCore.readErpResponse(opaque)).toEqual({ kind: "no_session", text: "" });
+    expect(bodyRead).toBe(false);
+    const redirect = { type: "basic", status: 302, text: async () => "" };
+    expect((await SyncCore.readErpResponse(redirect)).kind).toBe("no_session");
+    const grid = { type: "basic", status: 200, text: async () => read("jobs.xml") };
+    expect((await SyncCore.readErpResponse(grid)).kind).toBe("jobs_grid");
+  });
+  it("recognises the ERP sign-in page from its path, not its requestedUrl", () => {
+    expect(
+      SyncCore.isErpLoginUrl("https://erp.iitkgp.ac.in/SSOAdministration/login.htm?sessionToken=T&requestedUrl=https://erp.iitkgp.ac.in/IIT_ERP3/home.htm"),
+    ).toBe(true);
+    expect(SyncCore.isErpLoginUrl("https://erp.iitkgp.ac.in/TrainingPlacementSSO/Notice.jsp?next=/SSOAdministration/login.htm")).toBe(false);
+    expect(SyncCore.isErpLoginUrl("https://evil.example/SSOAdministration/login.htm")).toBe(false);
+    expect(SyncCore.isErpLoginUrl(undefined)).toBe(false);
+  });
 });

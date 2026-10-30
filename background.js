@@ -221,6 +221,7 @@ class CDCNoticeMonitor {
         response = await fetch(apiUrl, {
           method: "GET",
           credentials: "include", // Include cookies for authentication
+          redirect: "manual", // never follow ERP redirects: a lapsed session redirects to logout.htm, which signs the user out of all of ERP
           headers: {
             Accept: "application/xml, text/xml, */*; q=0.01",
             "Accept-Encoding": "gzip, deflate, br, zstd",
@@ -1079,6 +1080,7 @@ Click OK to dismiss this alert.`;
       const response = await fetch(detailUrl, {
         method: "GET",
         credentials: "include", // Include cookies for authentication
+        redirect: "manual", // never follow ERP redirects: a lapsed session redirects to logout.htm, which signs the user out of all of ERP
         headers: {
           Accept:
             "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -1367,6 +1369,7 @@ Click OK to dismiss this alert.`;
       const response = await fetch(apiUrl, {
         method: "GET",
         credentials: "include",
+        redirect: "manual", // never follow ERP redirects: a lapsed session redirects to logout.htm, which signs the user out of all of ERP
         headers: {
           Accept: "application/xml, text/xml, */*; q=0.01",
           "X-Requested-With": "XMLHttpRequest",
@@ -1983,7 +1986,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
           const tryFetch = async (url) => {
             console.log("🔗 Fetching job details from:", url);
-            const response = await fetch(url, { credentials: "include" });
+            const response = await fetch(url, { credentials: "include", redirect: "manual" });
             if (!response.ok) {
               throw new Error(`HTTP ${response.status}`);
             }

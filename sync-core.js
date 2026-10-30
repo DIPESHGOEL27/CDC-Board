@@ -39,6 +39,30 @@
     return blankCell(xml, 5);
   }
 
+  /**
+   * Every ERP fetch uses these options. When an ERP app session has lapsed, ERP redirects to
+   * /SSOAdministration/logout.htm; following that from a background fetch ends the user's whole ERP sign-in.
+   */
+  const ERP_FETCH_INIT = { credentials: "include", redirect: "manual" };
+
+  /** A redirect (opaque under redirect:"manual") means no session; its body is never read. */
+  async function readErpResponse(response) {
+    const status = Number(response.status) || 0;
+    if (response.type === "opaqueredirect" || (status >= 300 && status < 400)) return { kind: "no_session", text: "" };
+    const text = await response.text();
+    return { kind: classifyErpResponse(text), text };
+  }
+
+  /** True for ERP's SSO sign-in page; judged by host and path only (its query names other ERP pages). */
+  function isErpLoginUrl(url) {
+    try {
+      const u = new URL(url);
+      return u.hostname === "erp.iitkgp.ac.in" && u.pathname.toLowerCase() === "/ssoadministration/login.htm";
+    } catch {
+      return false;
+    }
+  }
+
   async function sha256Hex(text) {
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
     return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -59,5 +83,5 @@
     return match ? { year: match[1], comId: match[2], jnfId: match[3] } : null;
   }
 
-  return { classifyErpResponse, redactJobListXml, redactNoticesXml, sha256Hex, gzip, containsRollNumber, parseJobKey };
+  return { ERP_FETCH_INIT, readErpResponse, isErpLoginUrl, classifyErpResponse, redactJobListXml, redactNoticesXml, sha256Hex, gzip, containsRollNumber, parseJobKey };
 });

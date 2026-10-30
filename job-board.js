@@ -559,6 +559,7 @@ async function fetchJobDetails(job) {
 
     const response = await fetch(url, {
       credentials: "include",
+      redirect: "manual", // never follow ERP redirects: a lapsed session redirects to logout.htm, which signs the user out of all of ERP
       headers: {
         Accept: "text/html",
       },

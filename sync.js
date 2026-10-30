@@ -47,9 +47,7 @@
   /** Service-worker fetch first; if ERP doesn't see a session there, fetch inside an open ERP tab. */
   async function fetchErp(url) {
     try {
-      const res = await fetch(url, { credentials: "include" });
-      const text = await res.text();
-      const kind = SyncCore.classifyErpResponse(text);
+      const { text, kind } = await SyncCore.readErpResponse(await fetch(url, SyncCore.ERP_FETCH_INIT));
       if (kind !== "no_session" && kind !== "unknown") return { text, kind };
     } catch (err) {
       console.warn("CDC sync: service-worker ERP fetch failed", err);
@@ -59,7 +57,11 @@
       try {
         const [result] = await chrome.scripting.executeScript({
           target: { tabId: tab.id },
-          func: async (u) => (await fetch(u, { credentials: "include" })).text(),
+          // Runs in the page, so it can't use SyncCore; same rule: never follow ERP's redirect to logout.htm.
+          func: async (u) => {
+            const res = await fetch(u, { credentials: "include", redirect: "manual" });
+            return res.type === "opaqueredirect" ? "" : res.text();
+          },
           args: [url],
         });
         const text = typeof result?.result === "string" ? result.result : "";
@@ -70,6 +72,12 @@
       }
     }
     return { text: "", kind: "no_session" };
+  }
+
+  /** While someone is on ERP's sign-in page, send ERP nothing: requests to lapsed apps make ERP issue new login tokens. */
+  async function erpSignInOpen() {
+    const tabs = await chrome.tabs.query({ url: "https://erp.iitkgp.ac.in/SSOAdministration/*" });
+    return tabs.some((tab) => SyncCore.isErpLoginUrl(tab.url));
   }
 
   async function upload(kind, text, extraHeaders = {}) {
@@ -98,6 +106,7 @@
   async function runCycle() {
     const state = await getState();
     if (!state.apiKey || !state.contributor || Date.now() < (state.nextCheckinAt || 0)) return;
+    if (await erpSignInOpen()) return; // retried by the next minute's alarm
     await setState({ nextCheckinAt: Date.now() + ERROR_BACKOFF_MS }); // overwritten on success
 
     try {
@@ -207,6 +216,7 @@
    */
   async function shouldSkipLocalPolling() {
     const state = await getState();
+    if (await erpSignInOpen()) return true;
     if (state.apiKey && Date.now() - (state.lastSiteContactAt || 0) < SITE_FRESH_MS) return true;
     if (Date.now() - (state.lastLocalPollAt || 0) < LOCAL_POLL_MIN_MS) return true;
     await setState({ lastLocalPollAt: Date.now() });

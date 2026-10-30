@@ -1163,7 +1163,8 @@ function extractNoticesFromTableWithFilters(options = {}) {
 }
 
 async function fetchNoticeDetails(link) {
-  const res = await fetch(link, { credentials: "include" });
+  const res = await fetch(link, { credentials: "include", redirect: "manual" });
+  if (!res.ok) throw new Error(`ERP returned ${res.status || "a redirect"} for notice details`);
   const html = await res.text();
   // Parse HTML and extract content
   return { content: html };
