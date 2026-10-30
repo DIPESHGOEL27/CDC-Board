@@ -1,10 +1,18 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildPackage, collectFiles, readZip } from "../../scripts/package-extension.mjs";
+
+type Packager = {
+  collectFiles(dir: string): string[];
+  buildPackage(dir: string, outDir: string): { zipPath: string; files: string[]; bytes: number };
+  readZip(buf: Buffer): { name: string; data: Buffer }[];
+};
+// Loaded at run time: scripts/ is outside web/, so the site's deploy (and its type check) doesn't include it.
+const { buildPackage, collectFiles, readZip } = createRequire(import.meta.url)("../../scripts/package-extension.mjs") as Packager;
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 

@@ -1,9 +1,19 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { decodePng, encodePng, makeIcons, resizeSquare } from "../../scripts/make-icons.mjs";
+
+type Img = { width: number; height: number; rgba: Uint8Array };
+type IconTool = {
+  decodePng(buf: Buffer): Img;
+  encodePng(width: number, height: number, data: Uint8Array, options?: { channels?: number }): Buffer;
+  resizeSquare(img: Img, size: number): Img;
+  makeIcons(masterPath: string, iconsDir: string, manifestPath?: string): void;
+};
+// Loaded at run time: scripts/ is outside web/, so the site's deploy (and its type check) doesn't include it.
+const { decodePng, encodePng, makeIcons, resizeSquare } = createRequire(import.meta.url)("../../scripts/make-icons.mjs") as IconTool;
 
 const ICON128 = fileURLToPath(new URL("../../icons/icon128.png", import.meta.url));
 
