@@ -96,16 +96,23 @@ headline), joining, relocation and retention bonuses, bond (6% yes), CGPA criter
 
 ## What this means for the product
 
-Done in the popup (v3.2): "Closing soon" shows up to five open CV submissions with a "more open" link, and marks urgent
-only under 6 hours.
+Done in the popup (v3.2):
+
+- "Closing soon" shows up to five open CV submissions with a "more open" link, and marks urgent only under 6 hours.
+- `notice-insights.js` reads CV deadlines from notice text (97.8% of last season's CV notices that name one; the rest
+  are typos it flags as ambiguous, or no date near the keyword). Companies missing from the saved job grid appear "From
+  a CDC notice"; an extension notice later than the saved grid time replaces it and is tagged "Extended". A new round
+  after the old deadline closed is not an extension.
+- Latest notices carry change tags: Cancelled, Postponed, Rescheduled (maroon); Extended, Reopened, Revised (neutral).
+  "Extended the offer" and "failing which your application stands cancelled" don't count.
+
+Known gap: the same company spelled differently ("LARSEN & TOURBO" / "Larsen and Toubro", "EIL (Engineers India
+Limited)") isn't merged, so it can appear twice; that needs an alias list.
 
 Worth building next, roughly in order of value:
 
-1. Parse deadlines from notice text as a fallback for companies not yet in the job grid, and show "Extended" when a
-   deadline moves.
-2. A "Changed" flag for postponed, rescheduled, cancelled, revised or reopened notices.
-3. Notice classes (CV, Event, Shortlist, Form, Room) instead of ERP's category, with noise collapsed by default.
-4. "For you": shortlists, PPOs, rooms and results whose text contains the student's roll number, matched in the
+1. Notice classes (CV, Event, Shortlist, Form, Room) instead of ERP's category, with noise collapsed by default.
+2. "For you": shortlists, PPOs, rooms and results whose text contains the student's roll number, matched in the
    extension only.
-5. Next-24-hours events (PPT, test, interview) with time, venue and link.
-6. Board job table: CTC, CGPA cut-off chip, written test, bond flag, with raw text on expand.
+3. Next-24-hours events (PPT, test, interview) with time, venue and link.
+4. Board job table: CTC, CGPA cut-off chip, written test, bond flag, with raw text on expand.

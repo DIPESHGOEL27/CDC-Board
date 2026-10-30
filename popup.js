@@ -76,13 +76,14 @@
     return node;
   }
 
-  function listItem({ title, sub, when, whenSmall, urgent, tag, onOpen }) {
+  /** tags: [{ text, tone }] with tone "ok" (green), "warn" (maroon) or "note" (neutral). */
+  function listItem({ title, sub, when, whenSmall, urgent, tags = [], onOpen }) {
     const li = el("li");
     const button = el("button", "item");
     button.type = "button";
     const titleEl = el("span", "item-title");
-    titleEl.appendChild(el("span", "item-name", title)); // the name truncates; the tag never does
-    if (tag) titleEl.appendChild(el("span", "tag", tag));
+    titleEl.appendChild(el("span", "item-name", title)); // the name truncates; tags never do
+    for (const tag of tags) titleEl.appendChild(el("span", `tag ${tag.tone}`, tag.text));
     const whenEl = el("span", `item-when${urgent ? " urgent" : ""}`, when);
     if (whenSmall) whenEl.appendChild(el("small", null, whenSmall));
     button.append(titleEl, whenEl, el("span", "item-sub", sub || ""));
@@ -99,35 +100,94 @@
     chrome.tabs.create({ url: chrome.runtime.getURL("notices-view.html") });
   }
 
-  function renderClosing(jobsById) {
+  /**
+   * Open CV submissions: the job grid first (its end time follows extensions), then deadlines read from notices
+   * for companies the grid doesn't have yet.
+   */
+  function openSubmissions(jobsById, noticesById, now) {
+    const byKey = new Map(
+      NoticeInsights.latestDeadlines(Object.values(noticesById || {}))
+        .filter((d) => d.at.getTime() > now)
+        .map((d) => [d.key, d]),
+    );
+    const rows = Object.values(jobsById || {}).map((job) => {
+      const company = job.company || job.companyName || "Company";
+      return {
+        job,
+        company,
+        key: NoticeInsights.normalizeCompany(company),
+        start: parseJobTime(job.resumeStartDate),
+        end: parseJobTime(job.resumeEndDate),
+      };
+    });
+    const latestGridEnd = new Map();
+    for (const r of rows) {
+      if (r.end && r.end > (latestGridEnd.get(r.key) || 0)) latestGridEnd.set(r.key, r.end);
+    }
+
+    const fromGrid = rows
+      .filter(({ start, end }) => end && end.getTime() > now && (!start || start.getTime() <= now))
+      .map(({ job, company, key, end }) => {
+        const notice = byKey.get(key);
+        // A later extension notice means this saved grid row is out of date; a matching one confirms it.
+        const later = Boolean(notice && notice.extended && notice.at > end);
+        const same = Boolean(notice && notice.extended && Math.abs(notice.at - end) <= HOUR);
+        const link = String(job.moreDetailsLink || "");
+        return {
+          key,
+          company,
+          sub: job.designation || "",
+          end: later ? notice.at : end,
+          applied: Boolean(job.hasApplied),
+          extended: later || same,
+          open: link.startsWith("https://erp.iitkgp.ac.in/") ? () => chrome.tabs.create({ url: link }) : openViewer,
+        };
+      });
+    const openKeys = new Set(fromGrid.map((s) => s.key));
+    // Notices fill in companies the job grid doesn't have, or whose saved grid deadline the notice has since moved.
+    const fromNotices = [...byKey.values()]
+      .filter((d) => !openKeys.has(d.key) && (!latestGridEnd.has(d.key) || d.at > latestGridEnd.get(d.key)))
+      .map((d) => ({
+        key: d.key,
+        company: d.company,
+        sub: "From a CDC notice",
+        end: d.at,
+        applied: false,
+        extended: d.extended,
+        reopened: d.change === "reopened",
+        open: openViewer,
+      }));
+    return [...fromGrid, ...fromNotices].sort((a, b) => a.end - b.end);
+  }
+
+  function renderClosing(jobsById, noticesById) {
     const list = $("closing");
-    const jobs = Object.values(jobsById || {});
-    if (!jobs.length) {
-      showEmpty(list, "No jobs loaded yet. Open the CDC job list in ERP once and they'll show up here.");
+    if (!Object.keys(jobsById || {}).length && !Object.keys(noticesById || {}).length) {
+      showEmpty(list, "Nothing loaded yet. Sign in to ERP and open the CDC notice board or job list once.");
       return;
     }
     const now = Date.now();
-    const allOpen = jobs
-      .map((job) => ({ job, start: parseJobTime(job.resumeStartDate), end: parseJobTime(job.resumeEndDate) }))
-      .filter(({ start, end }) => end && end.getTime() > now && (!start || start.getTime() <= now))
-      .sort((a, b) => a.end - b.end);
+    const allOpen = openSubmissions(jobsById, noticesById, now);
     const open = allOpen.slice(0, CLOSING_LIMIT);
     if (!open.length) {
       showEmpty(list, "No CV submissions are open right now.");
       return;
     }
     list.replaceChildren(
-      ...open.map(({ job, end }) => {
-        const left = end.getTime() - now;
-        const link = String(job.moreDetailsLink || "");
+      ...open.map((s) => {
+        const left = s.end.getTime() - now;
+        const tags = [];
+        if (s.extended) tags.push({ text: "Extended", tone: "note" });
+        else if (s.reopened) tags.push({ text: "Reopened", tone: "note" });
+        if (s.applied) tags.push({ text: "Applied", tone: "ok" });
         return listItem({
-          title: job.company || job.companyName || "Company",
-          sub: job.designation || "",
+          title: s.company,
+          sub: s.sub,
           when: untilText(left),
-          whenSmall: `${dayMonth(end)}, ${clock(end)}`,
+          whenSmall: `${dayMonth(s.end)}, ${clock(s.end)}`,
           urgent: left < URGENT_MS,
-          tag: job.hasApplied ? "Applied" : "",
-          onOpen: () => (link.startsWith("https://erp.iitkgp.ac.in/") ? chrome.tabs.create({ url: link }) : openViewer()),
+          tags,
+          onOpen: s.open,
         });
       }),
     );
@@ -152,16 +212,28 @@
       return;
     }
     list.replaceChildren(
-      ...latest.map(({ notice, at }) =>
-        listItem({
+      ...latest.map(({ notice, at }) => {
+        const change = NoticeInsights.detectChange(notice.content);
+        return listItem({
           title: notice.company || notice.title || "Notice",
           sub: `${notice.category || "Notice"}${/intern/i.test(notice.type || "") ? " (internship)" : ""}`,
           when: agoText(at),
+          tags: change ? [CHANGE_TAGS[change]] : [],
           onOpen: openViewer,
-        }),
-      ),
+        });
+      }),
     );
   }
+
+  // Changes that can make you miss something are maroon; the rest are neutral.
+  const CHANGE_TAGS = {
+    cancelled: { text: "Cancelled", tone: "warn" },
+    postponed: { text: "Postponed", tone: "warn" },
+    rescheduled: { text: "Rescheduled", tone: "warn" },
+    reopened: { text: "Reopened", tone: "note" },
+    extended: { text: "Extended", tone: "note" },
+    revised: { text: "Revised", tone: "note" },
+  };
 
   function setStatus(state, message) {
     $("status").dataset.state = state;
@@ -223,7 +295,7 @@
       chrome.storage.local.get(["lastNotices", "jobs", "lastCheck"]),
     ]);
     renderStatus(status, data.lastCheck, sync);
-    renderClosing(data.jobs);
+    renderClosing(data.jobs, data.lastNotices);
     renderNotices(data.lastNotices);
     renderSettings(status, sync);
   }

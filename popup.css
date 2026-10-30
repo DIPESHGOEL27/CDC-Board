@@ -270,6 +270,16 @@ select {
   color: var(--ink);
 }
 
+.tag.warn {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.tag.note {
+  background: var(--rule);
+  color: var(--ink-2);
+}
+
 .empty {
   padding: 4px 0 2px;
   color: var(--muted);
