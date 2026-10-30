@@ -1,22 +1,46 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import type { BoardJob } from "@/lib/board";
 import { formatCtc, formatDuration, formatIst, hoursLeft } from "@/lib/format";
+import { departmentOptions, summarizeJob, type JobSummary } from "@/lib/jobs/summary";
+import { JobDetail } from "./JobDetail";
 
 type Props = { jobs: BoardJob[]; focusKey: string | null };
 type Sort = "endDesc" | "endAsc" | "ctc" | "company";
 
-const KEY_FIELDS = [
-  "Is there a CGPA Criteria?",
-  "If Yes, minimum CGPA required",
-  "Backlog Eligibility",
-  "Bonds",
-  "Is the position also open to PwD/ DAP?",
-  "Written Test",
-  "Shortlist from resumes",
-];
 const SOON_HOURS = 48;
+const DEPARTMENT_KEY = "cdc.myDepartment"; // kept in this browser only
+const DEPARTMENT_EVENT = "cdc:department";
+let memoryDepartment = ""; // used when the browser blocks storage
+
+function subscribeDepartment(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(DEPARTMENT_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(DEPARTMENT_EVENT, onChange);
+  };
+}
+
+function readDepartment(): string {
+  try {
+    return localStorage.getItem(DEPARTMENT_KEY) ?? "";
+  } catch {
+    return memoryDepartment;
+  }
+}
+
+function saveDepartment(value: string) {
+  memoryDepartment = value;
+  try {
+    if (value) localStorage.setItem(DEPARTMENT_KEY, value);
+    else localStorage.removeItem(DEPARTMENT_KEY);
+  } catch {
+    // storage blocked: memoryDepartment keeps it for this visit
+  }
+  window.dispatchEvent(new Event(DEPARTMENT_EVENT));
+}
 const INR_PER_LPA = 100_000;
 
 // No FX rates here, so never compare across currencies: INR first, then others.
@@ -53,41 +77,14 @@ function StatusBadge({ job }: { job: BoardJob }) {
   return <span className={`badge ${job.status}`}>{job.status}</span>;
 }
 
-function JobDetail({ job }: { job: BoardJob }) {
-  if (!job.detail) {
-    return <p className="muted small">Details arrive once an eligible contributor&apos;s extension syncs them.</p>;
-  }
-  const { fields, description, formType } = job.detail;
-  const chips = KEY_FIELDS.filter((k) => fields[k]);
-  const rest = Object.entries(fields).filter(([k, v]) => v && !KEY_FIELDS.includes(k));
-  return (
-    <div className="detail">
-      {chips.length > 0 && (
-        <div className="chips">
-          {chips.map((k) => (
-            <span key={k} className="chip">
-              <b>{k.replace(/\?$/, "")}</b>
-              {fields[k]}
-            </span>
-          ))}
-        </div>
-      )}
-      {description && <div className="desc">{description}</div>}
-      {rest.length > 0 && (
-        <dl className="fields">
-          {rest.map(([k, v]) => (
-            <div key={k}>
-              <dt>{k}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      <div className="small muted">
-        {formType || "—"} · Company {job.comId} · JNF {job.jnfId} · {job.year}
-      </div>
-    </div>
-  );
+/** One line of what the student checks first: cut-off, test, resume shortlisting. */
+function SelectionLine({ summary }: { summary: JobSummary }) {
+  const parts = [
+    summary.cgpaCutoff && `CGPA ${summary.cgpaCutoff}`,
+    summary.writtenTest && `Test: ${/^yes$/i.test(summary.writtenTest) ? summary.testMode || "yes" : "no"}`,
+    summary.shortlistFromResumes && `Resume shortlist: ${summary.shortlistFromResumes.toLowerCase()}`,
+  ].filter(Boolean);
+  return parts.length ? <>{parts.join(" · ")}</> : <span className="muted">—</span>;
 }
 
 export function JobsTable({ jobs, focusKey }: Props) {
@@ -97,10 +94,18 @@ export function JobsTable({ jobs, focusKey }: Props) {
   const [currency, setCurrency] = useState("");
   const [minLpa, setMinLpa] = useState("");
   const [sort, setSort] = useState<Sort>("endDesc");
+  const myDepartment = useSyncExternalStore(subscribeDepartment, readDepartment, () => "");
+  const [myDepartmentOnly, setMyDepartmentOnly] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(focusKey ? [focusKey] : []));
   const [starred, setStarred] = useState<Set<string>>(() => new Set(jobs.filter((j) => j.starred).map((j) => j.jobKey)));
 
   const currencies = useMemo(() => [...new Set(jobs.map((j) => j.currency).filter(Boolean))].sort(), [jobs]);
+  const departments = useMemo(() => departmentOptions(jobs), [jobs]);
+  const summaries = useMemo(
+    () => new Map(jobs.map((j) => [j.jobKey, summarizeJob(j, myDepartment)])),
+    [jobs, myDepartment],
+  );
+  const allowedForMe = (j: BoardJob) => summaries.get(j.jobKey)?.eligibility.startsWith("Allowed for") ?? false;
 
   const now = new Date();
   const q = query.trim().toLowerCase();
@@ -112,10 +117,11 @@ export function JobsTable({ jobs, focusKey }: Props) {
         if (j.status !== "open" || left == null || left > SOON_HOURS) return false;
       } else if (status !== "all" && j.status !== status) return false;
       if (mineOnly && !j.sighted && !starred.has(j.jobKey)) return false;
+      if (myDepartment && myDepartmentOnly && !allowedForMe(j)) return false;
       if (currency && j.currency !== currency) return false;
       if (!Number.isNaN(min) && (j.currency !== "INR" || j.ctc == null || j.ctc / INR_PER_LPA < min)) return false;
       if (!q) return true;
-      return `${j.company} ${j.profile} ${j.detail?.description ?? ""}`.toLowerCase().includes(q);
+      return `${j.company} ${j.profile} ${summaries.get(j.jobKey)?.description ?? ""}`.toLowerCase().includes(q);
     })
     .sort(SORTERS[sort]);
 
@@ -188,10 +194,33 @@ export function JobsTable({ jobs, focusKey }: Props) {
         </select>
         <label className="check">
           <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />
-          Eligible for me / starred
+          Shown to me on ERP / starred
         </label>
-        <a className="btn" href={`/api/jobs/export${mineOnly ? "?scope=eligible" : ""}`}>
-          Download Excel
+      </div>
+
+      <div className="toolbar">
+        <select aria-label="My department" value={myDepartment} onChange={(e) => saveDepartment(e.target.value)}>
+          <option value="">My department…</option>
+          {departments.map((d) => (
+            <option key={d} value={d}>
+              {d}
+            </option>
+          ))}
+        </select>
+        {myDepartment && (
+          <label className="check">
+            <input type="checkbox" checked={myDepartmentOnly} onChange={(e) => setMyDepartmentOnly(e.target.checked)} />
+            Only jobs open to my department
+          </label>
+        )}
+        <a className="btn" href={`/api/jobs/export?${new URLSearchParams({ scope: "open", dept: myDepartment })}`}>
+          Open listings (Excel)
+        </a>
+        <a
+          className="btn ghost"
+          href={`/api/jobs/export?${new URLSearchParams({ scope: mineOnly ? "eligible" : "all", dept: myDepartment })}`}
+        >
+          All jobs (Excel)
         </a>
       </div>
 
@@ -203,6 +232,7 @@ export function JobsTable({ jobs, focusKey }: Props) {
               <th>Company</th>
               <th className="hide-sm">Profile</th>
               <th>CTC</th>
+              <th className="hide-sm">Selection</th>
               <th className="hide-sm">Resume window (IST)</th>
               <th>Status</th>
               <th aria-label="Star" />
@@ -233,11 +263,19 @@ export function JobsTable({ jobs, focusKey }: Props) {
                       ) : (
                         <span className="badge source">1 source</span>
                       )}
-                      {j.sighted && <span className="muted"> · eligible</span>}
+                      {j.sighted && <span className="muted"> · shown to me</span>}
+                      {myDepartment && j.listing && (
+                        <span className={`badge ${allowedForMe(j) ? "open" : "closed"}`} style={{ marginLeft: 6 }}>
+                          {allowedForMe(j) ? "my dept" : "not my dept"}
+                        </span>
+                      )}
                     </div>
                   </td>
                   <td className="hide-sm">{j.profile}</td>
                   <td className="mono">{formatCtc(j.ctc, j.currency)}</td>
+                  <td className="small hide-sm">
+                    <SelectionLine summary={summaries.get(j.jobKey)!} />
+                  </td>
                   <td className="mono hide-sm">
                     {formatIst(j.resumeStart)}
                     <div className="muted">→ {formatIst(j.resumeEnd)}</div>
@@ -260,11 +298,11 @@ export function JobsTable({ jobs, focusKey }: Props) {
                 isOpen ? (
                   <tr key={`${j.jobKey}-detail`}>
                     <td />
-                    <td colSpan={6}>
+                    <td colSpan={7}>
                       <div className="small muted" style={{ marginBottom: 8 }}>
                         {j.profile}
                       </div>
-                      <JobDetail job={j} />
+                      <JobDetail job={j} summary={summaries.get(j.jobKey)!} myDepartment={myDepartment} />
                     </td>
                   </tr>
                 ) : null,

@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setDbForTests } from "@/lib/db/client";
 import { apikey, contributorState, pushSubscriptions } from "@/lib/db/schema";
+import { ingestJobs } from "@/lib/sync/ingest";
 import { sha256Hex } from "@/lib/sync/upload";
 import { createTestDb, type TestDb } from "@/test/db";
 
@@ -75,6 +77,15 @@ describe("sync routes", () => {
     await t.db.insert(contributorState).values({ userId: "a", jobsLastHash: "a".repeat(64) });
     const res = await unchanged(req("/api/sync/unchanged", "a", json({ kind: "jobs", sha256: "b".repeat(64) })));
     expect(res.status).toBe(409);
+  });
+
+  it("asks a contributor for listing pages of jobs they can see that don't have one yet", async () => {
+    const xml = readFileSync(new URL("../../../test/fixtures/jobs.xml", import.meta.url), "utf8");
+    await ingestJobs(t.db, { userId: "a", xml, sha256: "h", now: new Date() });
+    const res = await (await checkin(req("/api/sync/checkin", "a", json({ erpSession: true })))).json();
+    expect(res.listingsWanted).toHaveLength(5);
+    const other = await (await checkin(req("/api/sync/checkin", "b", json({ erpSession: true })))).json();
+    expect(other.listingsWanted).toEqual([]);
   });
 
   it("doesn't count a check-in without an ERP session toward steering", async () => {

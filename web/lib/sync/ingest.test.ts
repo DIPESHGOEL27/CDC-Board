@@ -1,15 +1,16 @@
 import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { contributorState, events, jobs, jobSightings, notices, syncState } from "@/lib/db/schema";
+import { contributorState, events, jobListingPages, jobs, jobSightings, notices, syncState } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/test/db";
-import { ingestJobDetail, ingestJobs, ingestNotices } from "./ingest";
+import { ingestJobDetail, ingestJobListing, ingestJobs, ingestNotices } from "./ingest";
 
 const read = (name: string) => readFileSync(new URL(`../../test/fixtures/${name}`, import.meta.url), "utf8");
 const NOTICES = read("notices.xml");
 const JOBS = read("jobs.xml");
 const LOGIN = read("login.html");
 const DETAIL = read("job-detail.html");
+const LISTING = readFileSync(new URL("../../test/fixtures/job-listing.html", import.meta.url), "latin1");
 const NOW = new Date("2026-10-30T06:00:00.000Z");
 const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
 
@@ -153,5 +154,44 @@ describe("ingestJobs", () => {
     await seedUnrelated();
     await ingest(JOBS, "user-a");
     expect((await t.db.select().from(events)).length).toBe(15);
+  });
+});
+
+describe("ingestJobListing", () => {
+  let t: TestDb;
+  beforeEach(async () => {
+    t = await createTestDb();
+    await ingestJobs(t.db, { userId: "user-a", xml: JOBS, sha256: "h", now: NOW });
+  });
+  afterEach(async () => {
+    await t.close();
+  });
+
+  const KEY = "2026-2027-92-2"; // Capital One, the job the listing fixture shows
+  const ingest = (html: string, userId = "user-a", jobKey = KEY) =>
+    ingestJobListing(t.db, { userId, jobKey, html, sha256: "l", now: NOW });
+
+  it("stores the cut-off, JD and allowed departments for a job the contributor can see", async () => {
+    const result = await ingest(LISTING);
+    expect(result.result).toBe("accepted");
+    const [row] = await t.db.select().from(jobListingPages).where(eq(jobListingPages.jobKey, KEY));
+    expect(row.cgpaCutoff).toBe("7.0");
+    expect(row.departments).toHaveLength(19);
+    expect(row.description.startsWith("At Capital One")).toBe(true);
+  });
+
+  it("refuses contributors whose ERP doesn't show the job", async () => {
+    expect(await ingest(LISTING, "user-b")).toMatchObject({ result: "rejected", reason: "not_sighted" });
+  });
+
+  it("refuses a page for a different company than the job", async () => {
+    const accenture = "2026-2027-171-3";
+    expect(await ingest(LISTING, "user-a", accenture)).toMatchObject({ result: "rejected", reason: "company_mismatch" });
+  });
+
+  it("refuses anything that isn't a listing page", async () => {
+    expect(await ingest(DETAIL)).toMatchObject({ result: "rejected", reason: "not_erp_page" });
+    expect(await ingest(LOGIN)).toMatchObject({ result: "rejected", reason: "not_erp_page" });
+    expect(await t.db.select().from(jobListingPages)).toHaveLength(0);
   });
 });

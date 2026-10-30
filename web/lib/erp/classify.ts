@@ -1,4 +1,6 @@
-export type ErpResponseKind = "notices_grid" | "jobs_grid" | "job_detail" | "no_session" | "unknown";
+import { isJobListingPage } from "./listing";
+
+export type ErpResponseKind = "notices_grid" | "jobs_grid" | "job_detail" | "job_listing" | "no_session" | "unknown";
 
 /** Tells which ERP response a body is, so login pages are never mistaken for data. */
 export function classifyErpResponse(body: string): ErpResponseKind {
@@ -9,6 +11,7 @@ export function classifyErpResponse(body: string): ErpResponseKind {
     return "unknown";
   }
   if (/<h4>\s*Job Profile\s*<\/h4>/i.test(text)) return "job_detail";
+  if (isJobListingPage(text)) return "job_listing";
   if (/<form\b/i.test(text) && /login/i.test(text)) return "no_session";
   return "unknown";
 }

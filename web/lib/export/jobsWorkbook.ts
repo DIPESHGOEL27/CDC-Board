@@ -1,73 +1,112 @@
 import ExcelJS from "exceljs";
 import type { BoardJob } from "@/lib/board";
+import { summarizeJob, type JobSummary } from "@/lib/jobs/summary";
 
 const EXCEL_CELL_LIMIT = 32_000;
-const INR_PER_LPA = 100_000;
 
-const FIXED_COLUMNS: Partial<ExcelJS.Column>[] = [
-  { header: "Company", key: "company", width: 32 },
-  { header: "Profile", key: "profile", width: 30 },
-  { header: "Form Type", key: "formType", width: 13 },
-  { header: "CTC", key: "ctc", width: 13, style: { numFmt: "#,##0" } },
-  { header: "Currency", key: "currency", width: 9 },
-  { header: "CTC (LPA, INR only)", key: "ctcLpa", width: 12, style: { numFmt: "0.0" } },
-  { header: "Status", key: "status", width: 10 },
-  { header: "Resume Upload Start (IST)", key: "resumeStart", width: 18 },
-  { header: "Resume Upload End (IST)", key: "resumeEnd", width: 18 },
-  { header: "Verified", key: "verified", width: 9 },
-  { header: "JD Available", key: "hasJD", width: 11 },
-  { header: "PPT Available", key: "hasPPT", width: 12 },
-  { header: "Company ID", key: "comId", width: 11 },
-  { header: "JNF ID", key: "jnfId", width: 8 },
-  { header: "Academic Year", key: "year", width: 12 },
-  { header: "Job Description", key: "description", width: 70 },
-];
+type Column = { header: string; width: number; value: (s: JobSummary, i: number) => unknown; wrap?: boolean };
 
 const clip = (text: string | undefined) => (text ?? "").slice(0, EXCEL_CELL_LIMIT);
-const yesNo = (flag: boolean) => (flag ? "Yes" : "No");
-const ist = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", dateStyle: "short", timeStyle: "short" }) : "";
 
-/** Fixed columns, then one column per detail label seen across all jobs (first-seen order). */
-export async function buildJobsWorkbook(rows: BoardJob[]): Promise<Buffer> {
-  const labels = [...new Set(rows.flatMap((r) => Object.keys(r.detail?.fields ?? {})))];
-  const workbook = new ExcelJS.Workbook();
-  workbook.created = new Date();
-  const sheet = workbook.addWorksheet("Job Listings", { views: [{ state: "frozen", ySplit: 1, xSplit: 2 }] });
-  sheet.columns = [
-    ...FIXED_COLUMNS,
-    ...labels.map((label, i) => ({ header: label, key: `field${i}`, width: Math.min(Math.max(label.length + 2, 14), 40) })),
-  ];
+/** ERP's own "YYYY-MM-DD HH:MM", in IST. */
+const ist = (iso: string | null) => {
+  if (!iso) return "";
+  const d = new Date(new Date(iso).getTime() + 5.5 * 60 * 60 * 1000);
+  return d.toISOString().slice(0, 16).replace("T", " ");
+};
 
-  for (const job of rows) {
-    const row: Record<string, unknown> = {
-      company: job.company,
-      profile: job.profile,
-      formType: job.detail?.formType ?? "",
-      ctc: job.ctc,
-      currency: job.currency,
-      ctcLpa: job.currency === "INR" && job.ctc != null ? job.ctc / INR_PER_LPA : null,
-      status: job.status,
-      resumeStart: ist(job.resumeStart),
-      resumeEnd: ist(job.resumeEnd),
-      verified: yesNo(job.verified),
-      hasJD: yesNo(job.hasJD),
-      hasPPT: yesNo(job.hasPPT),
-      comId: job.comId,
-      jnfId: job.jnfId,
-      year: job.year,
-      description: clip(job.detail?.description),
-    };
-    labels.forEach((label, i) => {
-      row[`field${i}`] = clip(job.detail?.fields[label]);
-    });
-    sheet.addRow(row);
-  }
+// Same sheets and column order as the students' own CDC_Open_Listings_JD_and_Selection_Details.xlsx.
+const SUMMARY: Column[] = [
+  { header: "#", width: 5, value: (_, i) => i + 1 },
+  { header: "Company", width: 32, value: (s) => s.company },
+  { header: "Role", width: 34, value: (s) => s.role },
+  { header: "CTC", width: 13, value: (s) => s.ctc },
+  { header: "Cur", width: 6, value: (s) => s.currency },
+  { header: "CGPA Cut-off", width: 9, value: (s) => s.cgpaCutoff },
+  { header: "Shortlist from Resumes", width: 12, value: (s) => s.shortlistFromResumes },
+  { header: "Written Test", width: 9, value: (s) => s.writtenTest },
+  { header: "Test Mode", width: 9, value: (s) => s.testMode },
+  { header: "Resume Upload End", width: 17, value: (s) => ist(s.resumeEnd) },
+  { header: "Eligibility / Notes", width: 60, value: (s) => s.eligibility, wrap: true },
+];
 
+const LISTINGS: Column[] = [
+  { header: "#", width: 5, value: (_, i) => i + 1 },
+  { header: "Company", width: 32, value: (s) => s.company },
+  { header: "Role / Designation", width: 34, value: (s) => s.role },
+  { header: "CTC (grid)", width: 13, value: (s) => s.ctc },
+  { header: "Currency", width: 8, value: (s) => s.currency },
+  { header: "Resume Upload Start", width: 17, value: (s) => ist(s.resumeStart) },
+  { header: "Resume Upload End", width: 17, value: (s) => ist(s.resumeEnd) },
+  { header: "Shortlist from Resumes", width: 12, value: (s) => s.shortlistFromResumes },
+  { header: "Written Test", width: 9, value: (s) => s.writtenTest },
+  { header: "Test Mode", width: 9, value: (s) => s.testMode },
+  { header: "CGPA Cut-off", width: 9, value: (s) => s.cgpaCutoff },
+  { header: "Backlog Eligibility", width: 14, value: (s) => s.backlog },
+  { header: "Open to PwD/DAP", width: 10, value: (s) => s.pwd },
+  { header: "Gross (p.a.)", width: 12, value: (s) => s.gross },
+  { header: "Base Salary", width: 12, value: (s) => s.base },
+  { header: "Joining Bonus", width: 11, value: (s) => s.joiningBonus },
+  { header: "Relocation Bonus", width: 11, value: (s) => s.relocationBonus },
+  { header: "Retention Bonus", width: 11, value: (s) => s.retentionBonus },
+  { header: "1st Year CTC", width: 12, value: (s) => s.firstYearCtc },
+  { header: "Bond", width: 14, value: (s) => s.bond },
+  { header: "Required Skill Set", width: 30, value: (s) => clip(s.skills), wrap: true },
+  { header: "Job Description", width: 80, value: (s) => clip(s.description), wrap: true },
+  { header: "CTC Breakup & Other Details (raw)", width: 60, value: (s) => clip(s.ctcBreakup), wrap: true },
+  { header: "Eligibility / Notes", width: 60, value: (s) => s.eligibility, wrap: true },
+];
+
+function styleHeader(sheet: ExcelJS.Worksheet) {
   const header = sheet.getRow(1);
   header.font = { bold: true, color: { argb: "FFFFFFFF" } };
   header.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F4E78" } };
   header.alignment = { vertical: "middle", wrapText: true };
   sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: sheet.columnCount } };
+}
+
+function addSheet(workbook: ExcelJS.Workbook, name: string, columns: Column[], summaries: JobSummary[]) {
+  const sheet = workbook.addWorksheet(name, { views: [{ state: "frozen", ySplit: 1, xSplit: 2 }] });
+  sheet.columns = columns.map((c) => ({ header: c.header, width: c.width }));
+  summaries.forEach((s, i) => sheet.addRow(columns.map((c) => c.value(s, i))));
+  columns.forEach((c, i) => {
+    if (c.wrap) sheet.getColumn(i + 1).alignment = { wrapText: true, vertical: "top" };
+  });
+  sheet.getColumn(4).numFmt = "#,##0";
+  styleHeader(sheet);
+}
+
+/** Every details-page label as its own column (first-seen order), so nothing ERP shows is lost. */
+function addAllFields(workbook: ExcelJS.Workbook, rows: BoardJob[]) {
+  const labels = [...new Set(rows.flatMap((r) => Object.keys(r.detail?.fields ?? {})))];
+  const sheet = workbook.addWorksheet("All Fields", { views: [{ state: "frozen", ySplit: 1, xSplit: 2 }] });
+  sheet.columns = [
+    { header: "Company", width: 32 },
+    { header: "Role", width: 30 },
+    { header: "Company ID", width: 11 },
+    { header: "JNF ID", width: 8 },
+    { header: "Academic Year", width: 12 },
+    ...labels.map((label) => ({ header: label, width: Math.min(Math.max(label.length + 2, 14), 40) })),
+  ];
+  for (const job of rows) {
+    sheet.addRow([
+      job.company,
+      job.detail?.designation || job.profile,
+      job.comId,
+      job.jnfId,
+      job.year,
+      ...labels.map((label) => clip(job.detail?.fields[label])),
+    ]);
+  }
+  styleHeader(sheet);
+}
+
+export async function buildJobsWorkbook(rows: BoardJob[], options: { myDepartment?: string } = {}): Promise<Buffer> {
+  const workbook = new ExcelJS.Workbook();
+  workbook.created = new Date();
+  const summaries = rows.map((job) => summarizeJob(job, options.myDepartment));
+  addSheet(workbook, "Selection Summary", SUMMARY, summaries);
+  addSheet(workbook, "Listings", LISTINGS, summaries);
+  addAllFields(workbook, rows);
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }

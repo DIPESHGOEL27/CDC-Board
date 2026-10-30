@@ -1,0 +1,1125 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<html>
+    <head>
+        <title>CAREER DEVELOPMENT CENTRE (IIT-KGP)</title>
+        <link rel="StyleSheet" href="css/style1_1.css">
+        <script src="JQGridCommon/js/jquery-1.9.1.js"  type="text/javascript"></script>
+        <script language="javascript" type="text/javascript" src="JQGridCommon/js/jquery.ui.core.js"></script>
+        <script language="javascript" type="text/javascript" src="JQGridCommon/js/jquery.ui.datepicker.js"></script>
+        <script language="javascript" type="text/javascript" src="JQGridCommon/js/commonutil.js"></script>
+        <link rel="StyleSheet" href="JQGridCommon/css/demos.css">
+        <link rel="StyleSheet" href="JQGridCommon/css/jquery-ui-1.8.4.custom.css">
+        <script>
+//            alert("Calling TPJNFView.jsp");
+            
+            $(function ()
+            {
+                $('#shtviewstdt').datepicker({
+                    dateFormat: 'yy-mm-dd',
+                    changeMonth: true,
+                    changeYear: true
+                });
+            });
+            $(function ()
+            {
+                $('#interview_date_confirmeddt').datepicker({
+                    dateFormat: 'yy-mm-dd',
+                    changeMonth: true,
+                    changeYear: true
+                });
+            });
+
+            function printDiv(divName)
+            {
+                var printContents = document.getElementById(divName).innerHTML;
+                var originalContents = document.body.innerHTML;
+
+                document.body.innerHTML = printContents;
+
+                window.print();
+
+                document.body.innerHTML = originalContents;
+            }
+
+            function confirmstline()
+            {
+                if ($("#resumedeadline_stdt").val() == '')
+                {
+                    alert("Please select date.");
+                    return false;
+                } else
+                {
+                    if (confirm("You are going to set resume uploading start date and time. Are you sure?"))
+                    {
+                        $('#mode').val('confirmstline');
+                        $('#ftpjnfvw').submit();
+                    }
+                }
+            }
+            function confirmdeadline()
+            {
+                if ($("#resumedeadlinedt").val() == '')
+                {
+                    alert("Please select date.");
+                    return false;
+                } else
+                {
+                    if (confirm("You are going to set resume uploading end date and time. Are you sure?"))
+                    {
+                        $('#mode').val('confirmdeadline');
+                        $('#ftpjnfvw').submit();
+                    }
+                }
+            }
+            function confirmshtdate()
+            {
+
+                if ($("#shtviewstdt").val() == '')
+                {
+                    alert("Please select date.");
+                    return false;
+                } else
+                {
+                    if (confirm("You are going to open shortlisting. Are you sure?"))
+                    {
+                        $('#mode').val('confirmshtdate');
+                        $('#ftpjnfvw').submit();
+                    }
+                }
+            }
+            function confirmdate()
+            {
+                if ($("#interview_date_confirmeddt").val() == '')
+                {
+                    alert("Please select date.");
+                    return false;
+                } else
+                {
+                    if (confirm("You are going to confirm date of interview for this company. Are you sure?"))
+                    {
+                        $('#mode').val('confirmdate');
+                        $('#ftpjnfvw').submit();
+                    }
+                }
+            }
+            function confirmcgpacutoff()
+            {
+                $('#mode').val('confirmcgpacutoff');
+                $('#ftpjnfvw').submit();
+            }
+            function block()
+            {
+                if (confirm("You are going to send back this PIF for modification. Are you sure?"))
+                {
+                    $('#mode').val('block');
+                    $('#ftpjnfvw').submit();
+                }
+            }
+            function savealladmin()
+            {
+                $('#saveandpublish').val("N");
+                if (confirm("Are you sure?"))
+                {
+                    $('#mode').val('savealladmin');
+                    $('#ftpjnfvw').submit();
+                }
+            } 
+            function saveandpublishalladmin(date_notice,stipend)
+            {
+                $('#saveandpublish').val(date_notice);
+                $('#stipend_publish').val(stipend);
+                if (confirm("This will update the notice. Are you sure?"))
+                {
+                    $('#mode').val('savealladmin');
+                    $('#ftpjnfvw').submit();
+                }
+            }
+            function unblock()
+            {
+                if (confirm("You are going to activate this PIF. Are you sure?"))
+                {
+                    $('#mode').val('unblock');
+                    $('#ftpjnfvw').submit();
+                }
+            }
+            function review()
+            {
+                if (confirm("You are going to review this PIF as OK. Are you sure?"))
+                {
+                    $('#mode').val('review');
+                    $('#ftpjnfvw').submit();
+                }
+            }
+
+            function jnfappstatus(year, com_id, jnf_id)
+            {
+                window.location.href = "TPJNFApplyStatus.jsp?yop=" + year + "&com_id=" + com_id + "&jnf_id=" + jnf_id;
+            }
+            function uploadfile(rollno, year)
+            {
+                window.location.href = "TPFile.jsp?rollno=" + rollno + "&year=" + year;
+            }
+            function download1(filepath)
+            {
+                window.location.href = 'DownloadDoc.jsp?filepath=' + filepath;
+            }
+            function uploadfilec(rollno, year, com_id, jnf_id)
+            {
+                window.location.href = "TPFileCustom.jsp?rollno=" + rollno + "&year=" + year + "&com_id=" + com_id + "&jnf_id=" + jnf_id;
+            }
+            function canceloffer(rollno, year, com_id, jnf_id)
+            {
+                if (confirm("You are going to cancel this offer. You cannot undo it after confirmation. You can appear other interviews after cancel this offer. Are you sure?"))
+                {
+                    if (confirm("Are you sure?"))
+                    {
+                        window.location.href = "TPStudenApply.jsp?mode=canceloffer&rollno=" + rollno + "&year=" + year + "&com_id=" + com_id + "&jnf_id=" + jnf_id;
+                    }
+                }
+            }
+            function acceptoffer(rollno, year, com_id, jnf_id)
+            {
+                if (confirm("You are going to accept this offer. You cannot undo it after confirmation. Are you sure?"))
+                {
+                    window.location.href = "TPStudenApply.jsp?mode=acceptoffer&rollno=" + rollno + "&year=" + year + "&com_id=" + com_id + "&jnf_id=" + jnf_id;
+                }
+            }
+            function ApplyCV1(year, rollno, com_id, jnf_id)
+            {
+                window.location.href = "TPJNFViewAction.jsp?mode=ApplyCV1&rollno=" + rollno + "&year=" + year + "&com_id=" + com_id + "&jnf_id=" + jnf_id;
+            }
+            function jnfMoreDet(year, rollno, com_id, jnf_id)
+            {
+                window.location.href = "JnfMoreDet.jsp?mode=jnfMoreDet&rollno=" + rollno + "&year=" + year + "&com_id=" + com_id + "&jnf_id=" + jnf_id;
+            }
+            function ApplyCV2(year, rollno, com_id, jnf_id)
+            {
+                window.location.href = "TPJNFViewAction.jsp?mode=ApplyCV2&rollno=" + rollno + "&year=" + year + "&com_id=" + com_id + "&jnf_id=" + jnf_id;
+            }
+            function ApplyCV3(year, rollno, com_id, jnf_id)
+            {
+                window.location.href = "TPJNFViewAction.jsp?mode=ApplyCV3&rollno=" + rollno + "&year=" + year + "&com_id=" + com_id + "&jnf_id=" + jnf_id;
+            }
+            function removeDate()
+            {
+                document.ftpjnfvw.interview_date_confirmed.value = "";
+                document.ftpjnfvw.resumedeadline.value = "";
+            }
+            function TPStudentResume1(yop, rollno, com_id, jnf_id)
+            {
+                var page = "https://erp.iitkgp.ac.in/TrainingPlacement/StudentResumePDF?yop=" + yop + "&rollno=" + rollno + "&com_id=" + com_id + "&jnf_id=" + jnf_id + "&file_for=ERPRESUME";
+                window.location.href = page;
+            }
+            function TPStudentResume2(rollno, resume_no)
+            {
+                var page = "https://erp.iitkgp.ac.in/TrainingPlacementSSO/AdmFilePDF.htm?type=CV&rollno=" + rollno + "&id=" + resume_no;
+                window.location.href = page;
+            }
+            function placementFeedback(a)
+            {
+                var page = "https://erp.iitkgp.ac.in/pages/survey/placementsurvey.php?auth=" + a;
+                window.open(page, '_blank');
+
+            }
+        </script>
+    </head>
+    
+    <body>
+        &nbsp;&nbsp;&nbsp;<font style="color: black;"></font>
+    <center><input type="button" onclick="printDiv('printableArea')" value="Print This Page" /></center>
+    <div id="printableArea">
+        <form action="TPJNFViewAction.jsp" id="ftpjnfvw" name="ftpjnfvw" method="post">
+            <input type="hidden" name="mode" id="mode">
+            <input type="hidden" name="jnf_id" id="jnf_id" value="2">
+            <input type="hidden" name="com_id" id="com_id" value="92">
+            <input type="hidden" name="year" id="year" value="2026-2027">
+            <input type="hidden" name="user_type" id="user_type" value="SU">
+            <table border="0" cellpadding="3" cellspacing="3">
+                <tr>
+                    <td style="color: green;font-weight: bold;"></td>
+                </tr>
+                
+                
+
+                
+                
+                
+                
+                <tr>
+                    <td>
+                        
+                        
+                        
+                        
+                        <a href="javascript:void(0);" onclick="ApplyCV1('2026-2027', '00XX00000', '92', '2')">Apply with CV1</a>&nbsp;
+                        <a href="javascript:void(0);" onclick="ApplyCV2('2026-2027', '00XX00000', '92', '2')">Apply with CV2</a>&nbsp;
+                        <a href="javascript:void(0);" onclick="ApplyCV3('2026-2027', '00XX00000', '92', '2')">Apply with CV3</a>
+                        &nbsp;&nbsp;&nbsp;&nbsp;
+                        
+                        
+                    </td>
+                </tr>
+                
+
+                <tr><td class="header" align="center">Company : Capital One Services India Pvt. Ltd.</td></tr>  
+
+                
+                <!--Bishal Gupta-->
+                <tr><td class="header">Job Profile</td></tr>
+                <tr>
+                    <td>
+                        <table>
+                            <tr>
+                                <th>Form Type</th>
+                                <th>Designation</th>
+                                <th>Cost to Company per year</th>
+                                    
+                                    
+                                <th>Bond / Service Contract</th>
+                                <th>Additional Criteria</th>
+                                <th>CGPA Cut-off</th>
+                                    
+                            </tr>                
+                            <tr>
+                                <td>PLACEMENT</td>
+                                <td>Associate - BusinessAnalyst</td>
+                                <td>3850000 INR</td>
+                                
+                                
+                                <td></td>
+                                <td></td>
+                                <td>7.0</td>
+                                
+                            </tr>
+                        </table>
+                    </td>
+                </tr>                      
+
+                <tr>
+                    <td colspan="6" class="header">Job Description</td>
+                </tr>
+                <tr>
+                    <td colspan="6">At Capital One data is at the center of everything we do. As a startup, we disrupted the credit card
+industry by individually personalizing every credit card offer using statistical modeling and the relational
+database, cutting edge technology in 1988! Fast-forward a few years, and this little innovation and our
+passion for data has skyrocketed us to a Fortune 200 company and a leader in the world of data-driven
+decision-making.
+Today, we are a high-tech company, a scientific laboratory, and a nationally recognized brand all in one
+impacting over 65 million customer accounts. Still founder-led by Chairman and CEO Richard Fairbank,
+we dare to dream, disrupt, and deliver a better way for our customers, the financial industry and for
+each other. Our goal is simple – bring ingenuity, simplicity and humanity to an industry ripe for change.
+Visit our website to learn more about who we are and what we do!
+At Capital One India, we solve fundamental business problems at scale using advanced analytics, data
+science and machine learning. We specialize in deriving valuable insights about various aspects of the
+business - including product and process design, consumer behavior, regulatory and credit risk, and
+much more - from large volumes of data to build cutting edge patentable products at an industrial scale.
+Capital One is looking for business analysts to drive our foray into autonomous and intelligent data
+products that solve the full gamut of business and analytical needs. The role will be part of an
+exceptional team that is drawn from elite campuses in India and abroad and focused on our mission to
+develop world class data products.
+At Capital One, you will work in a fast paced and intellectually rigorous environment. You will have the
+opportunity to learn and build deep expertise in the core areas of advanced analytics, industrial-scale
+product design and development, data science and machine learning. And you will do it all in a
+collaborative environment that values problem solving, encourages creativity, promotes learning, and
+rewards innovation.
+Capital One prides itself on its exceptionally vibrant culture. We nurture a work environment where
+people with a variety of thoughts, ideas and backgrounds, guided by our shared values, come together
+to make Capital One a great company and a great place to work. Our Associate Development
+program enables us to shape amazing career and professional development opportunities for our
+associates. Our best-in-class Corporate Social Responsibility program has nurtured
+longstanding partnerships with committed organizations that make a meaningful difference to the
+communities around us. The enthusiastic volunteerism of our associates is the backbone of all that we
+do - it enables us to push the envelope of possibilities and have incredible fun along the way. We bend
+backwards to take care of one another through thick and thin. Our work and the people we
+are surrounded by are an enduring source of strength and fulfillment in our lives.</td>
+                </tr>
+
+                 
+                <tr>
+                    <td colspan="6" class="header">View More Details</td>
+                </tr>
+                <tr>
+                    <td colspan="6"><a href="javascript:void(0);" onclick="jnfMoreDet('2026-2027', '00XX00000', '92', '2')">Click Here for more details</a>&nbsp;
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="6" class="header">Allowed Departments and degrees</td>
+                </tr>
+
+                
+
+                <tr>
+                    <td colspan="6" style="background-color: lightgrey;">AEROSPACE ENGINEERING
+</td>
+                </tr>
+                
+                <tr>
+                <tr>
+                    <td colspan="6">B.TECH --- AEROSPACE ENGINEERING(B.TECH 4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- AEROSPACE ENGINEERING/ARTIFICIAL INTELLIGENCE MACHINE LEARNING AND APPLICATIONS</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- AEROSPACE ENGINEERING/ENGINEERING ENTREPRENEURSHIP</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- AEROSPACE ENGINEERING/FINANCIAL ENGINEERING</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- AEROSPACE ENGINEERING (M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+
+                <tr>
+                    <td colspan="6" style="background-color: lightgrey;">AGRICULTURAL AND FOOD ENGINEERING
+</td>
+                </tr>
+                
+                <tr>
+                <tr>
+                    <td colspan="6">B.TECH --- AGRICULTURAL & FOOD ENGG.(B.TECH 4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- AGR. FOOD ENGG.AGRI SYSTEMS AND MGMT.(M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- AGR. FOOD ENGG.AQUACULTURAL ENGG.(M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- AGR. FOOD ENGG.FARM MACHINERY & POWER(M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- AGR. FOOD ENGG.FOOD PROCESS ENGG. (M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- AGRICULTURAL & FOOD ENGINEERING/ARTIFICIAL INTELLIGENCE MACHINE LEARNING AND APPLICATIONS</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- AGRICULTURAL & FOOD ENGINEERING/ENGINEERING ENTREPRENEURSHIP</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- AGRICULTURAL & FOOD ENGINEERING/FINANCIAL ENGINEERING</td>
+                </tr>
+
+                
+
+                <tr>
+                    <td colspan="6" style="background-color: lightgrey;">ARCHITECTURE AND REGIONAL PLANNING
+</td>
+                </tr>
+                
+                <tr>
+                <tr>
+                    <td colspan="6">B.ARCH --- ARCHITECTURE (B.ARCH 5Y)</td>
+                </tr>
+
+                
+
+                <tr>
+                    <td colspan="6" style="background-color: lightgrey;">BIOSCIENCE AND BIOTECHNOLOGY
+</td>
+                </tr>
+                
+                <tr>
+                <tr>
+                    <td colspan="6">B.TECH --- BIOTECH. & BIOCHEMICAL ENGG. (B.TECH 4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- BIOTECHNOLOGY & BIOCHEM. ENGG. (M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- BIOTECHNOLOGY & BIOCHEMICAL ENGINEERING/ARTIFICIAL INTELLIGENCE MACHINE LEARNING AND APPLICATIONS</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- BIOTECHNOLOGY & BIOCHEMICAL ENGINEERING/ENGINEERING ENTREPRENEURSHIP</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- BIOTECHNOLOGY & BIOCHEMICAL ENGINEERING/FINANCIAL ENGINEERING</td>
+                </tr>
+
+                
+
+                <tr>
+                    <td colspan="6" style="background-color: lightgrey;">CHEMICAL ENGINEERING
+</td>
+                </tr>
+                
+                <tr>
+                <tr>
+                    <td colspan="6">B.TECH --- CHEMICAL ENGG. (B.TECH 4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- CHEMICAL ENGG.(M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- CHEMICAL ENGINEERING/ENGINEERING ENTREPRENEURSHIP</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- CHEMICAL ENGINEERING/FINANCIAL ENGINEERING</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- CHEMICAL ENGINEERING/PETROLEUM ENGINEERING</td>
+                </tr>
+
+                
+
+                <tr>
+                    <td colspan="6" style="background-color: lightgrey;">CHEMISTRY
+</td>
+                </tr>
+                
+                <tr>
+                <tr>
+                    <td colspan="6">4YRS B.S --- CHEMISTRY (B.S.4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">BS-MS(5YR) --- CHEMISTRY (BS-MS 5Y)</td>
+                </tr>
+
+                
+
+                <tr>
+                    <td colspan="6" style="background-color: lightgrey;">CIVIL ENGINEERING
+</td>
+                </tr>
+                
+                <tr>
+                <tr>
+                    <td colspan="6">B.TECH --- CIVIL ENGG. (B.TECH 4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- CIVIL ENGG. ENVIRONMENTAL ENGG. AND MANAGEMENT (M.TECH DUAL5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- CIVIL ENGG. STRUCTURAL ENGG. (M.TECH DUAL5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- CIVIL ENGG. TRANSPORTATION ENGG. (M.TECH DUAL5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- CIVIL ENGINEERING/ARTIFICIAL INTELLIGENCE MACHINE LEARNING AND APPLICATIONS</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- CIVIL ENGINEERING/ENGINEERING ENTREPRENEURSHIP</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- CIVIL ENGINEERING/FINANCIAL ENGINEERING</td>
+                </tr>
+
+                
+
+                <tr>
+                    <td colspan="6" style="background-color: lightgrey;">COMPUTER SCIENCE AND ENGINEERING
+</td>
+                </tr>
+                
+                <tr>
+                <tr>
+                    <td colspan="6">B.TECH --- COMPUTER SCIENCE & ENGG. (B.TECH 4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- COMPUTER SCIENCE & ENGG. (M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+
+                <tr>
+                    <td colspan="6" style="background-color: lightgrey;">ELECTRICAL ENGINEERING
+</td>
+                </tr>
+                
+                <tr>
+                <tr>
+                    <td colspan="6">B.TECH --- ELECTRICAL ENGG. (B.TECH 4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">B.TECH --- INSTRUMENTATION ENGG. (B.TECH 4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- ELECT.ENGG.  CONTROL SYSTEM ENGG.(M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- ELECT.ENGG/FINANCIAL ENGINEERING</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- ELECT.ENGG. INSTRUMENTATION AND INTEGRATED ELECTRONICS(M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- ELECT.ENGG.  INSTRUMENTATION AND SIGNAL PROCESSING ENGG.(M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- ELECT.ENGG. SIGNAL PROCESSING AND MACHINE LEARNING(M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- ELECTRICAL ENGINEERING/ARTIFICIAL INTELLIGENCE MACHINE LEARNING AND APPLICATIONS</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- INSTRUMENTATION ENGINEERING/ENGINEERING ENTREPRENEURSHIP</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- INSTRUMENTATION ENGINEERING/INSTRUMENTATION AND INTEGRATED ELECTRONICS(M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- INSTRUMENTATION ENGINEERING/SIGNAL PROCESSING AND MACHINE LEARNING(M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+
+                <tr>
+                    <td colspan="6" style="background-color: lightgrey;">ELECTRONICS AND ELECTRICAL COMMUNICATION ENGG.
+</td>
+                </tr>
+                
+                <tr>
+                <tr>
+                    <td colspan="6">B.TECH --- ELECTRONICS & ELEC. COMM.ENGG. (B.TECH 4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- ELECT.& ELEC.COM.ENGG. COMMUNICATIONS AND SIGNAL PROCESSING(M.TECH DUAL5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- ELECT.& ELEC.COM.ENGG. MICROELECTRONICS AND VLSI CIRCUITS(M.TECH DUAL5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- ELECT.&ELEC.COM.ENGG.RF & MICROWAVE ENGG.  (M.TECH DUAL5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- ELECT.& ELEC.COM.ENGG. VISION AND INTELLIGENT SYSTEMS(M.TECH DUAL5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- ELECT.&ELEC.COM.ENGG.VISUAL INFORMN. & EMBEDDED SYS.(M.TECH DUAL5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- ELECTRONICS AND ELECTRICAL COMMUNICATION ENGG./FINANCIAL ENGINEERING</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- ELECTRONICS & ELEC. COMM. ENGINEERING/ARTIFICIAL INTELLIGENCE MACHINE LEARNING AND APPLICATIONS</td>
+                </tr>
+
+                
+
+                <tr>
+                    <td colspan="6" style="background-color: lightgrey;">GEOLOGY AND GEOPHYSICS
+</td>
+                </tr>
+                
+                <tr>
+                <tr>
+                    <td colspan="6">4YRS B.S --- APPLIED GEOLOGY (B.S.4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">4YRS B.S --- EXPLORATION GEOPHYSICS (B.S.4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">BS-MS(5YR) --- APPLIED GEOLOGY (BS-MS 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">BS-MS(5YR) --- EXPLORATION GEOPHYSICS (BS-MS 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">BS M.TECH --- APPLIED GEOLOGY/PETROLEUM ENGINEERING</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">BS M.TECH --- EXPLORATION GEOPHYSICS/PETROLEUM ENGINEERING</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">M.SC(5YR) --- APPLIED GEOLOGY (M.SC. 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">M.SC(5YR) --- EXPLORATION GEOPHYSICS (M.SC. 5Y)</td>
+                </tr>
+
+                
+
+                <tr>
+                    <td colspan="6" style="background-color: lightgrey;">HUMANITIES AND SOCIAL SCIENCES
+</td>
+                </tr>
+                
+                <tr>
+                <tr>
+                    <td colspan="6">4YRS B.S --- ECONOMICS (B.S.4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">BS-MS(5YR) --- ECONOMICS (BS-MS 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- ECONOMICS/ARTIFICIAL INTELLIGENCE MACHINE LEARNING AND APPLICATIONS</td>
+                </tr>
+
+                
+
+                <tr>
+                    <td colspan="6" style="background-color: lightgrey;">INDUSTRIAL AND SYSTEMS ENGINEERING
+</td>
+                </tr>
+                
+                <tr>
+                <tr>
+                    <td colspan="6">B.TECH --- INDUSTRIAL ENGG. (B.TECH 4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- INDU. ENGG. INDU. ENGG. & MANG. (M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- INDUSTRIAL ENGINEERING/ARTIFICIAL INTELLIGENCE MACHINE LEARNING AND APPLICATIONS</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- INDUSTRIAL ENGINEERING/FINANCIAL ENGINEERING</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- MANUF. SCI & ENGG.IND. ENGG.MAN. (M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- QUALITY ENGINEERING DESIGN AND MANUFACTURING (INDUSTRIAL ELECTRONICS VERTICAL) (M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- QUALITY ENGINEERING DESIGN AND MANUFACTURING (MECHANICAL ENGINEERING VERTICAL)(M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+
+                <tr>
+                    <td colspan="6" style="background-color: lightgrey;">MATHEMATICS
+</td>
+                </tr>
+                
+                <tr>
+                <tr>
+                    <td colspan="6">4YRS B.S --- MATHEMATICS AND COMPUTING (B.S.4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">BS-MS(5YR) --- MATHEMATICS AND COMPUTING (BS-MS 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">BS-MS(5YR) --- STATISTICS AND DATA SCIENCE (BS-MS 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- MATHEMATICS  AND COMPUTING/ARTIFICIAL INTELLIGENCE MACHINE LEARNING AND APPLICATIONS</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">M.SC(5YR) --- MATHEMATICS & COMPUTING (M.SC. 5Y)</td>
+                </tr>
+
+                
+
+                <tr>
+                    <td colspan="6" style="background-color: lightgrey;">MECHANICAL ENGINEERING
+</td>
+                </tr>
+                
+                <tr>
+                <tr>
+                    <td colspan="6">B.TECH --- MANUFACTURING SCIENCE & ENGG.(B.TECH 4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">B.TECH --- MECHANICAL ENGG.(B.TECH 4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- MANUFACTURING SCIENCE AND ENGINEERING/FINANCIAL ENGINEERING</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- MECHANICAL ENGINEERING/ARTIFICIAL INTELLIGENCE MACHINE LEARNING AND APPLICATIONS</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- MECHANICAL ENGINEERING/ENGINEERING ENTREPRENEURSHIP</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- MECHANICAL ENGINEERING/FINANCIAL ENGINEERING</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- MECH.ENGG.  MANUF.SCIENCE & ENGG. (M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- MECH.ENGG.  MECH.SYSTEMS DESIGN (M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- MECH.ENGG. THERMAL AND FLUIDS ENGINEERING(M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+
+                <tr>
+                    <td colspan="6" style="background-color: lightgrey;">METALLURGICAL AND MATERIALS ENGINEERING
+</td>
+                </tr>
+                
+                <tr>
+                <tr>
+                    <td colspan="6">B.TECH --- METALL. & MATERIALS ENGG.(B.TECH 4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- METALL & MAT.ENGG.  METALL.ENGG. (M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- METALLURGICAL AND MATERIALS ENGINEERING/ARTIFICIAL INTELLIGENCE MACHINE LEARNING AND APPLICATIONS</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- METALLURGICAL AND MATERIALS ENGINEERING/ENGINEERING ENTREPRENEURSHIP</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- METALLURGICAL AND MATERIALS ENGINEERING/FINANCIAL ENGINEERING</td>
+                </tr>
+
+                
+
+                <tr>
+                    <td colspan="6" style="background-color: lightgrey;">MINING ENGINEERING
+</td>
+                </tr>
+                
+                <tr>
+                <tr>
+                    <td colspan="6">B.TECH --- MINING ENGG.(B.TECH 4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- MINING.ENGG. (M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- MINING ENGINEERING/ENGINEERING ENTREPRENEURSHIP</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- MINING ENGINEERING/FINANCIAL ENGINEERING</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- MINING ENGINEERING/PETROLEUM ENGINEERING</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- MINING ENGINEERING SAFETY ENGG. (M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+
+                <tr>
+                    <td colspan="6" style="background-color: lightgrey;">OCEAN ENGG AND NAVAL ARCHITECTURE
+</td>
+                </tr>
+                
+                <tr>
+                <tr>
+                    <td colspan="6">B.TECH --- OCEAN ENGG.& NAVAL ARCH. (B.TECH 4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- OCEAN ENGG. AND NAVAL ARCHITECTURE/ENGINEERING ENTREPRENEURSHIP</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- OCEAN ENGG. AND NAVAL ARCHITECTURE/FINANCIAL ENGINEERING</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- OCEAN ENGINEERING & NAVAL ARCHITECTURE/ARTIFICIAL INTELLIGENCE MACHINE LEARNING AND APPLICATIONS</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">DUAL DEGREE --- OCEAN & NAVAL ARCH /  OCEAN ENGG. NAVAL ARCH. (M.TECH DUAL 5Y)</td>
+                </tr>
+
+                
+
+                <tr>
+                    <td colspan="6" style="background-color: lightgrey;">PHYSICS
+</td>
+                </tr>
+                
+                <tr>
+                <tr>
+                    <td colspan="6">4YRS B.S --- PHYSICS (B.S.4Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">BS-MS(5YR) --- PHYSICS (BS-MS 5Y)</td>
+                </tr>
+
+                
+                <tr>
+                <tr>
+                    <td colspan="6">M.SC(5YR) --- PHYSICS (M.SC. 5Y)</td>
+                </tr>
+
+                
+
+
+<!--<a href="javascript:void(0);" onclick="jnfMoreDet('2026-2027', '00XX00000', '92', '2')">Notification Form More Details</a>&nbsp;-->
+                                
+            </table>
+        </form>
+    </div>
+</body>
+</html>

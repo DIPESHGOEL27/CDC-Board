@@ -73,4 +73,28 @@ describe("extension sync-core", () => {
     expect(SyncCore.isErpLoginUrl("https://evil.example/SSOAdministration/login.htm")).toBe(false);
     expect(SyncCore.isErpLoginUrl(undefined)).toBe(false);
   });
+  it("recognises ERP's job listing page", () => {
+    const listing = readFileSync(new URL("./fixtures/job-listing.html", import.meta.url), "latin1");
+    expect(SyncCore.classifyErpResponse(listing)).toBe("job_listing");
+    expect(SyncCore.classifyErpResponse(read("job-detail.html"))).toBe("job_detail");
+  });
+
+  it("decodes ERP pages with the charset ERP declares", async () => {
+    const bytes = new Uint8Array([0x41, 0x96, 0x42]); // "A–B" in windows-1252
+    const response = {
+      type: "basic",
+      status: 200,
+      headers: { get: (name: string) => (name.toLowerCase() === "content-type" ? "text/html;charset=ISO-8859-1" : null) },
+      arrayBuffer: async () => bytes.buffer,
+      text: async () => "wrong decoder",
+    };
+    expect((await SyncCore.readErpResponse(response)).text).toBe("A–B");
+  });
+
+  it("strips the student's roll number from a page before upload", () => {
+    const html = "<a onclick=\"jnfMoreDet('2026-2027', '22NA30011', '92', '2')\">x</a> rollno=22na30011";
+    const clean = SyncCore.stripRollNumber(html, "22NA30011");
+    expect(SyncCore.containsRollNumber(clean, "22NA30011")).toBe(false);
+    expect(clean).toContain("jnfMoreDet('2026-2027', '', '92', '2')");
+  });
 });

@@ -14,6 +14,7 @@
     }
     if (/<rows\b/.test(text)) return "empty_grid";
     if (/<h4>\s*Job Profile\s*<\/h4>/i.test(text)) return "job_detail";
+    if (/class="header"[^>]*>\s*Job Profile\s*</i.test(text) && /Cost to Company per year/i.test(text)) return "job_listing";
     if (/<form\b/i.test(text) && /login/i.test(text)) return "no_session";
     return "unknown";
   }
@@ -45,11 +46,23 @@
    */
   const ERP_FETCH_INIT = { credentials: "include", redirect: "manual" };
 
+  /** ERP's JSP pages are ISO-8859-1/windows-1252; response.text() would assume UTF-8 and garble quotes and dashes. */
+  async function decodeErpBody(response) {
+    const type = (response.headers && response.headers.get("content-type")) || "";
+    const charset = (/charset=([\w-]+)/i.exec(type) || [])[1];
+    if (!charset || /^utf-?8$/i.test(charset) || typeof response.arrayBuffer !== "function") return response.text();
+    try {
+      return new TextDecoder(charset).decode(await response.arrayBuffer());
+    } catch {
+      return response.text();
+    }
+  }
+
   /** A redirect (opaque under redirect:"manual") means no session; its body is never read. */
   async function readErpResponse(response) {
     const status = Number(response.status) || 0;
     if (response.type === "opaqueredirect" || (status >= 300 && status < 400)) return { kind: "no_session", text: "" };
-    const text = await response.text();
+    const text = await decodeErpBody(response);
     return { kind: classifyErpResponse(text), text };
   }
 
@@ -73,6 +86,13 @@
     return new Uint8Array(await new Response(stream).arrayBuffer());
   }
 
+  /** Removes every occurrence of the student's roll number (pages echo it in links); the rest is unchanged. */
+  function stripRollNumber(body, rollNo) {
+    if (!rollNo) return body || "";
+    const escaped = String(rollNo).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return (body || "").replace(new RegExp(escaped, "gi"), "");
+  }
+
   function containsRollNumber(body, rollNo) {
     return Boolean(rollNo) && (body || "").toUpperCase().includes(String(rollNo).toUpperCase());
   }
@@ -83,5 +103,17 @@
     return match ? { year: match[1], comId: match[2], jnfId: match[3] } : null;
   }
 
-  return { ERP_FETCH_INIT, readErpResponse, isErpLoginUrl, classifyErpResponse, redactJobListXml, redactNoticesXml, sha256Hex, gzip, containsRollNumber, parseJobKey };
+  return {
+    ERP_FETCH_INIT,
+    readErpResponse,
+    isErpLoginUrl,
+    classifyErpResponse,
+    redactJobListXml,
+    redactNoticesXml,
+    sha256Hex,
+    gzip,
+    stripRollNumber,
+    containsRollNumber,
+    parseJobKey,
+  };
 });

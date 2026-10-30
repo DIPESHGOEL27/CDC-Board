@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CDC Notice & Job Board Monitor",
-  "version": "3.2",
+  "version": "3.3",
   "description": "Monitor CDC notices and job listings with real-time alerts, job descriptions, and deadline tracking.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAumT7JdHE9J7GCAaKRk8upvS6h5alVsu8x+GbY6V/76j0rKzye84e6jRipk2iVWI43syrfWegI28x+N4b17moaq2q7XQGB783il2YO2TRr/Lzfh8tSw+B5aP7SBgH8Ib0cbhQoGOfwkjsLfBnCFdZPY7e2KCy+vLVFGHHHQnk086UQ9lkSGUE7nfMbi+0VnUKRAmqXo+Cf2EXJkk3H9pBd/WG2dNv3qCk8M//Wi0t4WGgkhtNgDkFobKJcz/zVpHQhQCBkVrp54WuoRFhSO+Qfn/0M5JrkIHAOAHx3pgJdfOvlKi+jUdvD/IFrQ8h46RVXgBTEDCuwvXex2DH5UDlNQIDAQAB",
   "permissions": [

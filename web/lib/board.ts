@@ -1,6 +1,6 @@
 import { and, count, desc, eq, gt, ilike, or, type SQL } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
-import { jobDetails, jobSightings, jobStars, jobs, notices, syncState } from "@/lib/db/schema";
+import { jobDetails, jobListingPages, jobSightings, jobStars, jobs, notices, syncState } from "@/lib/db/schema";
 
 export type JobStatus = "upcoming" | "open" | "closed" | "unknown";
 
@@ -29,19 +29,32 @@ export type BoardJob = {
   sighted: boolean;
   starred: boolean;
   detail: { formType: string; designation: string; description: string; fields: Record<string, string> } | null;
+  /** From ERP's listing page (TPJNFView): CGPA cut-off, bond, full JD and allowed departments. */
+  listing: {
+    cgpaCutoff: string;
+    bond: string;
+    additionalCriteria: string;
+    description: string;
+    departments: { name: string; programs: string[] }[];
+  } | null;
 };
 
 /** Every job with details, plus whether this user's extension has seen it / they starred it. */
 export async function listJobs(db: Db, userId: string, now = new Date()): Promise<BoardJob[]> {
   const [rows, mySightings, myStars] = await Promise.all([
-    db.select().from(jobs).leftJoin(jobDetails, eq(jobDetails.jobKey, jobs.jobKey)).orderBy(desc(jobs.resumeEnd)),
+    db
+      .select()
+      .from(jobs)
+      .leftJoin(jobDetails, eq(jobDetails.jobKey, jobs.jobKey))
+      .leftJoin(jobListingPages, eq(jobListingPages.jobKey, jobs.jobKey))
+      .orderBy(desc(jobs.resumeEnd)),
     db.select({ jobKey: jobSightings.jobKey }).from(jobSightings).where(eq(jobSightings.userId, userId)),
     db.select({ jobKey: jobStars.jobKey }).from(jobStars).where(eq(jobStars.userId, userId)),
   ]);
   const sighted = new Set(mySightings.map((s) => s.jobKey));
   const starred = new Set(myStars.map((s) => s.jobKey));
 
-  return rows.map(({ jobs: j, job_details: d }) => ({
+  return rows.map(({ jobs: j, job_details: d, job_listing_pages: l }) => ({
     jobKey: j.jobKey,
     year: j.year,
     comId: j.comId,
@@ -60,6 +73,15 @@ export async function listJobs(db: Db, userId: string, now = new Date()): Promis
     sighted: sighted.has(j.jobKey),
     starred: starred.has(j.jobKey),
     detail: d ? { formType: d.formType, designation: d.designation, description: d.description, fields: d.fields } : null,
+    listing: l
+      ? {
+          cgpaCutoff: l.cgpaCutoff,
+          bond: l.bond,
+          additionalCriteria: l.additionalCriteria,
+          description: l.description,
+          departments: l.departments,
+        }
+      : null,
   }));
 }
 

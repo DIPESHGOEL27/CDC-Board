@@ -85,6 +85,22 @@ export const jobDetails = pgTable("job_details", {
   uploadId: bigint("upload_id", { mode: "number" }),
 });
 
+/** ERP's listing page per job (TPJNFView.jsp): CGPA cut-off, bond, full JD and allowed departments. */
+export const jobListingPages = pgTable("job_listing_pages", {
+  jobKey: text("job_key")
+    .primaryKey()
+    .references(() => jobs.jobKey, { onDelete: "cascade" }),
+  cgpaCutoff: text("cgpa_cutoff").notNull().default(""),
+  bond: text("bond").notNull().default(""),
+  additionalCriteria: text("additional_criteria").notNull().default(""),
+  description: text("description").notNull().default(""),
+  departments: jsonb("departments").$type<{ name: string; programs: string[] }[]>().notNull().default([]),
+  fetchedAt: createdNow("fetched_at"),
+  contributorId: text("contributor_id").notNull(),
+  contentHash: text("content_hash").notNull(),
+  uploadId: bigint("upload_id", { mode: "number" }),
+});
+
 /** Which students' extensions have seen a job (= their eligibility). User-approved exception. */
 export const jobSightings = pgTable(
   "job_sightings",

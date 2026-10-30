@@ -2,17 +2,17 @@ import { after } from "next/server";
 import { deliverEvents } from "@/lib/alerts/deliver";
 import { getDb } from "@/lib/db/client";
 import { requireApiKeyUser } from "@/lib/session";
-import { ingestJobDetail, ingestJobs, ingestNotices, type IngestResult } from "@/lib/sync/ingest";
+import { ingestJobDetail, ingestJobListing, ingestJobs, ingestNotices, type IngestResult } from "@/lib/sync/ingest";
 import { completeLease, ownsLease } from "@/lib/sync/lease";
 import { consumeRateLimit } from "@/lib/sync/ratelimit";
 import { readUploadBody } from "@/lib/sync/upload";
 
-const UPLOADS_PER_HOUR = 60;
-const KINDS = new Set(["notices", "jobs", "jobDetail"]);
+const UPLOADS_PER_HOUR = 120; // a cycle can send notices, jobs, 5 detail and 5 listing pages
+const KINDS = new Set(["notices", "jobs", "jobDetail", "jobListing"]);
 
 /**
  * Body: gzip bytes of the raw ERP response. Headers: X-Kind, X-Sha256 (of the decompressed
- * text), X-Lease-Id (notices), X-Job-Key (jobDetail).
+ * text), X-Lease-Id (notices), X-Job-Key (jobDetail, jobListing).
  */
 export async function POST(req: Request) {
   const user = await requireApiKeyUser(req);
@@ -48,7 +48,8 @@ export async function POST(req: Request) {
     result = await ingestJobs(db, { userId: user.id, xml: body.text, sha256: sha256.toLowerCase(), bytes: body.bytes, now });
   } else {
     const jobKey = req.headers.get("x-job-key") ?? "";
-    result = await ingestJobDetail(db, { userId: user.id, jobKey, html: body.text, sha256, bytes: body.bytes, now });
+    const ingestPage = kind === "jobListing" ? ingestJobListing : ingestJobDetail;
+    result = await ingestPage(db, { userId: user.id, jobKey, html: body.text, sha256, bytes: body.bytes, now });
   }
 
   if (result.events.length) after(() => deliverEvents(db, result.events, result.summaryOnly, now));

@@ -60,7 +60,11 @@
           // Runs in the page, so it can't use SyncCore; same rule: never follow ERP's redirect to logout.htm.
           func: async (u) => {
             const res = await fetch(u, { credentials: "include", redirect: "manual" });
-            return res.type === "opaqueredirect" ? "" : res.text();
+            if (res.type === "opaqueredirect") return "";
+            // ERP's pages are ISO-8859-1; .text() would assume UTF-8.
+            const charset = (/charset=([\w-]+)/i.exec(res.headers.get("content-type") || "") || [])[1];
+            if (!charset || /^utf-?8$/i.test(charset)) return res.text();
+            return new TextDecoder(charset).decode(await res.arrayBuffer());
           },
           args: [url],
         });
@@ -166,6 +170,22 @@
         const detail = await fetchErp(url);
         if (detail.kind !== "job_detail" || SyncCore.containsRollNumber(detail.text, rollNo)) continue;
         const { ok } = await upload("jobDetail", detail.text, { "X-Job-Key": jobKey });
+        if (ok) contributed += 1;
+      }
+
+      // Listing pages: CGPA cut-off, full JD and allowed departments. ERP echoes the roll number in its links,
+      // so every occurrence is removed before upload; the page is skipped if any remains.
+      for (const jobKey of (plan.listingsWanted || []).slice(0, MAX_DETAILS)) {
+        const parts = SyncCore.parseJobKey(jobKey);
+        if (!rollNo || !parts) break;
+        const url =
+          `${ERP}/TPJNFView.jsp?jnf_id=${parts.jnfId}&com_id=${parts.comId}&yop=${parts.year}` +
+          `&user_type=SU&rollno=${encodeURIComponent(rollNo)}`;
+        const page = await fetchErp(url);
+        if (page.kind !== "job_listing") continue;
+        const html = SyncCore.stripRollNumber(page.text, rollNo);
+        if (SyncCore.containsRollNumber(html, rollNo)) continue;
+        const { ok } = await upload("jobListing", html, { "X-Job-Key": jobKey });
         if (ok) contributed += 1;
       }
 

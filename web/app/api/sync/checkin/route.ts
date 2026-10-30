@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { deliverEvents } from "@/lib/alerts/deliver";
 import { findDueReminders } from "@/lib/alerts/reminders";
 import { getDb } from "@/lib/db/client";
-import { contributorState, jobDetails, jobSightings, jobs } from "@/lib/db/schema";
+import { contributorState, jobDetails, jobListingPages, jobSightings, jobs } from "@/lib/db/schema";
 import { requireApiKeyUser } from "@/lib/session";
 import { acquireNoticesLease, getNoticesState } from "@/lib/sync/lease";
 import { consumeRateLimit } from "@/lib/sync/ratelimit";
@@ -17,6 +17,7 @@ import {
 
 const CHECKINS_PER_HOUR = 30;
 const MAX_DETAILS_WANTED = 5;
+const MAX_LISTINGS_WANTED = 5;
 
 export async function POST(req: Request) {
   const user = await requireApiKeyUser(req);
@@ -57,6 +58,7 @@ export async function POST(req: Request) {
       notices: { granted: false, contentHash: null },
       jobs: { due: false, lastHash: null },
       detailsWanted: [],
+      listingsWanted: [],
     });
   }
 
@@ -71,6 +73,15 @@ export async function POST(req: Request) {
     .where(and(eq(jobSightings.userId, user.id), isNull(jobDetails.jobKey)))
     .orderBy(sql`${jobs.resumeEnd} desc nulls last`)
     .limit(MAX_DETAILS_WANTED);
+  // Listing pages (CGPA cut-off, full JD, allowed departments) for jobs this contributor's ERP shows them.
+  const listingsWanted = await db
+    .select({ jobKey: jobSightings.jobKey })
+    .from(jobSightings)
+    .innerJoin(jobs, eq(jobs.jobKey, jobSightings.jobKey))
+    .leftJoin(jobListingPages, eq(jobListingPages.jobKey, jobSightings.jobKey))
+    .where(and(eq(jobSightings.userId, user.id), isNull(jobListingPages.jobKey)))
+    .orderBy(sql`${jobs.resumeEnd} desc nulls last`)
+    .limit(MAX_LISTINGS_WANTED);
 
   return Response.json({
     nextCheckinSec,
@@ -79,5 +90,6 @@ export async function POST(req: Request) {
       : { granted: false, contentHash: state?.contentHash ?? null },
     jobs: { due: isJobsDue(mine ?? null, now, freshness), lastHash: mine?.jobsLastHash ?? null },
     detailsWanted: detailsWanted.map((d) => d.jobKey),
+    listingsWanted: listingsWanted.map((d) => d.jobKey),
   });
 }

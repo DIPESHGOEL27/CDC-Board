@@ -1,8 +1,9 @@
 import { and, count, eq, gt, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
-import { contributorState, events, jobDetails, jobSightings, jobs, notices, uploads } from "@/lib/db/schema";
+import { contributorState, events, jobDetails, jobListingPages, jobSightings, jobs, notices, uploads } from "@/lib/db/schema";
 import { classifyErpResponse } from "@/lib/erp/classify";
 import { parseJobDetailHtml, parseJobListXml, type JobListing } from "@/lib/erp/jobs";
+import { parseJobListingHtml } from "@/lib/erp/listing";
 import { parseNoticesXml, type NoticeRecord } from "@/lib/erp/notices";
 import { checkNoticeCoverage, limitNewJobs } from "./integrity";
 import { getNoticesState } from "./lease";
@@ -306,6 +307,59 @@ export async function ingestJobDetail(
       .insert(jobDetails)
       .values({ jobKey: args.jobKey, ...row })
       .onConflictDoUpdate({ target: jobDetails.jobKey, set: row });
+    return { uploadId: upload.id, result: "accepted" as const, counts: { new: 1, updated: 0 }, events: [], summaryOnly: false };
+  });
+}
+
+/** Same company despite suffix and punctuation differences ("Capital One Services India Pvt. Ltd."). */
+function sameCompany(a: string, b: string): boolean {
+  const key = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/&/g, " and ")
+      .replace(/\b(?:pvt|private|ltd|limited|inc|llp|llc|india|the|co)\b/g, " ")
+      .replace(/[^a-z0-9]+/g, "");
+  const [x, y] = [key(a), key(b)];
+  return Boolean(x && y) && (x === y || x.includes(y) || y.includes(x));
+}
+
+/** ERP's listing page for a job the contributor's ERP shows them; must name the same company as the job. */
+export async function ingestJobListing(
+  db: Db,
+  args: { userId: string; jobKey: string; html: string; sha256: string; bytes?: number; now: Date },
+): Promise<IngestResult> {
+  const meta: UploadMeta = { userId: args.userId, kind: "jobListing", sha256: args.sha256, bytes: args.bytes };
+  const page = classifyErpResponse(args.html) === "job_listing" ? parseJobListingHtml(args.html) : null;
+  if (!page) return reject(db, meta, "not_erp_page");
+
+  const [sighting] = await db
+    .select({ company: jobs.company })
+    .from(jobSightings)
+    .innerJoin(jobs, eq(jobs.jobKey, jobSightings.jobKey))
+    .where(and(eq(jobSightings.jobKey, args.jobKey), eq(jobSightings.userId, args.userId)));
+  if (!sighting) return reject(db, meta, "not_sighted");
+  if (!sameCompany(sighting.company, page.company)) return reject(db, meta, "company_mismatch");
+
+  return db.transaction(async (tx) => {
+    const [upload] = await tx
+      .insert(uploads)
+      .values({ ...meta, bytes: args.bytes ?? 0, result: "accepted", counts: { new: 1, updated: 0 } })
+      .returning({ id: uploads.id });
+    const row = {
+      cgpaCutoff: page.cgpaCutoff,
+      bond: page.bond,
+      additionalCriteria: page.additionalCriteria,
+      description: page.description,
+      departments: page.departments,
+      fetchedAt: args.now,
+      contributorId: args.userId,
+      contentHash: args.sha256,
+      uploadId: upload.id,
+    };
+    await tx
+      .insert(jobListingPages)
+      .values({ jobKey: args.jobKey, ...row })
+      .onConflictDoUpdate({ target: jobListingPages.jobKey, set: row });
     return { uploadId: upload.id, result: "accepted" as const, counts: { new: 1, updated: 0 }, events: [], summaryOnly: false };
   });
 }
