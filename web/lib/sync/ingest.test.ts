@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { contributorState, events, jobListingPages, jobs, jobSightings, notices, syncState } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/test/db";
-import { ingestJobDetail, ingestJobListing, ingestJobs, ingestNotices } from "./ingest";
+import { ingestJobDetail, ingestJobListing, ingestJobs, ingestNoticeBodies, ingestNotices } from "./ingest";
 
 const read = (name: string) => readFileSync(new URL(`../../test/fixtures/${name}`, import.meta.url), "utf8");
 const NOTICES = read("notices.xml");
@@ -217,5 +217,97 @@ describe("ingestJobListing", () => {
     expect(await ingest(DETAIL)).toMatchObject({ result: "rejected", reason: "not_erp_page" });
     expect(await ingest(LOGIN)).toMatchObject({ result: "rejected", reason: "not_erp_page" });
     expect(await t.db.select().from(jobListingPages)).toHaveLength(0);
+  });
+});
+
+describe("ingestNoticeBodies", () => {
+  const PAGE = read("notice-detail.html");
+  // Same words, one more line break: a valid page that parses to a different body.
+  const OTHER_PAGE = PAGE.replace("Venue - Infront of CDC office", "Venue - Infront<br>of CDC office");
+  const NOTICE = { year: "2025-2026", id: "2569" };
+  let t: TestDb;
+  beforeEach(async () => {
+    t = await createTestDb();
+    await ingestNotices(t.db, { userId: "user-a", xml: NOTICES, sha256: "x", now: NOW });
+  });
+  afterEach(async () => {
+    await t.close();
+  });
+
+  const ingest = (pages: unknown, userId = "user-b", now = at(1)) =>
+    ingestNoticeBodies(t.db, { userId, json: JSON.stringify({ pages }), sha256: "s", now });
+  const stored = async (id = "2569") =>
+    (
+      await t.db
+        .select({ body: notices.body, verified: notices.bodyVerified, by: notices.bodyContributorId, checkedAt: notices.bodyCheckedAt })
+        .from(notices)
+        .where(eq(notices.noticeId, id))
+    )[0];
+
+  it("stores the notice's own line breaks, unconfirmed, when its page says the same as the grid", async () => {
+    const result = await ingest([{ ...NOTICE, html: PAGE }]);
+    expect(result).toMatchObject({ result: "accepted", counts: { new: 1, updated: 0 } });
+    expect(await stored()).toMatchObject({ verified: false, by: "user-b", checkedAt: at(1) });
+    expect((await stored()).body).toContain("analytics.\nVenue - Infront of CDC office\nDate & Time");
+  });
+
+  it("confirms the page when a second student's page parses the same", async () => {
+    await ingest([{ ...NOTICE, html: PAGE }], "user-b");
+    await ingest([{ ...NOTICE, html: PAGE }], "user-b", at(2));
+    expect((await stored()).verified).toBe(false); // the same student twice proves nothing
+    expect(await ingest([{ ...NOTICE, html: PAGE }], "user-c", at(3))).toMatchObject({ counts: { updated: 1 } });
+    expect(await stored()).toMatchObject({ verified: true, by: "user-b" });
+  });
+
+  it("replaces an unconfirmed page that a second student's page contradicts", async () => {
+    await ingest([{ ...NOTICE, html: OTHER_PAGE }], "user-b");
+    await ingest([{ ...NOTICE, html: PAGE }], "user-c", at(2));
+    expect(await stored()).toMatchObject({ verified: false, by: "user-c" });
+    expect((await stored()).body).toContain("Venue - Infront of CDC office");
+  });
+
+  it("never changes a confirmed page", async () => {
+    await ingest([{ ...NOTICE, html: PAGE }], "user-b");
+    await ingest([{ ...NOTICE, html: PAGE }], "user-c", at(2));
+    expect(await ingest([{ ...NOTICE, html: OTHER_PAGE }], "user-d", at(3))).toMatchObject({ reason: "no_match" });
+    expect(await stored()).toMatchObject({ verified: true, by: "user-b" });
+  });
+
+  it("refuses a page whose words differ, and sends that notice to the back of the queue", async () => {
+    const edited = PAGE.replace("Infront of CDC office", "Main building");
+    expect(await ingest([{ ...NOTICE, html: edited }])).toMatchObject({ result: "rejected", reason: "no_match" });
+    expect(await stored()).toMatchObject({ body: "", checkedAt: at(1) });
+  });
+
+  it("refuses a page filed under a different notice", async () => {
+    const other = (await t.db.select().from(notices)).find((n) => n.noticeId !== "2569")!;
+    const result = await ingest([{ year: other.year, id: other.noticeId, html: PAGE }]);
+    expect(result).toMatchObject({ result: "rejected", reason: "no_match" });
+  });
+
+  it("refuses a page that breaks the notice into far more lines than it has words", async () => {
+    const shredded = PAGE.replace(/(PFA the Interview Shortlists[^<]*)/, (text) => text.split("").join("<br>"));
+    expect(await ingest([{ ...NOTICE, html: shredded }])).toMatchObject({ reason: "no_match" });
+  });
+
+  it("refuses malformed uploads, oversized pages and oversized batches", async () => {
+    expect(await ingestNoticeBodies(t.db, { userId: "u", json: "not json", sha256: "s", now: NOW })).toMatchObject({
+      result: "rejected",
+      reason: "bad_format",
+    });
+    expect(await ingest([{ year: "2025-26", id: "2569", html: PAGE }])).toMatchObject({ reason: "bad_format" });
+    expect(await ingest([{ ...NOTICE, html: PAGE + " ".repeat(100_000) }])).toMatchObject({ reason: "bad_format" });
+    expect(await ingest(Array.from({ length: 21 }, () => ({ ...NOTICE, html: PAGE })))).toMatchObject({
+      reason: "bad_format",
+    });
+  });
+
+  it("clears a stored page when ERP edits the notice's text", async () => {
+    await ingest([{ ...NOTICE, html: PAGE }], "user-b");
+    await ingest([{ ...NOTICE, html: PAGE }], "user-c", at(2));
+    const editedGrid = NOTICES.replace("PFA the Interview Shortlists for SMFG India", "PFA the revised Interview Shortlists for SMFG India");
+    expect(editedGrid).not.toBe(NOTICES);
+    await ingestNotices(t.db, { userId: "user-a", xml: editedGrid, sha256: "y", now: at(3) });
+    expect(await stored()).toMatchObject({ body: "", verified: false, by: null, checkedAt: null });
   });
 });

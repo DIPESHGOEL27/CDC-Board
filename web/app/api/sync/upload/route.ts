@@ -2,17 +2,24 @@ import { after } from "next/server";
 import { deliverEvents } from "@/lib/alerts/deliver";
 import { getDb } from "@/lib/db/client";
 import { requireApiKeyUser } from "@/lib/session";
-import { ingestJobDetail, ingestJobListing, ingestJobs, ingestNotices, type IngestResult } from "@/lib/sync/ingest";
+import {
+  ingestJobDetail,
+  ingestJobListing,
+  ingestJobs,
+  ingestNoticeBodies,
+  ingestNotices,
+  type IngestResult,
+} from "@/lib/sync/ingest";
 import { completeLease, ownsLease } from "@/lib/sync/lease";
 import { consumeRateLimit } from "@/lib/sync/ratelimit";
 import { readUploadBody } from "@/lib/sync/upload";
 
-const UPLOADS_PER_HOUR = 120; // a cycle can send notices, jobs, 5 detail and 5 listing pages
-const KINDS = new Set(["notices", "jobs", "jobDetail", "jobListing"]);
+const UPLOADS_PER_HOUR = 120; // a cycle can send notices, jobs, 5 detail and 5 listing pages, 1 notice-page batch
+const KINDS = new Set(["notices", "jobs", "jobDetail", "jobListing", "noticeBodies"]);
 
 /**
- * Body: gzip bytes of the raw ERP response. Headers: X-Kind, X-Sha256 (of the decompressed
- * text), X-Lease-Id (notices), X-Job-Key (jobDetail, jobListing).
+ * Body: gzip bytes of the raw ERP response (noticeBodies: JSON {pages: [{year, id, html}]} of ERP notice pages).
+ * Headers: X-Kind, X-Sha256 (of the decompressed text), X-Lease-Id (notices), X-Job-Key (jobDetail, jobListing).
  */
 export async function POST(req: Request) {
   const user = await requireApiKeyUser(req);
@@ -46,6 +53,8 @@ export async function POST(req: Request) {
     if (result.result === "accepted") await completeLease(db, leaseId, sha256.toLowerCase(), now);
   } else if (kind === "jobs") {
     result = await ingestJobs(db, { userId: user.id, xml: body.text, sha256: sha256.toLowerCase(), bytes: body.bytes, now });
+  } else if (kind === "noticeBodies") {
+    result = await ingestNoticeBodies(db, { userId: user.id, json: body.text, sha256, bytes: body.bytes, now });
   } else {
     const jobKey = req.headers.get("x-job-key") ?? "";
     const ingestPage = kind === "jobListing" ? ingestJobListing : ingestJobDetail;

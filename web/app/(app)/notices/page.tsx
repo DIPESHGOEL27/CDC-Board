@@ -4,6 +4,7 @@ import { listNotices, noticeFilterOptions } from "@/lib/board";
 import { getDb } from "@/lib/db/client";
 import { formatIst } from "@/lib/format";
 import { requireUser } from "@/lib/session";
+import { LinkedText } from "../LinkedText";
 
 export const metadata: Metadata = { title: "Notices" };
 export const dynamic = "force-dynamic";
@@ -62,10 +63,14 @@ export default async function NoticesPage({ searchParams }: PageProps<"/notices"
                   <span className="company">{n.company || "CDC"}</span>{" "}
                   <span className="muted small">
                     · {n.type} · {n.category} · <span className="mono">{formatIst(n.noticeAt)}</span>
-                    {n.hasAttachments && " · has attachment on ERP"}
                   </span>
                 </div>
-                <p>{n.content}</p>
+                <p>{n.linkable ? <LinkedText text={n.text} /> : n.text}</p>
+                {n.attachmentUrl && (
+                  <a className="attachment" href={n.attachmentUrl} target="_blank" rel="noopener noreferrer">
+                    Open attachment on ERP
+                  </a>
+                )}
               </li>
             ))}
           </ul>

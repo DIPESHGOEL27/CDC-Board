@@ -21,6 +21,7 @@ const job = (over: Partial<BoardJob> = {}): BoardJob => ({
   currency: "INR",
   hasPPT: false,
   hasJD: true,
+  documents: [],
   resumeStart: "2026-10-28T04:30:00.000Z",
   resumeEnd: "2026-10-29T11:30:00.000Z",
   status: "open",
@@ -71,6 +72,19 @@ describe("summarizeJob", () => {
   it("works before the details or listing page has been fetched", () => {
     const s = summarizeJob(job({ detail: null, listing: null }));
     expect(s).toMatchObject({ cgpaCutoff: "", writtenTest: "", description: "", eligibility: "" });
+  });
+
+  it("treats ERP's '-' placeholder as no written description", () => {
+    const blank = (text: string) => ({ ...listing!, departments: [], description: text });
+    expect(summarizeJob(job({ detail: detail && { ...detail, description: "-" }, listing: blank(" - ") })).description).toBe("");
+    expect(summarizeJob(job({ detail: null, listing: blank("N/A") })).description).toBe("");
+  });
+
+  it("stays fast on a description that is a huge run of punctuation", () => {
+    const hostile = `${"-".repeat(40_000)}x`;
+    const start = performance.now();
+    summarizeJob(job({ detail: null, listing: { ...listing!, departments: [], description: hostile } }));
+    expect(performance.now() - start).toBeLessThan(250);
   });
 
   it("says 'None' when the job has no CGPA criterion", () => {

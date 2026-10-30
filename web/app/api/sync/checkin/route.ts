@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { deliverEvents } from "@/lib/alerts/deliver";
 import { findDueReminders } from "@/lib/alerts/reminders";
 import { getDb } from "@/lib/db/client";
-import { contributorState, jobDetails, jobListingPages, jobSightings, jobs } from "@/lib/db/schema";
+import { contributorState, jobDetails, jobListingPages, jobSightings, jobs, notices } from "@/lib/db/schema";
 import { requireApiKeyUser } from "@/lib/session";
 import { acquireNoticesLease, getNoticesState } from "@/lib/sync/lease";
 import { consumeRateLimit } from "@/lib/sync/ratelimit";
@@ -18,6 +18,40 @@ import {
 const CHECKINS_PER_HOUR = 30;
 const MAX_DETAILS_WANTED = 5;
 const MAX_LISTINGS_WANTED = 15; // the extension fetches 5, skipping pages that failed for it recently
+const MAX_NOTICE_BODIES_WANTED = 10;
+const CONFIRM_SLOTS = 3; // of the 10, kept for confirming pages someone else synced (their links show only then)
+
+/**
+ * Notice pages (with line breaks) to fetch: notices without one, never-tried first, then the least recently tried
+ * (pages that didn't match go to the back); plus unconfirmed pages another student synced, newest first.
+ */
+async function noticeBodiesWanted(db: ReturnType<typeof getDb>, userId: string): Promise<{ year: string; id: string }[]> {
+  const columns = { year: notices.year, id: notices.noticeId };
+  const [missing, unconfirmed] = await Promise.all([
+    db
+      .select(columns)
+      .from(notices)
+      .where(and(ne(notices.year, ""), eq(notices.body, "")))
+      .orderBy(sql`${notices.bodyCheckedAt} asc nulls first`, sql`${notices.noticeAt} desc nulls last`)
+      .limit(MAX_NOTICE_BODIES_WANTED),
+    db
+      .select(columns)
+      .from(notices)
+      .where(
+        and(
+          ne(notices.year, ""),
+          ne(notices.body, ""),
+          eq(notices.bodyVerified, false),
+          sql`${notices.bodyContributorId} is distinct from ${userId}`,
+        ),
+      )
+      .orderBy(sql`${notices.noticeAt} desc nulls last`)
+      .limit(MAX_NOTICE_BODIES_WANTED),
+  ]);
+  const confirm = unconfirmed.slice(0, Math.max(CONFIRM_SLOTS, MAX_NOTICE_BODIES_WANTED - missing.length));
+  const picked = [...missing.slice(0, MAX_NOTICE_BODIES_WANTED - confirm.length), ...confirm];
+  return [...new Map(picked.map((n) => [`${n.year}/${n.id}`, n])).values()];
+}
 
 export async function POST(req: Request) {
   const user = await requireApiKeyUser(req);
@@ -59,6 +93,7 @@ export async function POST(req: Request) {
       jobs: { due: false, lastHash: null },
       detailsWanted: [],
       listingsWanted: [],
+      noticeBodiesWanted: [],
     });
   }
 
@@ -100,5 +135,6 @@ export async function POST(req: Request) {
     jobs: { due: isJobsDue(mine ?? null, now, freshness), lastHash: mine?.jobsLastHash ?? null },
     detailsWanted: detailsWanted.map((d) => d.jobKey),
     listingsWanted: listingsWanted.map((d) => d.jobKey),
+    noticeBodiesWanted: await noticeBodiesWanted(db, user.id),
   });
 }

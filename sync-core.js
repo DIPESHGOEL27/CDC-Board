@@ -17,6 +17,7 @@
     if (/class="header"[^>]*>\s*Job Profile\s*</i.test(text) && /Cost to Company per year|Stipend per month/i.test(text)) {
       return "job_listing";
     }
+    if (/id=["']?printableArea/i.test(text) && /<b>\s*Type\s*<\/b>\s*:/i.test(text)) return "notice_detail";
     if (/<form\b/i.test(text) && /login/i.test(text)) return "no_session";
     return "unknown";
   }
@@ -103,6 +104,20 @@
       .replace(/<!--[\s\S]*?-->/g, "");
   }
 
+  /**
+   * ERP's notice page (ShowContent.jsp) without its print button: just the notice's own div. Found by scanning, as
+   * the server does; a lazy regex would rescan the page from every start on a page that never closes the div.
+   */
+  function noticeSection(html) {
+    const page = html || "";
+    const lower = page.toLowerCase();
+    const id = lower.search(/id=["']?printablearea\b/);
+    const open = id < 0 ? -1 : lower.lastIndexOf("<div", id);
+    const end = open < 0 ? -1 : lower.indexOf("</div>", id);
+    if (end < 0 || lower.lastIndexOf("<", id) !== open) return "";
+    return `<div id="printableArea">${page.slice(lower.indexOf(">", id) + 1, end)}</div>`;
+  }
+
   /** Removes every occurrence of the student's roll number (pages echo it in links); the rest is unchanged. */
   function stripRollNumber(body, rollNo) {
     if (!rollNo) return body || "";
@@ -130,6 +145,7 @@
     sha256Hex,
     gzip,
     listingSection,
+    noticeSection,
     stripRollNumber,
     containsRollNumber,
     parseJobKey,

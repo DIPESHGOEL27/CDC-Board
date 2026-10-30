@@ -14,6 +14,7 @@ const job = (i: number, fields: Record<string, string> = {}): BoardJob => ({
   currency: "INR",
   hasPPT: false,
   hasJD: true,
+  documents: [],
   resumeStart: "2026-10-29T11:30:00.000Z",
   resumeEnd: "2026-10-31T10:30:00.000Z",
   status: "open",

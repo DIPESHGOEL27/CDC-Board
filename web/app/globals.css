@@ -110,6 +110,7 @@ input[type="search"], input[type="number"], input[type="text"], select {
   background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 8px; padding: 8px 10px; min-height: 40px;
 }
 input[type="search"] { flex: 1 1 240px; }
+select { max-width: 100%; text-overflow: ellipsis; } /* long ERP department names must not widen the page */
 .btn {
   display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 14px;
   border-radius: 8px; border: 1px solid var(--ink); background: var(--ink); color: var(--paper);
@@ -151,7 +152,8 @@ tr.job:hover td { background: color-mix(in srgb, var(--surface) 70%, var(--paper
 
 /* Notices */
 .notice { display: grid; gap: var(--space-1); }
-.notice p { margin: 0; white-space: pre-wrap; color: var(--ink-2); font-size: 0.92rem; }
+.notice p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); font-size: 0.92rem; line-height: 1.55; }
+.attachment { justify-self: start; font-size: 0.85rem; font-weight: 600; }
 .pager { display: flex; gap: var(--space-2); justify-content: center; margin-top: var(--space-6); align-items: center; }
 
 .callout { border-left: 3px solid var(--info); background: var(--info-soft); padding: var(--space-3) var(--space-4); border-radius: 0 8px 8px 0; font-size: 0.9rem; }
@@ -178,3 +180,20 @@ tr.job:hover td { background: color-mix(in srgb, var(--surface) 70%, var(--paper
 .departments > li { break-inside: avoid; margin-bottom: var(--space-2); }
 .departments > li.mine > b { color: var(--ok); }
 .departments ul { margin: 2px 0 0; padding-left: var(--space-4); color: var(--ink-2); }
+tr.job { cursor: pointer; }
+tr.job.is-open td { background: color-mix(in srgb, var(--surface) 70%, var(--paper)); border-bottom-color: transparent; }
+.detail-grid { display: grid; gap: var(--space-6); grid-template-columns: minmax(0, 1fr) minmax(240px, 300px); align-items: start; }
+.detail-main, .detail-side { display: grid; gap: var(--space-4); align-content: start; }
+.detail-side .facts { grid-template-columns: 1fr 1fr; }
+.jd { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 75ch; font-size: 0.92rem; line-height: 1.6; color: var(--ink-2); }
+.documents { list-style: none; margin: 0 0 var(--space-1); padding: 0; display: grid; gap: var(--space-1); font-weight: 600; font-size: 0.9rem; }
+.doc-link { font-size: 0.8rem; font-weight: 600; }
+td.detail-cell { padding-left: 68px; } /* lines up with the company column */
+@media (max-width: 900px) {
+  .detail-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  td.detail-cell { padding-left: var(--space-2); }
+  /* The table scrolls sideways on phones; keep the details within the screen instead. */
+  .detail-cell > * { max-width: calc(100vw - 2 * var(--space-4) - 2 * var(--space-2)); }
+}

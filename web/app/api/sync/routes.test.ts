@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { gzipSync } from "node:zlib";
+import { eq, notInArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setDbForTests } from "@/lib/db/client";
-import { apikey, contributorState, jobListingPages, jobs, pushSubscriptions } from "@/lib/db/schema";
-import { ingestJobs } from "@/lib/sync/ingest";
+import { apikey, contributorState, jobListingPages, jobs, notices, pushSubscriptions } from "@/lib/db/schema";
+import { ingestJobs, ingestNotices } from "@/lib/sync/ingest";
 import { sha256Hex } from "@/lib/sync/upload";
 import { createTestDb, type TestDb } from "@/test/db";
 
@@ -104,6 +106,50 @@ describe("sync routes", () => {
     const b = await (await checkin(req("/api/sync/checkin", "b", json({ erpSession: true })))).json();
     expect(a.listingsWanted).not.toContain(key);
     expect(b.listingsWanted).toContain(key);
+  });
+
+  it("asks for notice pages of notices without line breaks yet, then accepts them in one batch", async () => {
+    const xml = readFileSync(new URL("../../../test/fixtures/notices.xml", import.meta.url), "utf8");
+    const page = readFileSync(new URL("../../../test/fixtures/notice-detail.html", import.meta.url), "utf8");
+    await ingestNotices(t.db, { userId: "a", xml, sha256: "h", now: new Date() });
+    const plan = await (await checkin(req("/api/sync/checkin", "b", json({ erpSession: true })))).json();
+    expect(plan.noticeBodiesWanted).toHaveLength(10);
+    expect(plan.noticeBodiesWanted[0]).toEqual({ year: expect.stringMatching(/^\d{4}-\d{4}$/), id: expect.any(String) });
+
+    // Exactly what the extension sends: just the notice div, via its own SyncCore.
+    const html = createRequire(import.meta.url)("../../../../sync-core.js").noticeSection(page);
+    const text = JSON.stringify({ pages: [{ year: "2025-2026", id: "2569", html }] });
+    const res = await upload(
+      req("/api/sync/upload", "b", {
+        body: gzipSync(text),
+        headers: { "x-kind": "noticeBodies", "x-sha256": await sha256Hex(text) },
+      }),
+    );
+    expect(await res.json()).toMatchObject({ accepted: true, counts: { new: 1 } });
+    const [stored] = await t.db.select({ body: notices.body }).from(notices).where(eq(notices.noticeId, "2569"));
+    expect(stored.body).toContain("\nVenue - Infront of CDC office\n");
+  });
+
+  it("asks other students to confirm a page only one student has synced, then stops asking", async () => {
+    const xml = readFileSync(new URL("../../../test/fixtures/notices.xml", import.meta.url), "utf8");
+    await ingestNotices(t.db, { userId: "a", xml, sha256: "h", now: new Date() });
+    await t.db.update(notices).set({ body: "synced", bodyContributorId: "b" });
+    const ask = async (user: string) =>
+      (await (await checkin(req("/api/sync/checkin", user, json({ erpSession: true })))).json()).noticeBodiesWanted;
+    expect(await ask("b")).toEqual([]);
+    expect(await ask("c")).toHaveLength(10);
+    await t.db.update(notices).set({ bodyVerified: true });
+    expect(await ask("c")).toEqual([]);
+  });
+
+  it("asks for notices nobody has tried before ones whose pages didn't match", async () => {
+    const xml = readFileSync(new URL("../../../test/fixtures/notices.xml", import.meta.url), "utf8");
+    await ingestNotices(t.db, { userId: "a", xml, sha256: "h", now: new Date() });
+    const all = await t.db.select({ id: notices.noticeId }).from(notices);
+    const untried = new Set(all.slice(0, 12).map((n) => n.id));
+    await t.db.update(notices).set({ bodyCheckedAt: new Date() }).where(notInArray(notices.noticeId, [...untried]));
+    const plan = await (await checkin(req("/api/sync/checkin", "b", json({ erpSession: true })))).json();
+    expect(plan.noticeBodiesWanted.every((n: { id: string }) => untried.has(n.id))).toBe(true);
   });
 
   it("doesn't count a check-in without an ERP session toward steering", async () => {

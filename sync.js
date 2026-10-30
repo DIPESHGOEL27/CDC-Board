@@ -10,7 +10,8 @@
   const SITE_FRESH_MS = 30 * 60 * 1000;
   const LOCAL_POLL_MIN_MS = 15 * 60 * 1000;
   const MAX_DETAILS = 5;
-  const LISTING_SKIP_MS = 24 * 60 * 60 * 1000;
+  const MAX_NOTICE_PAGES = 10;
+  const SKIP_MS = 24 * 60 * 60 * 1000;
   const VERSION = chrome.runtime.getManifest().version;
 
   const gridUrl = (id) =>
@@ -140,15 +141,15 @@
     return grid;
   }
 
-  /** Listing pages that failed here recently: { jobKey: skippedAt }, entries older than a day dropped. */
-  async function listingSkips() {
-    const { listingSkips: skips = {} } = await getState();
-    const fresh = Object.fromEntries(Object.entries(skips).filter(([, at]) => Date.now() - at < LISTING_SKIP_MS));
-    return fresh;
+  /** Pages that failed here recently, per store ("listingSkips", "noticeSkips"): { id: skippedAt }, a day at most. */
+  async function recentSkips(store) {
+    const { [store]: skips = {} } = await getState();
+    return Object.fromEntries(Object.entries(skips).filter(([, at]) => Date.now() - at < SKIP_MS));
   }
 
-  async function skipListing(jobKey) {
-    await setState({ listingSkips: { ...(await listingSkips()), [jobKey]: Date.now() } });
+  async function skip(store, ids) {
+    const now = Date.now();
+    await setState({ [store]: { ...(await recentSkips(store)), ...Object.fromEntries(ids.map((id) => [id, now])) } });
   }
 
   async function runCycle() {
@@ -207,7 +208,7 @@
       // Listing pages: CGPA cut-off, full JD and allowed departments. Only the section from "Company :" on is
       // uploaded (the Apply / View applied Resume buttons above it would reveal this student's application), with
       // the roll number ERP echoes in links removed. Pages that fail are skipped for a day so they can't block others.
-      const skips = await listingSkips();
+      const skips = await recentSkips("listingSkips");
       const wanted = (plan.listingsWanted || []).filter((key) => !skips[key]).slice(0, MAX_DETAILS);
       for (const jobKey of wanted) {
         const parts = SyncCore.parseJobKey(jobKey);
@@ -218,13 +219,36 @@
         const page = await fetchErp(url);
         const html = page.kind === "job_listing" ? SyncCore.stripRollNumber(SyncCore.listingSection(page.text), rollNo) : "";
         if (!html || SyncCore.containsRollNumber(html, rollNo)) {
-          await skipListing(jobKey);
+          await skip("listingSkips", [jobKey]);
           continue;
         }
         const { ok } = await upload("jobListing", html, { "X-Job-Key": jobKey });
         if (ok) contributed += 1;
-        else await skipListing(jobKey);
+        else await skip("listingSkips", [jobKey]);
       }
+
+      // Notice pages keep the line breaks the notice grid strips. Only the notice's own div is uploaded, all in one
+      // batch; the board stores a page only if it matches the notice. A page naming this student is left for someone
+      // else, so without a known roll number none are sent. Pages tried are skipped here for a day, so one that fails
+      // can't block the rest; if the ERP session drops, the rest wait for the next cycle.
+      const noticeSkips = await recentSkips("noticeSkips");
+      const noticesWanted = (rollNo ? plan.noticeBodiesWanted || [] : [])
+        .filter((n) => /^\d{4}-\d{4}$/.test(n.year) && /^\d{1,10}$/.test(n.id) && !noticeSkips[`${n.year}/${n.id}`])
+        .slice(0, MAX_NOTICE_PAGES);
+      const pages = [];
+      const tried = [];
+      for (const { year, id } of noticesWanted) {
+        const page = await fetchErp(`${ERP}/ShowContent.jsp?year=${year}&id=${id}`);
+        if (page.kind === "no_session") break;
+        tried.push(`${year}/${id}`);
+        const html = page.kind === "notice_detail" ? SyncCore.noticeSection(page.text) : "";
+        if (html && !SyncCore.containsRollNumber(html, rollNo)) pages.push({ year, id, html });
+      }
+      if (pages.length) {
+        const { ok } = await upload("noticeBodies", JSON.stringify({ pages }));
+        if (ok) contributed += 1;
+      }
+      if (tried.length) await skip("noticeSkips", tried);
 
       const after = await getState();
       await setState({

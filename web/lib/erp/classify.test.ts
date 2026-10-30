@@ -20,3 +20,9 @@ describe("classifyErpResponse", () => {
     expect(classifyErpResponse("<html><body>Service unavailable</body></html>")).toBe("unknown");
   });
 });
+
+describe("notice pages", () => {
+  it("recognises ERP's ShowContent notice page", () => {
+    expect(classifyErpResponse(read("notice-detail.html"))).toBe("notice_detail");
+  });
+});

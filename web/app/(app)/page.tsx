@@ -96,7 +96,7 @@ export default async function BoardPage() {
                       · {n.category} · <span className="mono">{formatIst(n.noticeAt)}</span>
                     </span>
                   </div>
-                  <p>{n.content.length > 180 ? `${n.content.slice(0, 179)}…` : n.content}</p>
+                  <p>{n.text.length > 180 ? `${n.text.slice(0, 179)}…` : n.text}</p>
                 </li>
               ))}
             </ul>

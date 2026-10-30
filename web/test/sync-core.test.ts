@@ -109,4 +109,21 @@ describe("extension sync-core", () => {
     }
     expect(SyncCore.listingSection("<html>nothing here</html>")).toBe("");
   });
+
+  it("recognises ERP's notice page and uploads only the notice itself", () => {
+    const page = read("notice-detail.html");
+    expect(SyncCore.classifyErpResponse(page)).toBe("notice_detail");
+    const section = SyncCore.noticeSection(page);
+    expect(section).toMatch(/^<div id="printableArea">/);
+    expect(section).toContain("CDC, IIT Kharagpur");
+    expect(section).not.toMatch(/Print This Page|<script/i);
+    expect(SyncCore.classifyErpResponse(section)).toBe("notice_detail");
+    expect(SyncCore.noticeSection(read("login.html"))).toBe("");
+  });
+
+  it("finds the notice quickly even on a page that never closes it", () => {
+    const start = performance.now();
+    expect(SyncCore.noticeSection('<div id="printableArea">'.repeat(16_000))).toBe("");
+    expect(performance.now() - start).toBeLessThan(250);
+  });
 });

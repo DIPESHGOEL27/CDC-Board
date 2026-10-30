@@ -56,10 +56,15 @@ function bond(job: BoardJob): string {
   return extra.length ? `Yes (${extra.join(", ")})` : "Yes";
 }
 
+// ERP's placeholders for "no description": "-", "NA", "N/A", "Nil". (No regex with two adjacent \W* runs: that
+// backtracks quadratically on a long run of punctuation, and descriptions come from uploads.)
+const PLACEHOLDERS = new Set(["", "na", "nil"]);
+const written = (text: string) => (PLACEHOLDERS.has(text.replace(/\W+/g, "").toLowerCase()) ? "" : text);
+
 /** The listing page usually carries the full JD; the details page sometimes only says "will be shared". */
 function description(job: BoardJob): string {
-  const a = job.listing?.description ?? "";
-  const b = job.detail?.description ?? "";
+  const a = written(job.listing?.description ?? "");
+  const b = written(job.detail?.description ?? "");
   return a.length >= b.length ? a : b;
 }
 

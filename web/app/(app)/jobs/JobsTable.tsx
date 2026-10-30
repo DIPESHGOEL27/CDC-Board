@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { type MouseEvent, useMemo, useState, useSyncExternalStore } from "react";
 import type { BoardJob } from "@/lib/board";
 import { formatCtc, formatDuration, formatIst, hoursLeft } from "@/lib/format";
 import { departmentOptions, summarizeJob, type JobSummary } from "@/lib/jobs/summary";
@@ -243,8 +243,13 @@ export function JobsTable({ jobs, focusKey }: Props) {
             {visible.map((j) => {
               const isOpen = expanded.has(j.jobKey);
               const isStarred = starred.has(j.jobKey);
+              const jdPdf = j.documents.find((d) => d.kind === "jd");
+              // The whole row opens the details; its own buttons and links keep their meaning.
+              const openFromRow = (e: MouseEvent) => {
+                if (!(e.target as HTMLElement).closest("a, button, input, select")) toggle(j.jobKey);
+              };
               return [
-                <tr key={j.jobKey} className="job">
+                <tr key={j.jobKey} className={isOpen ? "job is-open" : "job"} onClick={openFromRow}>
                   <td>
                     <button
                       type="button"
@@ -275,7 +280,16 @@ export function JobsTable({ jobs, focusKey }: Props) {
                       )}
                     </div>
                   </td>
-                  <td className="hide-sm">{j.profile}</td>
+                  <td className="hide-sm">
+                    {j.profile}
+                    {jdPdf && (
+                      <div>
+                        <a className="doc-link" href={jdPdf.url} target="_blank" rel="noopener noreferrer">
+                          JD (PDF)
+                        </a>
+                      </div>
+                    )}
+                  </td>
                   <td className="mono">{formatCtc(j.ctc, j.currency)}</td>
                   <td className="small hide-sm">
                     <SelectionLine summary={summaries.get(j.jobKey)!} />
@@ -301,8 +315,7 @@ export function JobsTable({ jobs, focusKey }: Props) {
                 </tr>,
                 isOpen ? (
                   <tr key={`${j.jobKey}-detail`}>
-                    <td />
-                    <td colSpan={7}>
+                    <td colSpan={8} className="detail-cell">
                       <div className="small muted" style={{ marginBottom: 8 }}>
                         {j.profile}
                       </div>

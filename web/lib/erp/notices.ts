@@ -1,4 +1,4 @@
-import { gridRows, htmlToText, titleAttr } from "./html";
+import { gridRows, htmlToText, inlineText, titleAttr } from "./html";
 import { parseIstDateTime } from "./time";
 
 /**
@@ -50,4 +50,70 @@ export function parseNoticesXml(xml: string): NoticeRecord[] {
   }
 
   return notices;
+}
+
+export type NoticeDetail = { type: string; subject: string; company: string; body: string };
+
+const headerField = (html: string, label: string) =>
+  inlineText(html.match(new RegExp(`<b>\\s*${label}\\s*</b>\\s*:([^<]*)<br`, "i"))?.[1] ?? "");
+
+/** Inside of ERP's <div id="printableArea">, found by scanning: a lazy regex rescans hostile pages per start. */
+function printableArea(html: string): string | null {
+  const lower = html.toLowerCase();
+  const id = lower.search(/id=["']?printablearea\b/);
+  const start = id < 0 ? -1 : lower.indexOf(">", id);
+  const end = start < 0 ? -1 : lower.indexOf("</div>", start);
+  return end < 0 ? null : html.slice(start + 1, end);
+}
+
+const singleSpaced = (line: string) => line.replace(/\s+/g, " ").trim();
+
+/**
+ * ERP's own page for one notice (ShowContent.jsp?year=…&id=…): the Type / Subject / Company header, then the notice
+ * with its line breaks, which the notice grid strips. Runs of blank lines become one.
+ */
+export function parseNoticeDetailHtml(html: string): NoticeDetail | null {
+  const area = printableArea(html);
+  if (!area) return null;
+  const header = area.match(/<b>\s*Company\s*<\/b>\s*:[^<]*<br\s*\/?>/i);
+  if (!header || header.index === undefined) return null;
+  // Source line breaks are just spacing in HTML; only <br> breaks a line (ERP writes both).
+  const lines = htmlToText(area.slice(header.index + header[0].length).replace(/\s+/g, " "))
+    .split("\n")
+    .map(singleSpaced);
+  const body = lines.filter((line, i) => line || lines[i - 1]).join("\n").trim();
+  return { type: headerField(area, "Type"), subject: headerField(area, "Subject"), company: headerField(area, "Company"), body };
+}
+
+// Characters ERP's notice grid leaves out but its notice page keeps: Latin-1 (incl. the non-breaking space) and the
+// Windows-1252 punctuation (’ “ ” • – — … €), i.e. ERP's single-byte text above ASCII.
+const GRID_DROPS = /[\u0080-ÿŒœŠšŸŽžƒˆ˜–—‘-‚“-„†-•…‰‹›€™]/;
+const SPACE = /\s/;
+const skippable = (ch: string) => SPACE.test(ch) || GRID_DROPS.test(ch);
+
+/**
+ * True when `body` (from ERP's notice page) is the grid's `content` plus only what the grid drops: line breaks,
+ * spaces and the characters above. Nothing in the grid may be missing or changed, and every space in the grid must
+ * be a space or line break in the body, so an upload can never join two words or move where a link ends.
+ */
+export function sameNoticeText(body: string, content: string): boolean {
+  const grid = singleSpaced(content);
+  if (!grid || !/\S/.test(body)) return false;
+  let j = 0;
+  for (let i = 0; i < grid.length; i += 1) {
+    if (grid[i] === " ") {
+      let sawSpace = false;
+      while (j < body.length && skippable(body[j]) && body[j] !== grid[i + 1]) {
+        sawSpace ||= SPACE.test(body[j]);
+        j += 1;
+      }
+      if (!sawSpace) return false;
+      continue;
+    }
+    while (j < body.length && body[j] !== grid[i] && skippable(body[j])) j += 1;
+    if (body[j] !== grid[i]) return false;
+    j += 1;
+  }
+  while (j < body.length && skippable(body[j])) j += 1;
+  return j === body.length;
 }

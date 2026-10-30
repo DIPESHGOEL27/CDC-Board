@@ -5,7 +5,7 @@ import { contributorState, events, jobDetails, jobListingPages, jobSightings, jo
 import { classifyErpResponse } from "@/lib/erp/classify";
 import { parseJobDetailHtml, parseJobListXml, type JobListing } from "@/lib/erp/jobs";
 import { parseJobListingHtml } from "@/lib/erp/listing";
-import { parseNoticesXml, type NoticeRecord } from "@/lib/erp/notices";
+import { parseNoticeDetailHtml, parseNoticesXml, sameNoticeText, type NoticeRecord } from "@/lib/erp/notices";
 import { checkNoticeCoverage, limitNewJobs } from "./integrity";
 import { getNoticesState } from "./lease";
 
@@ -143,6 +143,11 @@ export async function ingestNotices(
             category: sql`excluded.category`,
             company: sql`excluded.company`,
             content: sql`excluded.content`,
+            // A synced page belongs to the text it was checked against; an edit on ERP asks for it again.
+            body: sql`CASE WHEN ${notices.content} = excluded.content THEN ${notices.body} ELSE '' END`,
+            bodyVerified: sql`CASE WHEN ${notices.content} = excluded.content THEN ${notices.bodyVerified} ELSE false END`,
+            bodyContributorId: sql`CASE WHEN ${notices.content} = excluded.content THEN ${notices.bodyContributorId} END`,
+            bodyCheckedAt: sql`CASE WHEN ${notices.content} = excluded.content THEN ${notices.bodyCheckedAt} END`,
             hasAttachments: sql`excluded.has_attachments`,
             lastSeenAt: args.now,
             // Verified once a different contributor's board also contained it.
@@ -392,6 +397,115 @@ export async function ingestJobListing(
       events: [],
       summaryOnly: false,
     };
+  });
+}
+
+const MAX_NOTICE_PAGES = 20;
+const MAX_NOTICE_PAGE_CHARS = 100_000; // real pages are a few kB; this bounds parsing work per upload
+const NOTICE_YEAR = /^\d{4}-\d{4}$/;
+const NOTICE_ID = /^\d{1,10}$/;
+
+type NoticePage = { year: string; id: string; html: string };
+type StoredBody = { noticeKey: string; content: string; body: string; bodyVerified: boolean; bodyContributorId: string | null };
+type BodyUpdate = Partial<Pick<typeof notices.$inferInsert, "body" | "bodyVerified" | "bodyContributorId">>;
+
+// A page may break a notice into lines, not shred it. Real lines average far more than 6 characters (even a
+// shortlist with one roll number per line is ~9).
+const plausibleLines = (body: string, content: string) =>
+  body.split("\n").filter(Boolean).length <= content.length / 6 + 10;
+
+/**
+ * What one contributor's page does to one stored notice: null when it doesn't match; otherwise the first copy,
+ * a second student's confirmation, a replacement of an unconfirmed copy it contradicts, or nothing ({}).
+ * A confirmed copy never changes.
+ */
+function bodyUpdate(row: StoredBody, body: string, userId: string): BodyUpdate | null {
+  if (!sameNoticeText(body, row.content) || !plausibleLines(body, row.content)) return null;
+  if (!row.body) return { body, bodyVerified: false, bodyContributorId: userId };
+  if (row.body === body) return row.bodyContributorId !== userId && !row.bodyVerified ? { bodyVerified: true } : {};
+  return row.bodyVerified ? null : { body, bodyVerified: false, bodyContributorId: userId };
+}
+
+function readNoticePages(json: string): NoticePage[] | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  const pages = (parsed as { pages?: unknown })?.pages;
+  if (!Array.isArray(pages) || !pages.length || pages.length > MAX_NOTICE_PAGES) return null;
+  const valid = pages.every(
+    (p: Partial<NoticePage>) =>
+      typeof p?.html === "string" &&
+      p.html.length <= MAX_NOTICE_PAGE_CHARS &&
+      NOTICE_YEAR.test(String(p.year)) &&
+      NOTICE_ID.test(String(p.id)),
+  );
+  return valid ? (pages as NoticePage[]) : null;
+}
+
+/**
+ * A batch of ERP's own notice pages (ShowContent.jsp), which keep the line breaks the grid strips. A page is stored
+ * only on the notice it was fetched for, and only when it is that notice's grid text plus line breaks and what the
+ * grid drops (see sameNoticeText): a contributor can't change what a notice says. Links in it are shown only once a
+ * second contributor's page parses identically (bodyVerified).
+ */
+export async function ingestNoticeBodies(
+  db: Db,
+  args: { userId: string; json: string; sha256: string; bytes?: number; now: Date },
+): Promise<IngestResult> {
+  const meta: UploadMeta = { userId: args.userId, kind: "noticeBodies", sha256: args.sha256, bytes: args.bytes };
+  const pages = readNoticePages(args.json);
+  if (!pages) return reject(db, meta, "bad_format");
+
+  const checked: string[] = [];
+  const changes: { row: StoredBody; update: BodyUpdate }[] = [];
+  let matched = 0;
+  for (const page of pages) {
+    const detail = classifyErpResponse(page.html) === "notice_detail" ? parseNoticeDetailHtml(page.html) : null;
+    if (!detail) continue;
+    const rows = await db
+      .select({
+        noticeKey: notices.noticeKey,
+        content: notices.content,
+        body: notices.body,
+        bodyVerified: notices.bodyVerified,
+        bodyContributorId: notices.bodyContributorId,
+      })
+      .from(notices)
+      .where(and(eq(notices.year, page.year), eq(notices.noticeId, page.id)));
+    for (const row of rows) {
+      checked.push(row.noticeKey);
+      const update = bodyUpdate(row, detail.body, args.userId);
+      if (!update) continue;
+      matched += 1;
+      if (Object.keys(update).length) changes.push({ row, update });
+    }
+  }
+  // Checked notices go to the back of the queue, so ones that never match can't crowd out the rest.
+  if (checked.length) await db.update(notices).set({ bodyCheckedAt: args.now }).where(inArray(notices.noticeKey, checked));
+  if (!matched) return reject(db, meta, "no_match");
+
+  return db.transaction(async (tx) => {
+    const counts = {
+      new: changes.filter((c) => !c.row.body).length,
+      updated: changes.filter((c) => c.row.body).length,
+    };
+    const [upload] = await tx
+      .insert(uploads)
+      .values({ ...meta, bytes: args.bytes ?? 0, result: "accepted", counts })
+      .returning({ id: uploads.id });
+    for (const { row, update } of changes) {
+      // Only if nobody changed it since it was read, so two uploads at once can't overwrite each other.
+      await tx
+        .update(notices)
+        .set(update)
+        .where(
+          and(eq(notices.noticeKey, row.noticeKey), eq(notices.body, row.body), eq(notices.bodyVerified, row.bodyVerified)),
+        );
+    }
+    return { uploadId: upload.id, result: "accepted" as const, counts, events: [], summaryOnly: false };
   });
 }
 

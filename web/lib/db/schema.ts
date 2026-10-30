@@ -34,6 +34,13 @@ export const notices = pgTable(
     rawDateTime: text("raw_date_time").notNull(),
     noticeAt: tstz("notice_at"),
     hasAttachments: boolean("has_attachments").notNull().default(false),
+    /** The notice with its line breaks, from ERP's own notice page; '' until a contributor syncs it. */
+    body: text("body").notNull().default(""),
+    /** A second contributor's page parsed to the same body. Links in the body are shown only then. */
+    bodyVerified: boolean("body_verified").notNull().default(false),
+    bodyContributorId: text("body_contributor_id"),
+    /** Last time any contributor's page for this notice was checked, matched or not (sorts retries last). */
+    bodyCheckedAt: tstz("body_checked_at"),
     firstSeenAt: createdNow("first_seen_at"),
     lastSeenAt: createdNow("last_seen_at"),
     firstContributorId: text("first_contributor_id").notNull(),

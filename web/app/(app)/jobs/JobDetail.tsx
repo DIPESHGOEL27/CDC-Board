@@ -1,5 +1,7 @@
 import type { BoardJob } from "@/lib/board";
 import type { JobSummary } from "@/lib/jobs/summary";
+// Job text comes from one contributor's upload, so web addresses in it stay plain text (never links).
+import { unwrapLines } from "@/lib/text/format";
 
 type Props = { job: BoardJob; summary: JobSummary; myDepartment: string };
 type Row = [label: string, key: keyof JobSummary];
@@ -38,41 +40,82 @@ function Facts({ rows, summary }: { rows: Row[]; summary: JobSummary }) {
   );
 }
 
+function Documents({ job }: { job: BoardJob }) {
+  if (!job.documents.length) return null;
+  return (
+    <section>
+      <h3>Files on ERP</h3>
+      <ul className="documents">
+        {job.documents.map((d) => (
+          <li key={d.kind}>
+            <a href={d.url} target="_blank" rel="noopener noreferrer">
+              {d.label} (PDF)
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p className="muted small">Opens ERP&apos;s copy in a new tab; sign in to ERP in this browser first.</p>
+    </section>
+  );
+}
+
+function Description({ job, summary }: { job: BoardJob; summary: JobSummary }) {
+  const hasPdf = job.documents.some((d) => d.kind === "jd");
+  return (
+    <section>
+      <h3>Job description</h3>
+      {summary.description ? (
+        <div className="jd">{unwrapLines(summary.description)}</div>
+      ) : (
+        <p className="muted small">
+          {hasPdf ? "The job description is in the PDF above." : "ERP has no written job description for this listing."}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function JobDetail({ job, summary, myDepartment }: Props) {
   if (!job.detail && !job.listing) {
-    return <p className="muted small">Details arrive once an eligible contributor&apos;s extension syncs them.</p>;
+    return (
+      <div className="detail">
+        <Documents job={job} />
+        <p className="muted small">Details arrive once an eligible contributor&apos;s extension syncs them.</p>
+      </div>
+    );
   }
   const departments = job.listing?.departments ?? [];
   const allFields = Object.entries(job.detail?.fields ?? {}).filter(([, v]) => v);
 
+  // The JD gets the wide column; the facts students compare across jobs sit beside it.
   return (
     <div className="detail">
       {summary.eligibility && <p className="eligibility">{summary.eligibility}</p>}
 
-      <section>
-        <h3>Selection</h3>
-        <Facts rows={SELECTION} summary={summary} />
-      </section>
+      <div className="detail-grid">
+        <div className="detail-main">
+          <Description job={job} summary={summary} />
+          {summary.skills && (
+            <section>
+              <h3>Required skills</h3>
+              <p>{summary.skills}</p>
+            </section>
+          )}
+        </div>
 
-      <section>
-        <h3>Pay</h3>
-        <Facts rows={PAY} summary={summary} />
-        {summary.ctcBreakup && <div className="desc small">{summary.ctcBreakup}</div>}
-      </section>
-
-      {summary.skills && (
-        <section>
-          <h3>Required skills</h3>
-          <p>{summary.skills}</p>
-        </section>
-      )}
-
-      {summary.description && (
-        <section>
-          <h3>Job description</h3>
-          <div className="desc">{summary.description}</div>
-        </section>
-      )}
+        <aside className="detail-side">
+          <Documents job={job} />
+          <section>
+            <h3>Selection</h3>
+            <Facts rows={SELECTION} summary={summary} />
+          </section>
+          <section>
+            <h3>Pay</h3>
+            <Facts rows={PAY} summary={summary} />
+            {summary.ctcBreakup && <div className="desc small">{summary.ctcBreakup}</div>}
+          </section>
+        </aside>
+      </div>
 
       {departments.length > 0 && (
         <details>

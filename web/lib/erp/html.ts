@@ -20,15 +20,35 @@ export function decodeEntities(text: string): string {
   });
 }
 
+// Every pattern here stays linear on hostile uploads: tag bodies are [^<>]* (a stray "<" ends the attempt at once)
+// and block ends are found with indexOf rather than a lazy [\s\S]*? that rescans the rest of the page per start.
+const BLOCK_START = /<(script|style)\b[^<>]*>/gi;
+
+/** Removes <script> and <style> blocks; an unclosed one runs to the end of the page, as in a browser. */
+function stripBlocks(html: string): string {
+  const lower = html.toLowerCase();
+  let out = "";
+  let pos = 0;
+  BLOCK_START.lastIndex = 0;
+  for (let open = BLOCK_START.exec(html); open; open = BLOCK_START.exec(html)) {
+    out += html.slice(pos, open.index);
+    const close = lower.indexOf(`</${open[1].toLowerCase()}`, BLOCK_START.lastIndex);
+    const end = close < 0 ? -1 : lower.indexOf(">", close);
+    if (end < 0) return out;
+    pos = end + 1;
+    BLOCK_START.lastIndex = pos;
+  }
+  return out + html.slice(pos);
+}
+
 /** Multi-line plain text: block tags and <br> become newlines, runs of spaces collapse. */
 export function htmlToText(html: string): string {
   return decodeEntities(
-    html
-      .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+    stripBlocks(html)
       .replace(/<br\s*\/?>/gi, "\n")
       .replace(/<\/(p|div|li|tr|h\d)>/gi, "\n")
-      .replace(/<li[^>]*>/gi, "• ")
-      .replace(/<[^>]+>/g, ""),
+      .replace(/<li\b[^<>]*>/gi, "• ")
+      .replace(/<[^<>]*>/g, ""),
   )
     .replace(/[ \t\r\f\v]+/g, " ")
     .replace(/ ?\n ?/g, "\n")
@@ -43,8 +63,11 @@ export function inlineText(html: string): string {
 
 /** Value of the first title="…" / title='…' attribute, matched against its own opening quote. */
 export function titleAttr(html: string): string {
-  const match = html.match(/title\s*=\s*(['"])([\s\S]*?)\1/i);
-  return match ? decodeEntities(match[2]).trim() : "";
+  const open = /title\s*=\s*(['"])/i.exec(html);
+  if (!open) return "";
+  const start = open.index + open[0].length;
+  const end = html.indexOf(open[1], start);
+  return end < 0 ? "" : decodeEntities(html.slice(start, end)).trim();
 }
 
 /** Rows of a jqGrid XML response, each as its list of raw (CDATA-unwrapped) cell contents. */

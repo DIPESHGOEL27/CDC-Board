@@ -1,6 +1,8 @@
 import { and, count, desc, eq, gt, ilike, or, type SQL } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { jobDetails, jobListingPages, jobSightings, jobStars, jobs, notices, syncState } from "@/lib/db/schema";
+import { jobDocuments, noticeAttachmentUrl, type JobDocument } from "@/lib/erp/documents";
+import { noticeDisplayText } from "@/lib/text/format";
 
 export type JobStatus = "upcoming" | "open" | "closed" | "unknown";
 
@@ -21,6 +23,8 @@ export type BoardJob = {
   currency: string;
   hasPPT: boolean;
   hasJD: boolean;
+  /** Links to the job's files on ERP (company details, PPT, JD). */
+  documents: JobDocument[];
   resumeStart: string | null;
   resumeEnd: string | null;
   status: JobStatus;
@@ -65,6 +69,7 @@ export async function listJobs(db: Db, userId: string, now = new Date()): Promis
     currency: j.currency,
     hasPPT: j.hasPPT,
     hasJD: j.hasJD,
+    documents: jobDocuments(j),
     resumeStart: j.resumeStart?.toISOString() ?? null,
     resumeEnd: j.resumeEnd?.toISOString() ?? null,
     status: jobStatus(j.resumeStart, j.resumeEnd, now),
@@ -111,6 +116,8 @@ export async function listNotices(db: Db, query: NoticeQuery) {
         category: notices.category,
         company: notices.company,
         content: notices.content,
+        body: notices.body,
+        bodyVerified: notices.bodyVerified,
         noticeAt: notices.noticeAt,
         hasAttachments: notices.hasAttachments,
         verified: notices.verified,
@@ -122,7 +129,13 @@ export async function listNotices(db: Db, query: NoticeQuery) {
       .offset((page - 1) * pageSize),
     db.select({ total: count() }).from(notices).where(where),
   ]);
-  return { items, total, page, pageSize };
+  // `text` is what to show (with line breaks); `content` stays the grid's one-line copy.
+  const shown = items.map(({ body, bodyVerified, ...n }) => ({
+    ...n,
+    ...noticeDisplayText({ content: n.content, body, bodyVerified }),
+    attachmentUrl: noticeAttachmentUrl(n),
+  }));
+  return { items: shown, total, page, pageSize };
 }
 
 export async function noticeFilterOptions(db: Db) {
