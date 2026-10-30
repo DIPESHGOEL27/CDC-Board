@@ -1,501 +1,111 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8" />
-    <style>
-      * {
-        margin: 0;
-        padding: 0;
-        box-sizing: border-box;
-      }
-
-      body {
-        width: 380px;
-        font-family:
-          "Segoe UI",
-          -apple-system,
-          BlinkMacSystemFont,
-          Roboto,
-          sans-serif;
-        background: linear-gradient(
-          145deg,
-          #0f0f23 0%,
-          #1a1a3e 50%,
-          #0d1b2a 100%
-        );
-        color: #e8eaed;
-        padding: 0;
-        margin: 0;
-      }
-
-      .header {
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        padding: 20px;
-        text-align: center;
-        position: relative;
-        overflow: hidden;
-      }
-
-      .header::before {
-        content: "";
-        position: absolute;
-        top: -50%;
-        left: -50%;
-        width: 200%;
-        height: 200%;
-        background: radial-gradient(
-          circle,
-          rgba(255, 255, 255, 0.1) 0%,
-          transparent 60%
-        );
-      }
-
-      .header h1 {
-        font-size: 18px;
-        font-weight: 700;
-        letter-spacing: 0.5px;
-        position: relative;
-        z-index: 1;
-      }
-
-      .header p {
-        font-size: 11px;
-        opacity: 0.85;
-        margin-top: 4px;
-        position: relative;
-        z-index: 1;
-      }
-
-      .content {
-        padding: 16px;
-      }
-
-      .status-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 10px;
-        margin-bottom: 16px;
-      }
-
-      .status-card {
-        background: rgba(255, 255, 255, 0.05);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 12px;
-        padding: 14px;
-        text-align: center;
-        backdrop-filter: blur(10px);
-        transition: all 0.2s ease;
-      }
-
-      .status-card:hover {
-        background: rgba(255, 255, 255, 0.08);
-        transform: translateY(-2px);
-      }
-
-      .status-card.active {
-        border-color: #4caf50;
-        box-shadow: 0 0 20px rgba(76, 175, 80, 0.2);
-      }
-
-      .status-card.inactive {
-        border-color: #f44336;
-      }
-
-      .status-card .value {
-        font-size: 24px;
-        font-weight: 700;
-        color: #fff;
-        display: block;
-      }
-
-      .status-card .label {
-        font-size: 10px;
-        text-transform: uppercase;
-        letter-spacing: 1px;
-        color: rgba(255, 255, 255, 0.6);
-        margin-top: 4px;
-      }
-
-      .status-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 4px 10px;
-        border-radius: 20px;
-        font-size: 11px;
-        font-weight: 600;
-      }
-
-      .status-badge.active {
-        background: rgba(76, 175, 80, 0.2);
-        color: #4caf50;
-      }
-
-      .status-badge.inactive {
-        background: rgba(244, 67, 54, 0.2);
-        color: #f44336;
-      }
-
-      .status-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        animation: pulse 2s infinite;
-      }
-
-      .status-dot.active {
-        background: #4caf50;
-      }
-
-      .status-dot.inactive {
-        background: #f44336;
-        animation: none;
-      }
-
-      @keyframes pulse {
-        0%,
-        100% {
-          opacity: 1;
-          transform: scale(1);
-        }
-        50% {
-          opacity: 0.6;
-          transform: scale(0.95);
-        }
-      }
-
-      .info-row {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 10px 14px;
-        background: rgba(255, 255, 255, 0.03);
-        border-radius: 8px;
-        margin-bottom: 8px;
-        font-size: 13px;
-      }
-
-      .info-row .label {
-        color: rgba(255, 255, 255, 0.7);
-      }
-
-      .info-row .value {
-        font-weight: 600;
-        color: #fff;
-      }
-
-      .toggle-container {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .toggle-switch {
-        position: relative;
-        width: 36px;
-        height: 20px;
-        background: rgba(255, 255, 255, 0.2);
-        border-radius: 10px;
-        cursor: pointer;
-        transition: background 0.3s;
-      }
-
-      .toggle-switch.active {
-        background: #4caf50;
-      }
-
-      .toggle-switch::after {
-        content: "";
-        position: absolute;
-        top: 2px;
-        left: 2px;
-        width: 16px;
-        height: 16px;
-        background: white;
-        border-radius: 50%;
-        transition: transform 0.3s;
-      }
-
-      .toggle-switch.active::after {
-        transform: translateX(16px);
-      }
-
-      .btn-group {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 10px;
-        margin-top: 16px;
-      }
-
-      .btn {
-        padding: 12px 16px;
-        border: none;
-        border-radius: 10px;
-        font-size: 13px;
-        font-weight: 600;
-        cursor: pointer;
-        transition: all 0.2s ease;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-      }
-
-      .btn:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
-      }
-
-      .btn:active {
-        transform: translateY(0);
-      }
-
-      .btn:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-        transform: none;
-      }
-
-      .btn-primary {
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        color: white;
-      }
-
-      .btn-success {
-        background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
-        color: white;
-      }
-
-      .btn-danger {
-        background: linear-gradient(135deg, #eb3349 0%, #f45c43 100%);
-        color: white;
-      }
-
-      .btn-secondary {
-        background: rgba(255, 255, 255, 0.1);
-        color: white;
-        border: 1px solid rgba(255, 255, 255, 0.2);
-      }
-
-      .btn-full {
-        grid-column: 1 / -1;
-      }
-
-      .interval-control {
-        display: flex;
-        gap: 8px;
-        margin-top: 12px;
-      }
-
-      .interval-control input {
-        flex: 1;
-        padding: 10px 14px;
-        background: rgba(255, 255, 255, 0.08);
-        border: 1px solid rgba(255, 255, 255, 0.15);
-        border-radius: 8px;
-        color: white;
-        font-size: 13px;
-        outline: none;
-        transition: border-color 0.2s;
-      }
-
-      .interval-control input:focus {
-        border-color: #667eea;
-      }
-
-      .interval-control input::placeholder {
-        color: rgba(255, 255, 255, 0.4);
-      }
-
-      .recent-notices {
-        margin-top: 16px;
-        padding-top: 16px;
-        border-top: 1px solid rgba(255, 255, 255, 0.1);
-      }
-
-      .recent-notices h3 {
-        font-size: 12px;
-        text-transform: uppercase;
-        letter-spacing: 1px;
-        color: rgba(255, 255, 255, 0.6);
-        margin-bottom: 12px;
-      }
-
-      .notice-item {
-        background: rgba(255, 255, 255, 0.05);
-        border-radius: 8px;
-        padding: 12px;
-        margin-bottom: 8px;
-        border-left: 3px solid #667eea;
-        transition: all 0.2s;
-      }
-
-      .notice-item:hover {
-        background: rgba(255, 255, 255, 0.08);
-      }
-
-      .notice-title {
-        font-size: 12px;
-        font-weight: 600;
-        color: #fff;
-        margin-bottom: 4px;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-      }
-
-      .notice-meta {
-        font-size: 10px;
-        color: rgba(255, 255, 255, 0.5);
-      }
-
-      .footer {
-        text-align: center;
-        padding: 12px;
-        font-size: 10px;
-        color: rgba(255, 255, 255, 0.4);
-        border-top: 1px solid rgba(255, 255, 255, 0.05);
-      }
-
-      .loading {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        padding: 40px;
-      }
-
-      .spinner {
-        width: 32px;
-        height: 32px;
-        border: 3px solid rgba(255, 255, 255, 0.1);
-        border-top-color: #667eea;
-        border-radius: 50%;
-        animation: spin 1s linear infinite;
-      }
-
-      @keyframes spin {
-        to {
-          transform: rotate(360deg);
-        }
-      }
-
-      .loading p {
-        margin-top: 12px;
-        color: rgba(255, 255, 255, 0.6);
-        font-size: 12px;
-      }
-
-      #main-content {
-        display: none;
-      }
-    </style>
+    <title>CDC Notices &amp; Jobs</title>
+    <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <div class="header">
-      <h1>🎯 CDC Notice Monitor</h1>
-      <p>IIT Kharagpur Notice Board Tracker</p>
-    </div>
+    <main id="home" class="view">
+      <header class="top">
+        <div>
+          <h1>CDC Notices &amp; Jobs</h1>
+          <p class="status" id="status"><span class="dot" aria-hidden="true"></span><span id="statusText">Loading…</span></p>
+        </div>
+        <div class="tools">
+          <button type="button" class="icon-btn" id="checkNow" title="Check ERP now" aria-label="Check ERP now">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" /></svg>
+          </button>
+          <button type="button" class="icon-btn" id="openSettings" title="Settings" aria-label="Settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z" /></svg>
+          </button>
+        </div>
+      </header>
 
-    <div id="loading" class="loading">
-      <div class="spinner"></div>
-      <p>Loading status...</p>
-    </div>
+      <section aria-labelledby="closingTitle">
+        <h2 id="closingTitle">Closing soon</h2>
+        <ol class="list" id="closing"></ol>
+      </section>
 
-    <div id="main-content" class="content">
-      <div class="status-grid">
-        <div class="status-card" id="status-card">
-          <span class="value">
-            <span class="status-badge" id="status-badge">
-              <span class="status-dot" id="status-indicator"></span>
-              <span id="status-text">Active</span>
-            </span>
+      <section aria-labelledby="noticesTitle">
+        <h2 id="noticesTitle">Latest notices</h2>
+        <ol class="list" id="notices"></ol>
+      </section>
+
+      <footer class="actions">
+        <button type="button" class="btn primary" id="openViewer">All notices &amp; jobs</button>
+        <button type="button" class="btn" id="openBoard">Open CDC Board</button>
+      </footer>
+
+      <aside class="callout" id="connectCallout" hidden>
+        <p>Connect to the CDC Board to see notices on your phone and get alerts there too.</p>
+        <span class="callout-actions">
+          <button type="button" class="btn primary" id="connectFromHome">Connect</button>
+          <button type="button" class="btn quiet" id="dismissConnect">Not now</button>
+        </span>
+      </aside>
+    </main>
+
+    <main id="settings" class="view" hidden>
+      <header class="top">
+        <button type="button" class="icon-btn" id="closeSettings" title="Back" aria-label="Back">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+        </button>
+        <h1>Settings</h1>
+      </header>
+
+      <section>
+        <div class="row">
+          <span>
+            <label class="row-title" for="watching">Watch for new notices</label>
+            <span class="row-note" id="watchingNote">Checks ERP in the background while you're signed in.</span>
           </span>
-          <span class="label">Monitor Status</span>
+          <input type="checkbox" role="switch" id="watching" aria-describedby="watchingNote" />
         </div>
-        <div class="status-card">
-          <span class="value" id="notice-count">0</span>
-          <span class="label">Notices (7 days)</span>
+        <div class="row">
+          <label class="row-title" for="interval">Check every</label>
+          <select id="interval">
+            <option value="5">5 minutes</option>
+            <option value="10">10 minutes</option>
+            <option value="15">15 minutes</option>
+            <option value="30">30 minutes</option>
+            <option value="60">1 hour</option>
+          </select>
         </div>
-      </div>
-
-      <div class="info-row">
-        <span class="label">⏱️ Check Interval</span>
-        <span class="value" id="interval-display">5 min</span>
-      </div>
-
-      <div class="info-row">
-        <span class="label">🕐 Last Update</span>
-        <span class="value" id="last-update">Never</span>
-      </div>
-
-      <div class="info-row">
-        <span class="label">🔔 Browser Alerts</span>
-        <div class="toggle-container">
-          <input
-            type="checkbox"
-            id="browser-alerts-toggle"
-            style="display: none"
-          />
-          <div class="toggle-switch" id="toggle-switch"></div>
+        <div class="row">
+          <span>
+            <label class="row-title" for="alerts">Desktop alerts</label>
+            <span class="row-note" id="alertsNote">A notification for each new notice.</span>
+          </span>
+          <input type="checkbox" role="switch" id="alerts" aria-describedby="alertsNote" />
         </div>
-      </div>
+      </section>
 
-      <div class="btn-group">
-        <button id="toggle-btn" class="btn btn-success">▶️ Start</button>
-        <button id="check-now-btn" class="btn btn-secondary">
-          🔄 Check Now
-        </button>
-        <button id="view-all-notices-btn" class="btn btn-primary btn-full">
-          📋 View All Notices
-        </button>
-      </div>
+      <section aria-labelledby="boardTitle">
+        <h2 id="boardTitle">CDC Board</h2>
+        <p class="row-note" id="boardStatus">Checking…</p>
+        <div class="row" id="shareRow" hidden>
+          <span>
+            <label class="row-title" for="share">Share what I can see</label>
+            <span class="row-note" id="shareNote">Uploads notices and jobs from your ERP session. Never your cookies, roll number or application status.</span>
+          </span>
+          <input type="checkbox" role="switch" id="share" aria-describedby="shareNote" />
+        </div>
+        <div class="button-row">
+          <button type="button" class="btn primary" id="connect">Connect</button>
+          <button type="button" class="btn" id="syncNow" hidden>Sync now</button>
+          <button type="button" class="btn quiet" id="disconnect" hidden>Disconnect</button>
+        </div>
+      </section>
 
-      <div class="interval-control">
-        <input
-          type="number"
-          id="interval-input"
-          placeholder="Minutes"
-          min="1"
-          max="60"
-          value="5"
-        />
-        <button id="set-interval-btn" class="btn btn-secondary">Set</button>
-      </div>
+      <details class="trouble">
+        <summary>Troubleshooting</summary>
+        <p class="row-note">Inspects the notice table in your open ERP tab. Results appear in that tab's developer console.</p>
+        <button type="button" class="btn" id="inspectTable">Inspect notice table</button>
+      </details>
+    </main>
 
-      <div id="recent-notices" class="recent-notices" style="display: none">
-        <h3>📢 Recent Notices</h3>
-        <div id="notices-list"></div>
-      </div>
-    </div>
-
-    <div class="footer">
-      <p>Keep CDC tab open for real-time monitoring</p>
-      <button
-        id="debug-table-btn"
-        class="btn btn-secondary"
-        style="margin-top: 8px; padding: 6px 12px; font-size: 10px"
-      >
-        🐛 Debug
-      </button>
-    </div>
-
-    <section id="cdcSync" style="margin: 10px; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 12px">
-      <strong>Community CDC Board</strong>
-      <p id="cdcSyncStatus" style="margin: 6px 0">Checking…</p>
-      <label id="cdcSyncContributeRow" style="display: none; margin-bottom: 6px">
-        <input type="checkbox" id="cdcSyncContribute" /> Contribute ERP data (never cookies or your roll number)
-      </label>
-      <div style="display: flex; gap: 6px; flex-wrap: wrap">
-        <button id="cdcSyncConnect" type="button">Connect to CDC Board</button>
-        <button id="cdcSyncRun" type="button" style="display: none">Sync now</button>
-        <button id="cdcSyncOpen" type="button" style="display: none">Open board</button>
-        <button id="cdcSyncDisconnect" type="button" style="display: none">Disconnect</button>
-      </div>
-    </section>
-
+    <p class="toast" id="toast" role="status" aria-live="polite"></p>
     <script src="popup.js"></script>
-    <script src="popup-sync.js"></script>
   </body>
 </html>

@@ -1,423 +1,302 @@
-class CDCPopupManager {
-  constructor() {
-    this.isLoading = true;
-    this.currentStatus = null;
-    this.init();
+// Toolbar popup: what's closing soon, the latest notices, and settings. All text from ERP goes through textContent.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const DEFAULT_BOARD_URL = "https://cdc-board.vercel.app";
+  const STATUS_TIMEOUT_MS = 8000; // quick reads only; checks and syncs may legitimately take longer
+  const CLOSING_LIMIT = 3;
+  const NOTICE_LIMIT = 4;
+  const HOUR = 60 * 60 * 1000;
+  const DAY = 24 * HOUR;
+
+  let boardUrl = DEFAULT_BOARD_URL;
+
+  /** Message to the service worker; resolves null on error, or after timeoutMs when given. */
+  function send(action, extra = {}, timeoutMs = 0) {
+    const reply = chrome.runtime.sendMessage({ action, ...extra }).catch(() => null);
+    if (!timeoutMs) return reply;
+    return Promise.race([reply, new Promise((resolve) => setTimeout(() => resolve(null), timeoutMs))]);
   }
 
-  async init() {
-    try {
-      // Ensure DOM is ready
-      if (document.readyState === "loading") {
-        await new Promise((resolve) => {
-          document.addEventListener("DOMContentLoaded", resolve);
+  let toastTimer = 0;
+  function toast(message) {
+    const el = $("toast");
+    el.textContent = message;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+  }
+
+  // ---------- time (ERP times are IST) ----------
+
+  function istDate(y, mo, d, h = "00", mi = "00") {
+    const date = new Date(`${y}-${mo}-${d}T${h}:${mi}:00+05:30`);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  /** Job windows: "YYYY-MM-DD HH:MM". */
+  function parseJobTime(text) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{2}):(\d{2}))?/.exec(String(text || "").trim());
+    return m ? istDate(m[1], m[2], m[3], m[4], m[5]) : null;
+  }
+
+  /** Notices: "DD-MM-YYYY HH:MM". */
+  function parseNoticeTime(text) {
+    const m = /^(\d{2})-(\d{2})-(\d{4})(?:\s+(\d{2}):(\d{2}))?/.exec(String(text || "").trim());
+    return m ? istDate(m[3], m[2], m[1], m[4], m[5]) : null;
+  }
+
+  const dayMonth = (date) => date.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+  const clock = (date) => date.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+
+  function untilText(ms) {
+    if (ms < HOUR) return `in ${Math.max(1, Math.round(ms / 60000))} min`;
+    if (ms < DAY) return `in ${Math.round(ms / HOUR)} h`;
+    const days = Math.round(ms / DAY);
+    return `in ${days} day${days === 1 ? "" : "s"}`;
+  }
+
+  /** "3 min ago", "Yesterday", "27 Oct"; inSentence gives "yesterday" and "on 27 Oct". */
+  function agoText(date, inSentence = false) {
+    const ms = Date.now() - date.getTime();
+    if (ms < HOUR) return `${Math.max(1, Math.round(ms / 60000))} min ago`;
+    if (ms < DAY) return `${Math.round(ms / HOUR)} h ago`;
+    if (ms < 2 * DAY) return inSentence ? "yesterday" : "Yesterday";
+    return inSentence ? `on ${dayMonth(date)}` : dayMonth(date);
+  }
+
+  // ---------- rendering ----------
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function listItem({ title, sub, when, whenSmall, urgent, tag, onOpen }) {
+    const li = el("li");
+    const button = el("button", "item");
+    button.type = "button";
+    const titleEl = el("span", "item-title");
+    titleEl.appendChild(el("span", "item-name", title)); // the name truncates; the tag never does
+    if (tag) titleEl.appendChild(el("span", "tag", tag));
+    const whenEl = el("span", `item-when${urgent ? " urgent" : ""}`, when);
+    if (whenSmall) whenEl.appendChild(el("small", null, whenSmall));
+    button.append(titleEl, whenEl, el("span", "item-sub", sub || ""));
+    button.addEventListener("click", onOpen);
+    li.appendChild(button);
+    return li;
+  }
+
+  function showEmpty(list, message) {
+    list.replaceChildren(el("li", "empty", message));
+  }
+
+  function openViewer() {
+    chrome.tabs.create({ url: chrome.runtime.getURL("notices-view.html") });
+  }
+
+  function renderClosing(jobsById) {
+    const list = $("closing");
+    const jobs = Object.values(jobsById || {});
+    if (!jobs.length) {
+      showEmpty(list, "No jobs loaded yet. Open the CDC job list in ERP once and they'll show up here.");
+      return;
+    }
+    const now = Date.now();
+    const open = jobs
+      .map((job) => ({ job, start: parseJobTime(job.resumeStartDate), end: parseJobTime(job.resumeEndDate) }))
+      .filter(({ start, end }) => end && end.getTime() > now && (!start || start.getTime() <= now))
+      .sort((a, b) => a.end - b.end)
+      .slice(0, CLOSING_LIMIT);
+    if (!open.length) {
+      showEmpty(list, "No CV submissions are open right now.");
+      return;
+    }
+    list.replaceChildren(
+      ...open.map(({ job, end }) => {
+        const left = end.getTime() - now;
+        const link = String(job.moreDetailsLink || "");
+        return listItem({
+          title: job.company || job.companyName || "Company",
+          sub: job.designation || "",
+          when: untilText(left),
+          whenSmall: `${dayMonth(end)}, ${clock(end)}`,
+          urgent: left < DAY,
+          tag: job.hasApplied ? "Applied" : "",
+          onOpen: () => (link.startsWith("https://erp.iitkgp.ac.in/") ? chrome.tabs.create({ url: link }) : openViewer()),
         });
+      }),
+    );
+  }
+
+  function renderNotices(noticesById) {
+    const list = $("notices");
+    const latest = Object.values(noticesById || {})
+      .map((notice) => ({ notice, at: parseNoticeTime(notice.dateTime) }))
+      .filter(({ at }) => at)
+      .sort((a, b) => b.at - a.at)
+      .slice(0, NOTICE_LIMIT);
+    if (!latest.length) {
+      showEmpty(list, "No notices yet. Sign in to ERP, then use the refresh button above.");
+      return;
+    }
+    list.replaceChildren(
+      ...latest.map(({ notice, at }) =>
+        listItem({
+          title: notice.company || notice.title || "Notice",
+          sub: `${notice.category || "Notice"}${/intern/i.test(notice.type || "") ? " (internship)" : ""}`,
+          when: agoText(at),
+          onOpen: openViewer,
+        }),
+      ),
+    );
+  }
+
+  function setStatus(state, message) {
+    $("status").dataset.state = state;
+    $("statusText").textContent = message;
+  }
+
+  function renderStatus(status, lastCheck, sync) {
+    if (!status) {
+      setStatus("attention", "The extension isn't responding. Reload it from chrome://extensions.");
+      return;
+    }
+    if (lastCheck && lastCheck.result === "no_session") {
+      setStatus("attention", "Sign in to ERP to get new notices.");
+      return;
+    }
+    if (sync && sync.connected) {
+      const when = sync.lastSiteContactAt ? ` ${agoText(new Date(sync.lastSiteContactAt), true)}` : "";
+      setStatus("on", `Synced with the CDC Board${when}.`);
+      return;
+    }
+    if (!status.isMonitoring) {
+      setStatus("off", "Not watching for new notices. Turn it on in settings.");
+      return;
+    }
+    const checked = lastCheck ? ` Last checked ${agoText(new Date(lastCheck.at), true)}.` : "";
+    setStatus("on", `Watching ERP.${checked}`);
+  }
+
+  function renderSettings(status, sync) {
+    if (status) {
+      $("watching").checked = Boolean(status.isMonitoring);
+      $("alerts").checked = status.browserAlertsEnabled !== false;
+      const minutes = String(Math.round(status.refreshIntervalMinutes || 5));
+      const select = $("interval");
+      if (![...select.options].some((o) => o.value === minutes)) {
+        select.add(new Option(`${minutes} minute${minutes === "1" ? "" : "s"}`, minutes));
       }
-
-      await this.loadStatus();
-      this.setupEventListeners();
-      this.showMainContent();
-    } catch (error) {
-      console.error("Error initializing popup:", error);
-      this.showError("Failed to initialize popup");
+      select.value = minutes;
     }
+
+    const connected = Boolean(sync && sync.connected);
+    boardUrl = (sync && sync.siteUrl) || DEFAULT_BOARD_URL;
+    $("boardStatus").textContent = connected
+      ? `Connected. You've shared ${sync.contributions || 0} update${sync.contributions === 1 ? "" : "s"}.` +
+        (sync.lastResult ? ` Last sync: ${sync.lastResult}.` : "")
+      : "Not connected. Connecting lets you read the board on your phone and get alerts there.";
+    $("shareRow").hidden = !connected;
+    $("share").checked = Boolean(sync && sync.contributor !== false);
+    $("connect").hidden = connected;
+    $("syncNow").hidden = !connected;
+    $("disconnect").hidden = !connected;
+    $("connectCallout").hidden = connected || localStorage.getItem("connectCalloutDismissed") === "1";
   }
 
-  async loadStatus() {
+  async function load() {
+    const [status, sync, data] = await Promise.all([
+      send("getStatus", {}, STATUS_TIMEOUT_MS),
+      send("cdcSyncStatus", {}, STATUS_TIMEOUT_MS),
+      chrome.storage.local.get(["lastNotices", "jobs", "lastCheck"]),
+    ]);
+    renderStatus(status, data.lastCheck, sync);
+    renderClosing(data.jobs);
+    renderNotices(data.lastNotices);
+    renderSettings(status, sync);
+  }
+
+  // ---------- actions ----------
+
+  /** Runs a background action from a control, keeping it disabled until done. */
+  async function run(control, action, extra, done) {
+    const hadFocus = document.activeElement === control; // disabling a control drops its focus
+    control.disabled = true;
     try {
-      const response = await this.sendMessage({ action: "getStatus" });
-      this.currentStatus = response;
-
-      // Load recent notices and settings
-      const storage = await chrome.storage.local.get([
-        "recentNotices",
-        "lastUpdate",
-        "browserAlertsEnabled",
-      ]);
-
-      // Update UI only if we have valid status and DOM is ready
-      if (this.currentStatus && document.getElementById("status-indicator")) {
-        this.updateUI();
+      const reply = await send(action, extra);
+      if (!reply || reply.success === false || reply.error) {
+        toast(reply && reply.error ? reply.error : "Couldn't finish. Try again in a moment.");
+        return null;
       }
-
-      this.displayRecentNotices(storage.recentNotices || []);
-      this.updateLastUpdateTime(storage.lastUpdate);
-      this.updateBrowserAlertsToggle(storage.browserAlertsEnabled !== false); // Default to true
-    } catch (error) {
-      console.error("Error loading status:", error);
-      this.showError("Failed to load monitor status");
-    }
-  }
-
-  setupEventListeners() {
-    // Toggle monitoring button
-    document.getElementById("toggle-btn").addEventListener("click", () => {
-      this.toggleMonitoring();
-    });
-
-    // Check now button
-    document.getElementById("check-now-btn").addEventListener("click", () => {
-      this.checkNow();
-    });
-
-    // View all notices button
-    const viewNoticesBtn = document.getElementById("view-all-notices-btn");
-    if (viewNoticesBtn) {
-      viewNoticesBtn.addEventListener("click", () => {
-        chrome.tabs.create({ url: chrome.runtime.getURL("notices-view.html") });
-      });
-    }
-
-    // Set interval button
-    document
-      .getElementById("set-interval-btn")
-      .addEventListener("click", () => {
-        this.setInterval();
-      });
-
-    // Browser alerts toggle (hidden checkbox)
-    const alertsToggle = document.getElementById("browser-alerts-toggle");
-    if (alertsToggle) {
-      alertsToggle.addEventListener("change", (e) => {
-        this.toggleBrowserAlerts(e.target.checked);
-      });
-    }
-
-    // Toggle switch click handler
-    const toggleSwitch = document.getElementById("toggle-switch");
-    if (toggleSwitch) {
-      toggleSwitch.addEventListener("click", () => {
-        const checkbox = document.getElementById("browser-alerts-toggle");
-        if (checkbox) {
-          checkbox.checked = !checkbox.checked;
-          checkbox.dispatchEvent(new Event("change"));
-        }
-      });
-    }
-
-    // Debug table button
-    document.getElementById("debug-table-btn").addEventListener("click", () => {
-      this.debugTable();
-    });
-
-    // Clear badge when popup opens
-    this.sendMessage({ action: "clearBadge" });
-  }
-
-  async toggleMonitoring() {
-    const btn = document.getElementById("toggle-btn");
-    btn.disabled = true;
-
-    try {
-      const action = this.currentStatus.isMonitoring
-        ? "stopMonitoring"
-        : "startMonitoring";
-      await this.sendMessage({ action });
-
-      // Reload status
-      await this.loadStatus();
-    } catch (error) {
-      console.error("Error toggling monitoring:", error);
-      this.showError("Failed to toggle monitoring");
+      if (done) toast(typeof done === "function" ? done(reply) : done);
+      return reply;
     } finally {
-      btn.disabled = false;
+      control.disabled = false;
+      await load();
+      if (hadFocus) control.focus();
     }
   }
 
-  async checkNow() {
-    const btn = document.getElementById("check-now-btn");
-    btn.disabled = true;
-    btn.textContent = "Checking...";
+  function showView(id) {
+    $("home").hidden = id !== "home";
+    $("settings").hidden = id !== "settings";
+    (id === "settings" ? $("closeSettings") : $("openSettings")).focus();
+  }
 
+  async function checkNow() {
+    const button = $("checkNow");
+    button.setAttribute("aria-busy", "true");
     try {
-      await this.sendMessage({ action: "checkNow" });
-      btn.textContent = "Checked!";
-
-      setTimeout(() => {
-        btn.textContent = "Check Now";
-        btn.disabled = false;
-      }, 2000);
-    } catch (error) {
-      console.error("Error checking now:", error);
-      btn.textContent = "Check Now";
-      btn.disabled = false;
-      this.showError("Failed to check notices");
+      await run(button, "checkNow", {}, "Checked ERP.");
+    } finally {
+      button.removeAttribute("aria-busy");
     }
   }
 
-  async setInterval() {
-    const input = document.getElementById("interval-input");
-    const btn = document.getElementById("set-interval-btn");
-    const minutes = parseInt(input.value);
+  document.addEventListener("DOMContentLoaded", () => {
+    $("checkNow").addEventListener("click", checkNow);
+    $("openSettings").addEventListener("click", () => showView("settings"));
+    $("closeSettings").addEventListener("click", () => showView("home"));
+    $("openViewer").addEventListener("click", openViewer);
+    $("openBoard").addEventListener("click", () => chrome.tabs.create({ url: boardUrl }));
 
-    if (!minutes || minutes < 1 || minutes > 60) {
-      this.showError("Please enter a valid interval (1-60 minutes)");
-      return;
-    }
-
-    btn.disabled = true;
-    btn.textContent = "Setting...";
-
-    try {
-      await this.sendMessage({ action: "setInterval", minutes });
-      await this.loadStatus();
-
-      btn.textContent = "Set!";
-      setTimeout(() => {
-        btn.textContent = "Set Interval";
-        btn.disabled = false;
-      }, 1500);
-    } catch (error) {
-      console.error("Error setting interval:", error);
-      btn.textContent = "Set Interval";
-      btn.disabled = false;
-      this.showError("Failed to set interval");
-    }
-  }
-
-  async toggleBrowserAlerts(enabled) {
-    try {
-      // Save the setting
-      await chrome.storage.local.set({ browserAlertsEnabled: enabled });
-
-      // Send message to background script
-      await this.sendMessage({
-        action: "setBrowserAlerts",
-        enabled: enabled,
-      });
-
-      // Update UI
-      this.updateBrowserAlertsToggle(enabled);
-    } catch (error) {
-      console.error("Error toggling browser alerts:", error);
-      this.showError("Failed to update browser alerts setting");
-    }
-  }
-
-  async setBrowserAlerts(enabled) {
-    try {
-      await this.sendMessage({
-        action: "setBrowserAlerts",
-        enabled: enabled,
-      });
-      await chrome.storage.local.set({ browserAlertsEnabled: enabled });
-    } catch (error) {
-      console.error("Error setting browser alerts:", error);
-    }
-  }
-
-  updateBrowserAlertsToggle(enabled) {
-    const toggle = document.getElementById("browser-alerts-toggle");
-
-    if (toggle) {
-      toggle.checked = enabled;
-      // Update toggle switch visual
-      const toggleSwitch = document.getElementById("toggle-switch");
-      if (toggleSwitch) {
-        if (enabled) {
-          toggleSwitch.classList.add("active");
-        } else {
-          toggleSwitch.classList.remove("active");
-        }
-      }
-    }
-  }
-
-  updateUI() {
-    if (!this.currentStatus) return;
-
-    try {
-      // Update status indicator
-      const indicator = document.getElementById("status-indicator");
-      const statusText = document.getElementById("status-text");
-      const statusBadge = document.getElementById("status-badge");
-      const statusCard = document.getElementById("status-card");
-      const toggleBtn = document.getElementById("toggle-btn");
-
-      if (indicator && statusText && toggleBtn) {
-        if (this.currentStatus.isMonitoring) {
-          indicator.className = "status-dot active";
-          statusText.textContent = "Active";
-          if (statusBadge) statusBadge.className = "status-badge active";
-          if (statusCard) statusCard.className = "status-card active";
-          toggleBtn.textContent = "⏹️ Stop";
-          toggleBtn.className = "btn btn-danger";
-        } else {
-          indicator.className = "status-dot inactive";
-          statusText.textContent = "Stopped";
-          if (statusBadge) statusBadge.className = "status-badge inactive";
-          if (statusCard) statusCard.className = "status-card inactive";
-          toggleBtn.textContent = "▶️ Start";
-          toggleBtn.className = "btn btn-success";
-        }
-      }
-
-      // Update interval display
-      const intervalDisplay = document.getElementById("interval-display");
-      const intervalInput = document.getElementById("interval-input");
-
-      if (
-        intervalDisplay &&
-        intervalInput &&
-        this.currentStatus.refreshInterval
-      ) {
-        const intervalMinutes = Math.round(
-          this.currentStatus.refreshInterval / (60 * 1000),
-        );
-        intervalDisplay.textContent = `${intervalMinutes} min`;
-        intervalInput.value = intervalMinutes;
-      }
-
-      // Update notice count
-      const noticeCount = document.getElementById("notice-count");
-      if (noticeCount) {
-        noticeCount.textContent = this.currentStatus.totalNotices || 0;
-      }
-    } catch (error) {
-      console.error("Error updating UI:", error);
-    }
-  }
-
-  displayRecentNotices(notices) {
-    const container = document.getElementById("recent-notices");
-    const list = document.getElementById("notices-list");
-
-    if (!notices || notices.length === 0) {
-      container.style.display = "none";
-      return;
-    }
-
-    container.style.display = "block";
-    list.innerHTML = "";
-
-    notices.forEach((notice) => {
-      const item = document.createElement("div");
-      item.className = "notice-item";
-      item.innerHTML = `
-        <div class="notice-title">${this.truncateText(notice.title, 40)}</div>
-        <div class="notice-meta">
-          ${notice.type} • ${notice.category} • ${this.formatTime(notice.time)}
-        </div>
-      `;
-      list.appendChild(item);
+    $("watching").addEventListener("change", (e) =>
+      run(e.currentTarget, e.currentTarget.checked ? "startMonitoring" : "stopMonitoring", {}, () =>
+        $("watching").checked ? "Watching for new notices." : "Stopped watching.",
+      ),
+    );
+    $("interval").addEventListener("change", (e) =>
+      run(e.currentTarget, "setInterval", { minutes: Number(e.currentTarget.value) }, "Check interval saved."),
+    );
+    $("alerts").addEventListener("change", (e) => {
+      const enabled = e.currentTarget.checked; // the service worker saves it; the popup only asks
+      run(e.currentTarget, "setBrowserAlerts", { enabled }, enabled ? "Desktop alerts on." : "Desktop alerts off.");
     });
-  }
 
-  updateLastUpdateTime(lastUpdate) {
-    const element = document.getElementById("last-update");
-    if (!element) return;
-
-    if (lastUpdate) {
-      const date = new Date(lastUpdate);
-      element.textContent = this.formatRelativeTime(date);
-    } else {
-      element.textContent = "Never";
-    }
-  }
-
-  showMainContent() {
-    document.getElementById("loading").style.display = "none";
-    document.getElementById("main-content").style.display = "block";
-  }
-
-  showError(message) {
-    // Simple error display - could be enhanced with a toast notification
-    console.error(message);
-    // For now, just log to console. Could add a toast notification system.
-  }
-
-  truncateText(text, maxLength) {
-    if (text.length <= maxLength) return text;
-    return text.substring(0, maxLength) + "...";
-  }
-
-  formatTime(timeString) {
-    try {
-      // Try to parse the time string (format: "19-06-2025 17:07")
-      const parts = timeString.split(" ");
-      if (parts.length === 2) {
-        const [datePart, timePart] = parts;
-        const [day, month, year] = datePart.split("-");
-        const [hour, minute] = timePart.split(":");
-
-        const date = new Date(year, month - 1, day, hour, minute);
-        return (
-          date.toLocaleDateString() +
-          " " +
-          date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-        );
-      }
-    } catch (error) {
-      console.error("Error formatting time:", error);
-    }
-    return timeString; // Return original if parsing fails
-  }
-
-  formatRelativeTime(date) {
-    const now = new Date();
-    const diffMs = now - date;
-    const diffMins = Math.floor(diffMs / (1000 * 60));
-    const diffHours = Math.floor(diffMins / 60);
-    const diffDays = Math.floor(diffHours / 24);
-
-    if (diffMins < 1) {
-      return "Just now";
-    } else if (diffMins < 60) {
-      return `${diffMins} min ago`;
-    } else if (diffHours < 24) {
-      return `${diffHours} hour${diffHours > 1 ? "s" : ""} ago`;
-    } else {
-      return `${diffDays} day${diffDays > 1 ? "s" : ""} ago`;
-    }
-  }
-
-  async debugTable() {
-    try {
-      const btn = document.getElementById("debug-table-btn");
-      const originalText = btn.textContent;
-      btn.textContent = "🔍 Debugging...";
-      btn.disabled = true;
-
-      await this.sendMessage({ action: "debugTable" });
-
-      btn.textContent = "✅ Check Console";
-
-      setTimeout(() => {
-        btn.textContent = originalText;
-        btn.disabled = false;
-      }, 3000);
-    } catch (error) {
-      console.error("Error debugging table:", error);
-      const btn = document.getElementById("debug-table-btn");
-      btn.textContent = "❌ Error";
-      setTimeout(() => {
-        btn.textContent = "🐛 Debug Table";
-        btn.disabled = false;
-      }, 2000);
-    }
-  }
-
-  sendMessage(message) {
-    return new Promise((resolve, reject) => {
-      chrome.runtime.sendMessage(message, (response) => {
-        if (chrome.runtime.lastError) {
-          reject(
-            new Error(
-              chrome.runtime.lastError.message ||
-                String(chrome.runtime.lastError),
-            ),
-          );
-        } else if (response && response.error) {
-          reject(new Error(response.error));
-        } else {
-          resolve(response);
-        }
-      });
+    const connect = (e) => run(e.currentTarget, "cdcSyncConnect", {}, "Connected to the CDC Board.");
+    $("connect").addEventListener("click", connect);
+    $("connectFromHome").addEventListener("click", connect);
+    $("dismissConnect").addEventListener("click", () => {
+      localStorage.setItem("connectCalloutDismissed", "1");
+      $("connectCallout").hidden = true;
+      $("openViewer").focus(); // the focused button just disappeared
     });
-  }
-}
+    $("syncNow").addEventListener("click", (e) =>
+      run(e.currentTarget, "cdcSyncRunNow", {}, (r) => r.lastResult || "Sync finished."),
+    );
+    $("disconnect").addEventListener("click", (e) => run(e.currentTarget, "cdcSyncDisconnect", {}, "Disconnected."));
+    $("share").addEventListener("change", (e) =>
+      run(e.currentTarget, "cdcSyncSetContributor", { enabled: e.currentTarget.checked }, () =>
+        $("share").checked ? "Sharing turned on." : "Sharing turned off.",
+      ),
+    );
+    $("inspectTable").addEventListener("click", (e) =>
+      run(e.currentTarget, "debugTable", {}, "Sent to the ERP tab. If its console shows nothing, reload that tab and try again."),
+    );
 
-// Initialize popup when DOM is loaded
-document.addEventListener("DOMContentLoaded", () => {
-  new CDCPopupManager();
-});
+    send("clearBadge");
+    load().catch(() => renderStatus(null));
+  });
+})();

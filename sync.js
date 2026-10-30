@@ -268,6 +268,11 @@
       cdcSyncDisconnect: disconnect,
       cdcSyncSetContributor: async () => setState({ contributor: Boolean(request.enabled) }),
       cdcSyncRunNow: async () => {
+        // Say why nothing ran instead of repeating an older result.
+        const state = await getState();
+        if (!state.apiKey) return { lastResult: "Not connected to the CDC Board." };
+        if (!state.contributor) return { lastResult: "Sharing is off, so nothing was synced." };
+        if (await erpSignInOpen()) return { lastResult: "Paused while you sign in to ERP." };
         await setState({ nextCheckinAt: 0 });
         await runCycle();
         return getState().then((s) => ({ lastResult: s.lastResult }));

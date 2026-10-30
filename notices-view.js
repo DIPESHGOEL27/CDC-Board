@@ -401,6 +401,17 @@ class NoticesViewManager {
       });
     }
 
+    // Buttons rendered into innerHTML use data-action; extension pages can't run inline onclick handlers (CSP).
+    document.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-action]");
+      if (!button) return;
+      if (button.dataset.action === "open-notice-board") {
+        window.open("https://erp.iitkgp.ac.in/TrainingPlacementSSO/Notice.jsp", "_blank");
+      } else if (button.dataset.action === "force-refresh") {
+        this.forceDataRefresh();
+      }
+    });
+
     // Add event listeners for inline buttons (in the no-data info panel)
     // These need to be added after the DOM is ready since the elements might not exist initially
     setTimeout(() => {
@@ -941,8 +952,8 @@ class NoticesViewManager {
             <li><strong>Force Refresh:</strong> Click the "🔄 Refresh" button above, or go to Settings → Force Refresh</li>
           </ol>
           <div style="margin-top: 15px; display:flex; gap:10px; flex-wrap:wrap;">
-            <button class="btn btn-primary" onclick="window.open('https://erp.iitkgp.ac.in/TrainingPlacementSSO/Notice.jsp','_blank')">🌐 Open Notice Board</button>
-            <button class="btn btn-secondary" onclick="window.forceDataRefresh && window.forceDataRefresh()">🚀 Force Refresh</button>
+            <button class="btn btn-primary" data-action="open-notice-board">🌐 Open Notice Board</button>
+            <button class="btn btn-secondary" data-action="force-refresh">🚀 Force Refresh</button>
           </div>
         </div>
       `;

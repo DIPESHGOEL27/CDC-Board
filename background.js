@@ -13,7 +13,7 @@ class CDCNoticeMonitor {
     this.apiEndpoint =
       "https://erp.iitkgp.ac.in/TrainingPlacementSSO/ERPMonitoring.htm";
     this.setupAlarm();
-    this.loadStoredState();
+    this._ready = this.loadStoredState(); // getStatus waits on this so a cold-started worker reports real state
   }
 
   getApiEndpoints() {
@@ -85,7 +85,7 @@ class CDCNoticeMonitor {
         if (alarm.name === "checkNotices") {
           // Connected to the CDC Board: the board is the source, skip local ERP polling.
           self.CDCSync.shouldSkipLocalPolling().then((skip) => {
-            if (!skip) this.checkForUpdates();
+            if (!skip) this.runCheck();
           });
         }
       });
@@ -135,8 +135,21 @@ class CDCNoticeMonitor {
     }
   }
 
-  async checkForUpdates() {
-    if (!this.isMonitoring) return;
+  /**
+   * Runs one check and records when it ran and how it went ("ok", "no_session", "no_tab", "error") for the popup.
+   * force: run even while watching is off (the popup's refresh button).
+   */
+  async runCheck({ force = false } = {}) {
+    if (!this.isMonitoring && !force) return null;
+    this._checkOutcome = "error";
+    await this.checkForUpdates({ force });
+    const lastCheck = { at: Date.now(), result: this._checkOutcome };
+    await chrome.storage.local.set({ lastCheck });
+    return lastCheck;
+  }
+
+  async checkForUpdates({ force = false } = {}) {
+    if (!this.isMonitoring && !force) return;
 
     // Wait for stored state to load before running any checks.
     // This prevents the notification bombing bug where all notices
@@ -243,6 +256,8 @@ class CDCNoticeMonitor {
         });
 
         if (!response.ok) {
+          // A blocked redirect means ERP no longer has a session for this app.
+          if (response.type === "opaqueredirect") this._checkOutcome = "no_session";
           console.warn(`API endpoint failed (${response.status}):`, apiUrl);
           continue;
         }
@@ -291,6 +306,7 @@ class CDCNoticeMonitor {
       ) {
         // Parse XML response
         const notices = this.parseXMLNotices(responseText);
+        this._checkOutcome = "ok";
         console.log(`Parsed ${notices.length} notices from XML API`);
 
         // Log parsing results to browser console
@@ -390,6 +406,7 @@ class CDCNoticeMonitor {
           responseText.includes("Login") ||
           responseText.includes("authentication")
         ) {
+          this._checkOutcome = "no_session";
           console.error(
             "Authentication required - user may need to login to ERP",
           );
@@ -657,6 +674,7 @@ class CDCNoticeMonitor {
       });
 
       if (tabs.length === 0) {
+        if (this._checkOutcome !== "no_session") this._checkOutcome = "no_tab";
         console.log("No CDC notice board tabs found");
         await this.logRefreshToBrowser("⚠️ No CDC Notice Board Tabs Found", {
           action:
@@ -695,6 +713,7 @@ class CDCNoticeMonitor {
           });
 
           if (response && response.notices) {
+            this._checkOutcome = "ok";
             // Log successful page parsing
             await this.logRefreshToBrowser(
               "✅ Page Content Parsed Successfully",
@@ -1592,10 +1611,11 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       return true;
 
     case "getStatus":
-      // Also debug counts when status is requested
-      monitor.debugNoticeCounts();
-      sendResponse(monitor.getStatus());
-      break;
+      monitor._ready.then(() => {
+        monitor.debugNoticeCounts();
+        sendResponse(monitor.getStatus());
+      });
+      return true;
 
     case "setInterval":
       monitor.setRefreshInterval(request.minutes).then(() => {
@@ -1614,9 +1634,18 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       break;
 
     case "checkNow":
-      monitor.checkForUpdates().then(() => {
-        sendResponse({ success: true });
-      });
+      monitor._ready
+        .then(() => monitor.runCheck({ force: true }))
+        .then((lastCheck) => {
+          const errors = {
+            no_session: "Sign in to ERP first, then try again.",
+            no_tab: "ERP didn't answer here. Open the CDC notice board in ERP and try again.",
+            error: "ERP didn't answer. Try again in a minute.",
+          };
+          const result = lastCheck ? lastCheck.result : "error";
+          sendResponse(result === "ok" ? { success: true, lastCheck } : { success: false, error: errors[result] || errors.error, lastCheck });
+        })
+        .catch((error) => sendResponse({ success: false, error: error.message }));
       return true;
 
     case "fetchFullNotices":

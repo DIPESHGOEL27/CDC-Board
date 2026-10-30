@@ -20,7 +20,7 @@ Connect to the student-run CDC Board website to share notice and job data with c
 How to use it:
 1. Log into ERP as usual (an auto-login helper such as EasyERP AutoLogin keeps you logged in).
 2. Click the extension icon and choose "Connect to CDC Board", then sign in with your @kgpian.iitkgp.ac.in Google account.
-3. Leave "Contribute ERP data" on. Alerts arrive on their own; open the board from the popup any time.
+3. Leave "Share what I can see" on (popup settings). Alerts arrive on their own; open the board from the popup any time.
 
 Privacy: your ERP password, security answers, OTPs and session cookies never leave your computer. Your roll number and your personal application status are removed before anything is shared. Only notice and job-posting content, which CDC publishes to all students, is uploaded. You can disconnect at any time.
 
@@ -46,7 +46,7 @@ English
 
 ### Screenshot Notes
 1. The CDC Board jobs page with filters and an expanded job (eligibility chips, description).
-2. A desktop notification for a resume deadline, with the popup's "Community CDC Board" section visible.
+2. A desktop notification for a resume deadline, with the popup's "Closing soon" list visible.
 Use demo data; blur any roll numbers or names that appear in notices.
 
 ## Permissions Justification
@@ -58,7 +58,7 @@ Use demo data; blur any roll numbers or names that appear in notices.
 | alarms | permissions | Schedules the periodic check of the CDC notice and job boards, and the turn-based sharing with the CDC Board. |
 | scripting | permissions | Reads the notice and job tables on the ERP pages you open, and fetches ERP pages from an open ERP tab when needed. |
 | tabs | permissions | Finds an open ERP tab to read the boards from, and opens the CDC Board when you click an alert. |
-| activeTab | permissions | Lets the popup's debug tools read the ERP page you are looking at when you click them. |
+| activeTab | permissions | Lets "Inspect notice table" (popup settings, Troubleshooting) read the ERP page you are looking at when you click it. |
 | identity | permissions | Signs you in to the CDC Board with your college Google account when you click "Connect to CDC Board". |
 | https://erp.iitkgp.ac.in/* | host_permissions | Reads the CDC notice board, job board and job details from IIT Kharagpur ERP while you are logged in. |
 | https://cdc-board.vercel.app/* | host_permissions | Shares notice and job postings with the CDC Board and receives alerts from it. |
@@ -116,6 +116,7 @@ https://cdc-board.vercel.app
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 3.2 | 2026-10-30 | Redesigned popup: CV deadlines closing soon, latest notices, settings on their own screen. Never follows ERP redirects to logout; pauses while you sign in. | Draft |
 | 3.1 | 2026-10-30 | Community CDC Board: connect, turn-based sharing, board alerts | Draft |
 
 ## Review Notes
