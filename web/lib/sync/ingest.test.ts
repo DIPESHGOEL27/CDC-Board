@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { events, jobs, jobSightings, notices, syncState } from "@/lib/db/schema";
+import { contributorState, events, jobs, jobSightings, notices, syncState } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/test/db";
 import { ingestJobDetail, ingestJobs, ingestNotices } from "./ingest";
 
@@ -107,6 +107,13 @@ describe("ingestJobs", () => {
   const ingest = (xml: string, userId: string, now = NOW) => ingestJobs(t.db, { userId, xml, sha256: "h", now });
   const seedUnrelated = () =>
     t.db.insert(jobs).values({ jobKey: "2026-2027-1-1", year: "2026-2027", comId: "1", jnfId: "1", company: "Seed", firstContributorId: "seed" });
+
+  it("rejects an empty job grid so it can't mark the job list fresh", async () => {
+    // ERP returns an empty grid until the CDC job page has been opened in the session.
+    const result = await ingest("<?xml version='1.0' encoding='utf-8'?>\n<rows><page>1</page><total>0</total></rows>", "user-a");
+    expect(result).toMatchObject({ result: "rejected", reason: "empty_grid" });
+    expect(await t.db.select().from(contributorState)).toHaveLength(0);
+  });
 
   it("seeds an empty jobs table in summary mode", async () => {
     expect((await ingest(JOBS, "user-a")).summaryOnly).toBe(true);

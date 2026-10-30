@@ -103,6 +103,19 @@
     return job ? job.rollNo || job.rollno : "";
   }
 
+  /**
+   * ERP fills the job grid (query 37) only after the CDC job page has been opened in the session, so open it
+   * (without following any redirect) and ask again.
+   */
+  async function fetchJobsGridAfterOpeningJobPage() {
+    try {
+      await fetch(`${ERP}/TPStudent.jsp`, SyncCore.ERP_FETCH_INIT);
+    } catch (err) {
+      console.warn("CDC sync: couldn't open the CDC job page", err);
+    }
+    return fetchErp(gridUrl(37));
+  }
+
   async function runCycle() {
     const state = await getState();
     if (!state.apiKey || !state.contributor || Date.now() < (state.nextCheckinAt || 0)) return;
@@ -131,9 +144,16 @@
           if (ok) contributed += 1;
         }
       }
+      let jobsNote = "";
       if (plan.jobs?.due) {
-        const { ok } = await syncOrUnchanged("jobs", SyncCore.redactJobListXml(jobsGrid.text), plan.jobs.lastHash);
-        if (ok) contributed += 1;
+        const grid = jobsGrid.kind === "empty_grid" ? await fetchJobsGridAfterOpeningJobPage() : jobsGrid;
+        if (grid.kind === "jobs_grid") {
+          const { ok } = await syncOrUnchanged("jobs", SyncCore.redactJobListXml(grid.text), plan.jobs.lastHash);
+          if (ok) contributed += 1;
+        } else {
+          // Never sync an empty grid: it would mark the job list fresh with nothing in it.
+          jobsNote = " Jobs not loaded: open CDC, then Application of Placement/Internship, in ERP once.";
+        }
       }
 
       const rollNo = await getRollNo();
@@ -151,7 +171,7 @@
 
       const after = await getState();
       await setState({
-        lastResult: contributed ? `Contributed ${contributed} update(s)` : "Board already fresh",
+        lastResult: (contributed ? `Contributed ${contributed} update(s)` : "Board already fresh") + jobsNote,
         lastContributionAt: contributed ? Date.now() : after.lastContributionAt,
         contributions: after.contributions + contributed,
       });

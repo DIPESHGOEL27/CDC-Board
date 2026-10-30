@@ -165,8 +165,10 @@ export async function ingestJobs(
   args: { userId: string; xml: string; sha256: string; bytes?: number; now: Date },
 ): Promise<IngestResult> {
   const meta: UploadMeta = { userId: args.userId, kind: "jobs", sha256: args.sha256, bytes: args.bytes };
-  const emptyGrid = /<rows\b/.test(args.xml) && !/<row\b/.test(args.xml);
-  if (classifyErpResponse(args.xml) !== "jobs_grid" && !emptyGrid) return reject(db, meta, "not_erp_grid");
+  // ERP answers an empty grid until the CDC job page has been opened in that session; storing it would
+  // mark this contributor's job list fresh and stop later uploads.
+  if (/<rows\b/.test(args.xml) && !/<row\b/.test(args.xml)) return reject(db, meta, "empty_grid");
+  if (classifyErpResponse(args.xml) !== "jobs_grid") return reject(db, meta, "not_erp_grid");
 
   const listings = parseJobListXml(args.xml);
   const keys = listings.map((j) => j.jobKey);

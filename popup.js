@@ -96,9 +96,12 @@
     list.replaceChildren(el("li", "empty", message));
   }
 
-  function openViewer() {
-    chrome.tabs.create({ url: chrome.runtime.getURL("notices-view.html") });
+  /** Pages on the CDC Board website (the old in-extension notices page no longer has data). */
+  function openBoard(path = "") {
+    chrome.tabs.create({ url: `${boardUrl}${path}` });
   }
+
+  const openCompanyNotices = (company) => () => openBoard(`/notices?q=${encodeURIComponent(company)}`);
 
   /**
    * Open CV submissions: the job grid first (its end time follows extensions), then deadlines read from notices
@@ -140,7 +143,7 @@
           end: later ? notice.at : end,
           applied: Boolean(job.hasApplied),
           extended: later || same,
-          open: link.startsWith("https://erp.iitkgp.ac.in/") ? () => chrome.tabs.create({ url: link }) : openViewer,
+          open: link.startsWith("https://erp.iitkgp.ac.in/") ? () => chrome.tabs.create({ url: link }) : () => openBoard("/jobs"),
         };
       });
     const openKeys = new Set(fromGrid.map((s) => s.key));
@@ -155,7 +158,7 @@
         applied: false,
         extended: d.extended,
         reopened: d.change === "reopened",
-        open: openViewer,
+        open: openCompanyNotices(d.company),
       }));
     return [...fromGrid, ...fromNotices].sort((a, b) => a.end - b.end);
   }
@@ -195,7 +198,7 @@
     if (more > 0) {
       const button = el("button", "more", `${more} more open`);
       button.type = "button";
-      button.addEventListener("click", openViewer);
+      button.addEventListener("click", () => openBoard("/jobs"));
       list.appendChild(el("li")).appendChild(button);
     }
   }
@@ -219,7 +222,7 @@
           sub: `${notice.category || "Notice"}${/intern/i.test(notice.type || "") ? " (internship)" : ""}`,
           when: agoText(at),
           tags: change ? [CHANGE_TAGS[change]] : [],
-          onOpen: openViewer,
+          onOpen: openCompanyNotices(notice.company || ""),
         });
       }),
     );
@@ -341,8 +344,8 @@
     $("checkNow").addEventListener("click", checkNow);
     $("openSettings").addEventListener("click", () => showView("settings"));
     $("closeSettings").addEventListener("click", () => showView("home"));
-    $("openViewer").addEventListener("click", openViewer);
-    $("openBoard").addEventListener("click", () => chrome.tabs.create({ url: boardUrl }));
+    $("openJobs").addEventListener("click", () => openBoard("/jobs"));
+    $("openNotices").addEventListener("click", () => openBoard("/notices"));
 
     $("watching").addEventListener("change", (e) =>
       run(e.currentTarget, e.currentTarget.checked ? "startMonitoring" : "stopMonitoring", {}, () =>
@@ -363,7 +366,7 @@
     $("dismissConnect").addEventListener("click", () => {
       localStorage.setItem("connectCalloutDismissed", "1");
       $("connectCallout").hidden = true;
-      $("openViewer").focus(); // the focused button just disappeared
+      $("openJobs").focus(); // the focused button just disappeared
     });
     $("syncNow").addEventListener("click", (e) =>
       run(e.currentTarget, "cdcSyncRunNow", {}, (r) => r.lastResult || "Sync finished."),
