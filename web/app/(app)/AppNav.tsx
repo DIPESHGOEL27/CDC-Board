@@ -1,0 +1,109 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { type ReactNode, useSyncExternalStore } from "react";
+import { installKind, promptInstall, subscribeInstall } from "./install";
+import { SignOutButton } from "./SignOutButton";
+
+type Props = { email: string; isAdmin: boolean };
+type Item = { href: string; label: string; icon: ReactNode };
+
+const MENU_ID = "more-menu";
+
+const glyph = (paths: ReactNode) => (
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {paths}
+  </svg>
+);
+
+// The four places students go every day; on phones they are the tab bar.
+const TABS: Item[] = [
+  {
+    href: "/",
+    label: "Board",
+    icon: glyph(<><rect x="4" y="5" width="16" height="15" rx="2" /><circle cx="12" cy="5" r="1.6" /><path d="M8 11h8M8 15h5" /></>),
+  },
+  {
+    href: "/jobs",
+    label: "Jobs",
+    icon: glyph(<><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3 12.5h18" /></>),
+  },
+  {
+    href: "/notices",
+    label: "Notices",
+    icon: glyph(<><path d="M6 3h8.5L19 7.5V21H6z" /><path d="M14 3v5h5M9 13h7M9 17h5" /></>),
+  },
+  {
+    href: "/alerts",
+    label: "Alerts",
+    icon: glyph(<><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></>),
+  },
+];
+
+const isCurrent = (pathname: string, href: string) =>
+  href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+
+/** The header (links on a computer; brand and a More menu on a phone) and, on phones, the bottom tab bar. */
+export function AppNav({ email, isAdmin }: Props) {
+  const pathname = usePathname();
+  const install = useSyncExternalStore(subscribeInstall, installKind, () => null);
+  const closeMenu = () => document.getElementById(MENU_ID)?.hidePopover?.();
+  const current = (href: string) => (isCurrent(pathname, href) ? "page" : undefined);
+  const more = [{ href: "/extension", label: "Extension" }, ...(isAdmin ? [{ href: "/admin", label: "Admin" }] : [])];
+
+  return (
+    <>
+      <header className="topbar">
+        <div className="topbar-inner">
+          <Link href="/" className="brand">
+            CDC<span>·</span>Board
+          </Link>
+          <nav className="nav" aria-label="Main">
+            {[...TABS, ...more].map((item) => (
+              <Link key={item.href} href={item.href} aria-current={current(item.href)}>
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+          <span className="muted small hide-sm">{email}</span>
+          <span className="topbar-signout">
+            <SignOutButton />
+          </span>
+          <button type="button" className="icon-btn more-btn" popoverTarget={MENU_ID} aria-label="More">
+            {glyph(<><circle cx="5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="19" cy="12" r="1.3" /></>)}
+          </button>
+          <div id={MENU_ID} popover="auto" className="more-menu">
+            <p className="muted small">{email}</p>
+            {more.map((item) => (
+              <Link key={item.href} href={item.href} aria-current={current(item.href)} onClick={closeMenu}>
+                {item.label}
+              </Link>
+            ))}
+            {install === "prompt" && (
+              <button
+                type="button"
+                className="menu-item"
+                onClick={() => {
+                  closeMenu();
+                  void promptInstall();
+                }}
+              >
+                Install the app
+              </button>
+            )}
+            <SignOutButton />
+          </div>
+        </div>
+      </header>
+      <nav className="tabbar" aria-label="Main">
+        {TABS.map((tab) => (
+          <Link key={tab.href} href={tab.href} aria-current={current(tab.href)}>
+            {tab.icon}
+            <span>{tab.label}</span>
+          </Link>
+        ))}
+      </nav>
+    </>
+  );
+}

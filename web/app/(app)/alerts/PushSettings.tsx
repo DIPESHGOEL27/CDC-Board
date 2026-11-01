@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { DEFAULT_PUSH_PREFS, type PushPrefs } from "@/lib/push-prefs";
+import { isIos, isStandalone } from "../install";
 
 type Props = { vapidPublicKey: string };
 type State = "loading" | "unsupported" | "needs-install" | "denied" | "off" | "on";
@@ -11,10 +12,6 @@ function base64UrlToBytes(value: string): Uint8Array<ArrayBuffer> {
   const raw = atob((value + pad).replace(/-/g, "+").replace(/_/g, "/"));
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 }
-
-const isIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent);
-const isStandalone = () =>
-  window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
 
 export function PushSettings({ vapidPublicKey }: Props) {
   const [state, setState] = useState<State>("loading");

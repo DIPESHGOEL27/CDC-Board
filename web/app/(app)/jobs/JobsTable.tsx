@@ -200,49 +200,52 @@ export function JobsTable({ jobs, focusKey }: Props) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="all">All statuses</option>
-          <option value="open">Open now</option>
-          <option value="soon">Closing ≤ 48 h</option>
-          <option value="upcoming">Upcoming</option>
-          <option value="closed">Closed</option>
-        </select>
-        <select aria-label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
-          <option value="">All currencies</option>
-          {currencies.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-        <input
-          type="number"
-          min={0}
-          placeholder="Min LPA (INR)"
-          aria-label="Minimum CTC in lakhs per annum"
-          value={minLpa}
-          onChange={(e) => setMinLpa(e.target.value)}
-          style={{ width: 140 }}
-        />
-        <select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-          <option value="endDesc">Deadline: latest first</option>
-          <option value="endAsc">Deadline: soonest first</option>
-          <option value="ctc">CTC: high to low</option>
-          <option value="company">Company A–Z</option>
-        </select>
-        <label className="check">
-          <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />
-          Shown to me on ERP / starred
-        </label>
-        {notInterested > 0 && (
+        {/* On phones: one row that scrolls sideways, under the search box. */}
+        <div className="filters">
+          <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="all">All statuses</option>
+            <option value="open">Open now</option>
+            <option value="soon">Closing ≤ 48 h</option>
+            <option value="upcoming">Upcoming</option>
+            <option value="closed">Closed</option>
+          </select>
+          <select aria-label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+            <option value="">All currencies</option>
+            {currencies.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+          <input
+            type="number"
+            min={0}
+            placeholder="Min LPA (INR)"
+            aria-label="Minimum CTC in lakhs per annum"
+            value={minLpa}
+            onChange={(e) => setMinLpa(e.target.value)}
+            style={{ width: 140 }}
+          />
+          <select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+            <option value="endDesc">Deadline: latest first</option>
+            <option value="endAsc">Deadline: soonest first</option>
+            <option value="ctc">CTC: high to low</option>
+            <option value="company">Company A–Z</option>
+          </select>
           <label className="check">
-            <input type="checkbox" checked={showNotInterested} onChange={(e) => setShowNotInterested(e.target.checked)} />
-            Show not interested ({notInterested})
+            <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />
+            Shown to me on ERP / starred
           </label>
-        )}
+          {notInterested > 0 && (
+            <label className="check">
+              <input type="checkbox" checked={showNotInterested} onChange={(e) => setShowNotInterested(e.target.checked)} />
+              Show not interested ({notInterested})
+            </label>
+          )}
+        </div>
       </div>
 
-      <div className="toolbar">
+      <div className="toolbar filters">
         <select aria-label="My department" value={myDepartment} onChange={(e) => saveDepartment(e.target.value)}>
           <option value="">My department…</option>
           {departments.map((d) => (

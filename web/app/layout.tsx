@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -14,6 +15,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  // The installed app draws to the screen's edges; the tab bar keeps clear of the gesture bar (safe-area insets).
+  viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f7f4ee" },
     { media: "(prefers-color-scheme: dark)", color: "#141210" },
@@ -23,7 +26,13 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
-      <body>{children}</body>
+      <body>
+        {/* Chrome offers installing the app once per page load, possibly before the app's own scripts run. */}
+        <Script id="install-offer" strategy="beforeInteractive">
+          {`addEventListener("beforeinstallprompt",function(e){if(!/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent))return;e.preventDefault();window.__cdcInstallPrompt=e;});`}
+        </Script>
+        {children}
+      </body>
     </html>
   );
 }

@@ -143,6 +143,20 @@ export async function listNotices(db: Db, query: NoticeQuery) {
   return { items: shown, total, page, pageSize };
 }
 
+export type BoardNotice = Awaited<ReturnType<typeof listNotices>>["items"][number];
+
+/**
+ * Notices posted and first synced since `since`. Both, because a full re-sync (an empty board, or a long gap)
+ * stores old notices with a new first-seen time.
+ */
+export async function countNewNotices(db: Db, since: Date): Promise<number> {
+  const [{ n }] = await db
+    .select({ n: count() })
+    .from(notices)
+    .where(and(gt(notices.firstSeenAt, since), gt(notices.noticeAt, since)));
+  return n;
+}
+
 export async function noticeFilterOptions(db: Db) {
   const [types, categories] = await Promise.all([
     db.selectDistinct({ v: notices.type }).from(notices).orderBy(notices.type),
