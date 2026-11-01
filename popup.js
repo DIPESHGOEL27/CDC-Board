@@ -170,7 +170,7 @@
   function renderClosing(jobsById, noticesById) {
     const list = $("closing");
     if (!Object.keys(jobsById || {}).length && !Object.keys(noticesById || {}).length) {
-      showEmpty(list, "Nothing loaded yet. Sign in to ERP and open the CDC notice board or job list once.");
+      showEmpty(list, "Nothing loaded yet. Sign in to ERP and it loads on its own.");
       return;
     }
     const now = Date.now();
@@ -215,7 +215,7 @@
       .sort((a, b) => b.at - a.at)
       .slice(0, NOTICE_LIMIT);
     if (!latest.length) {
-      showEmpty(list, "No notices yet. Sign in to ERP, then use the refresh button above.");
+      showEmpty(list, "No notices yet. They appear on their own once you're signed in to ERP.");
       return;
     }
     list.replaceChildren(
@@ -252,13 +252,19 @@
       setStatus("attention", "The extension isn't responding. Reload it from chrome://extensions.");
       return;
     }
-    if (lastCheck && lastCheck.result === "no_session") {
-      setStatus("attention", "Sign in to ERP to get new notices.");
-      return;
-    }
+    // Connected: the latest sync says whether ERP is signed in (the local check doesn't run then, so its last
+    // result can be days old). The extension picks up a new ERP sign-in by itself.
     if (sync && sync.connected) {
+      if (sync.noSessionStreak > 0) {
+        setStatus("attention", "Not signed in to ERP. Sign in and it updates on its own.");
+        return;
+      }
       const when = sync.lastSiteContactAt ? ` ${agoText(new Date(sync.lastSiteContactAt), true)}` : "";
       setStatus("on", `Synced with the CDC Board${when}.`);
+      return;
+    }
+    if (lastCheck && lastCheck.result === "no_session") {
+      setStatus("attention", "Not signed in to ERP. Sign in and it updates on its own.");
       return;
     }
     if (!status.isMonitoring) {
@@ -299,11 +305,14 @@
     const [status, sync, data] = await Promise.all([
       send("getStatus", {}, STATUS_TIMEOUT_MS),
       send("cdcSyncStatus", {}, STATUS_TIMEOUT_MS),
-      chrome.storage.local.get(["lastNotices", "jobs", "lastCheck"]),
+      chrome.storage.local.get(["lastNotices", "boardNotices", "jobs", "lastCheck"]),
     ]);
+    // Connected, the board is the notice source; the extension's own notice list isn't refreshed then.
+    const fromBoard = sync && sync.connected && data.boardNotices && data.boardNotices.items.length;
+    const notices = fromBoard ? Object.fromEntries(data.boardNotices.items.map((n, i) => [n.id || i, n])) : data.lastNotices;
     renderStatus(status, data.lastCheck, sync);
-    renderClosing(data.jobs, data.lastNotices);
-    renderNotices(data.lastNotices);
+    renderClosing(data.jobs, notices);
+    renderNotices(notices);
     renderSettings(status, sync);
   }
 
@@ -387,5 +396,13 @@
 
     send("clearBadge");
     load().catch(() => renderStatus(null));
+
+    // Stay current while open: the background refreshes jobs and notices on its own, e.g. right after ERP sign-in.
+    let reloadTimer;
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || !["jobs", "lastNotices", "boardNotices", "lastCheck", "cdcSync"].some((k) => k in changes)) return;
+      clearTimeout(reloadTimer);
+      reloadTimer = setTimeout(() => load().catch(() => renderStatus(null)), 300);
+    });
   });
 })();

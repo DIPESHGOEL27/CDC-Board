@@ -79,6 +79,36 @@
     }
   }
 
+  /** True for an ERP page that only loads when signed in: any erp.iitkgp.ac.in page outside the SSO sign-in pages. */
+  function isErpSignedInPage(url) {
+    try {
+      const u = new URL(url);
+      return u.hostname === "erp.iitkgp.ac.in" && !u.pathname.toLowerCase().startsWith("/ssoadministration/");
+    } catch {
+      return false;
+    }
+  }
+
+  /** "DD-MM-YYYY HH:MM" in IST, as ERP writes notice times. */
+  function erpIstDateTime(iso) {
+    const t = Date.parse(iso || "");
+    if (Number.isNaN(t)) return "";
+    const s = new Date(t + 5.5 * 60 * 60 * 1000).toISOString();
+    return `${s.slice(8, 10)}-${s.slice(5, 7)}-${s.slice(0, 4)} ${s.slice(11, 16)}`;
+  }
+
+  /** A notice from the board's API in the shape the popup keeps notices read from ERP. */
+  function boardNoticeToLocal(item) {
+    return {
+      id: String(item.noticeId || ""),
+      company: item.company || "",
+      category: item.category || "",
+      type: item.type || "",
+      content: item.content || "",
+      dateTime: erpIstDateTime(item.noticeAt),
+    };
+  }
+
   async function sha256Hex(text) {
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
     return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -139,6 +169,8 @@
     ERP_FETCH_INIT,
     readErpResponse,
     isErpLoginUrl,
+    isErpSignedInPage,
+    boardNoticeToLocal,
     classifyErpResponse,
     redactJobListXml,
     redactNoticesXml,

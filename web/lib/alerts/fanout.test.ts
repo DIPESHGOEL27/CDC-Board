@@ -63,4 +63,27 @@ describe("planFanout", () => {
     const messages = planFanout([noticeEvent(1)], [sub(1, "u1", { noticeTypes: ["INTERNSHIP"] })], none, none, new Map(), false);
     expect(messages).toHaveLength(0);
   });
+
+  const deadline = (refKey: string): IngestEvent => ({
+    type: "deadline.6h",
+    refKey,
+    title: `Deadline ${refKey}`,
+    body: "",
+    verified: false,
+    meta: { company: "Acme" },
+  });
+  const eligible = new Map([["u1", new Set(["j1", "j2", "j3"])]]);
+
+  it("skips reminders for jobs the student marked applied or not interested", () => {
+    const marked = new Map([["u1", new Set(["j2", "j3"])]]);
+    const messages = planFanout([deadline("j1"), deadline("j2"), deadline("j3")], [sub(1, "u1")], eligible, none, new Map(), false, marked);
+    expect(messages.map((m) => m.title)).toEqual(["Deadline j1"]);
+  });
+
+  // The extension raises its own deadline alerts, skipping jobs ERP shows as applied (that status never leaves it).
+  it("sends deadline reminders to phones and browsers, not to the extension", () => {
+    const extension: Sub = { ...sub(2, "u1"), kind: "extension" };
+    const messages = planFanout([deadline("j1"), noticeEvent(1)], [sub(1, "u1"), extension], eligible, none, new Map(), false);
+    expect(messages.map((m) => `${m.subId}:${m.title}`)).toEqual(["1:Deadline j1", "1:Notice 1", "2:Notice 1"]);
+  });
 });

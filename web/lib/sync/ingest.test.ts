@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { contributorState, events, jobListingPages, jobs, jobSightings, notices, syncState } from "@/lib/db/schema";
+import { contributorState, deadlineAlertsSent, events, jobListingPages, jobs, jobSightings, notices, syncState } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/test/db";
 import { ingestJobDetail, ingestJobListing, ingestJobs, ingestNoticeBodies, ingestNotices } from "./ingest";
 
@@ -140,6 +140,17 @@ describe("ingestJobs", () => {
     const moved = JOBS.replace("2026-10-22 14:00", "2026-10-23 14:00");
     const result = await ingest(moved, "user-a", at(30));
     expect(result.events.map((e) => [e.type, e.refKey])).toEqual([["job.window_changed", "2026-2027-171-3"]]);
+  });
+
+  it("lets a moved deadline get its reminders again", async () => {
+    await seedUnrelated();
+    await ingest(JOBS, "user-a");
+    await t.db.insert(deadlineAlertsSent).values(
+      ["2026-2027-171-3", "2026-2027-1-1"].flatMap((jobKey) => [24, 6, 1].map((thresholdHours) => ({ jobKey, thresholdHours, sentAt: NOW }))),
+    );
+    await ingest(JOBS.replace("2026-10-22 14:00", "2026-10-23 14:00"), "user-a", at(30));
+    const left = await t.db.select({ jobKey: deadlineAlertsSent.jobKey }).from(deadlineAlertsSent);
+    expect(new Set(left.map((r) => r.jobKey))).toEqual(new Set(["2026-2027-1-1"]));
   });
 
   it("rejects job details for a job the contributor never saw", async () => {

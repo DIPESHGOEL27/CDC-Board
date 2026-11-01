@@ -24,11 +24,14 @@ function passesFilters(event: IngestEvent, prefs: PushPrefs): boolean {
   return true;
 }
 
-function wants(event: IngestEvent, sub: Sub, sighted: Set<string>, starred: Set<string>): boolean {
+function wants(event: IngestEvent, sub: Sub, sighted: Set<string>, starred: Set<string>, done: Set<string>): boolean {
   const { prefs } = sub;
   const relevant = sighted.has(event.refKey) || starred.has(event.refKey);
   if (event.type === "notice.new") return prefs.types.includes("notice.new") && passesFilters(event, prefs);
-  if (isDeadline(event.type)) return prefs.types.includes("deadline") && relevant;
+  // Nothing more about a job the student marked applied or not interested.
+  if (done.has(event.refKey)) return false;
+  // The extension raises its own deadline alerts, skipping jobs ERP shows as applied (that status never leaves it).
+  if (isDeadline(event.type)) return sub.kind !== "extension" && prefs.types.includes("deadline") && relevant;
   if (isJobEvent(event.type)) {
     if (!prefs.types.includes(event.type)) return false;
     if (prefs.jobsScope === "eligible") return relevant;
@@ -61,6 +64,7 @@ export function planFanout(
   stars: Map<string, Set<string>>,
   sentLastHour: Map<number, number>,
   summaryOnly: boolean,
+  marked: Map<string, Set<string>> = new Map(),
 ): PushMessage[] {
   const messages: PushMessage[] = [];
   const none = new Set<string>();
@@ -71,7 +75,8 @@ export function planFanout(
 
     const sighted = eligibility.get(sub.userId) ?? none;
     const starred = stars.get(sub.userId) ?? none;
-    const matched = events.filter((e) => wants(e, sub, sighted, starred));
+    const done = marked.get(sub.userId) ?? none;
+    const matched = events.filter((e) => wants(e, sub, sighted, starred, done));
     if (!matched.length) continue;
 
     if (summaryOnly || matched.length > MAX_PER_INGEST || sentSoFar + matched.length > MAX_PER_HOUR) {

@@ -143,8 +143,18 @@ function getPageRollNo() {
   return pageRollNo;
 }
 
+const NAMED_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
 function decodeHtmlEntities(value) {
   if (!value || typeof value !== "string") return value || "";
+  // The extension's background has no page to decode with: handle the entities ERP's grid uses.
+  if (typeof document === "undefined") {
+    return value.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, code) => {
+      if (code[0] !== "#") return NAMED_ENTITIES[code.toLowerCase()] ?? m;
+      const n = code[1].toLowerCase() === "x" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+      return n <= 0x10ffff ? String.fromCodePoint(n) : m;
+    });
+  }
   const textarea = document.createElement("textarea");
   textarea.innerHTML = value;
   return textarea.value;
@@ -153,11 +163,11 @@ function decodeHtmlEntities(value) {
 /**
  * Extract jobs from jqGrid data array (gets ALL jobs, not just visible)
  */
-function extractJobsFromGridData(gridData) {
+function extractJobsFromGridData(gridData, rollNo = "") {
   const jobs = [];
 
   // Try to get rollno from page hidden input or URL
-  const pageRollNo = getPageRollNo();
+  const pageRollNo = rollNo || getPageRollNo(); // no page in the background: the caller passes it
 
   console.log("🏢 Extracting jobs from grid data, rollNo:", pageRollNo);
 
@@ -243,10 +253,10 @@ function extractJobsFromGridData(gridData) {
         year: year,
         rollNo: pageRollNo,
         serialNo: (index + 1).toString(),
-        companyName: stripHtml(rowData.companyname) || "",
-        company: stripHtml(rowData.companyname) || "",
-        title: stripHtml(rowData.companyname) || "",
-        designation: stripHtml(rowData.designation) || "",
+        companyName: decodeHtmlEntities(stripHtml(rowData.companyname)) || "",
+        company: decodeHtmlEntities(stripHtml(rowData.companyname)) || "",
+        title: decodeHtmlEntities(stripHtml(rowData.companyname)) || "",
+        designation: decodeHtmlEntities(stripHtml(rowData.designation)) || "",
         // NOTE: rowData.description is "Apply/Acceptance" column, NOT job description
         // Actual job description comes from JnfMoreDet.jsp (fullJobDescription)
         description: "",

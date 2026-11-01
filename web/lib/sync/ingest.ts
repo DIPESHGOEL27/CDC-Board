@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, count, eq, gt, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
-import { contributorState, events, jobDetails, jobListingPages, jobSightings, jobs, notices, uploads } from "@/lib/db/schema";
+import { contributorState, deadlineAlertsSent, events, jobDetails, jobListingPages, jobSightings, jobs, notices, uploads } from "@/lib/db/schema";
 import { classifyErpResponse } from "@/lib/erp/classify";
 import { parseJobDetailHtml, parseJobListXml, type JobListing } from "@/lib/erp/jobs";
 import { parseJobListingHtml } from "@/lib/erp/listing";
@@ -204,8 +204,10 @@ export async function ingestJobs(
     a && b ? Math.abs(a.getTime() - b.getTime()) > WINDOW_CHANGE_MS : a !== b && Boolean(a || b);
 
   const newEvents: IngestEvent[] = [];
+  const deadlineMoved: string[] = [];
   for (const j of listings) {
     const before = existingByKey.get(j.jobKey);
+    if (before && timeDiff(before.resumeEnd, j.resumeEnd)) deadlineMoved.push(j.jobKey);
     if (!before && acceptedSet.has(j.jobKey)) {
       newEvents.push(jobEvent("job.new", j, `Resume upload closes ${formatIst(j.resumeEnd)}`));
     } else if (before && (timeDiff(before.resumeEnd, j.resumeEnd) || timeDiff(before.resumeStart, j.resumeStart))) {
@@ -276,6 +278,8 @@ export async function ingestJobs(
         set: { jobsLastHash: args.sha256, jobsLastUploadAt: args.now },
       });
     await storeEvents(tx as unknown as Db, newEvents);
+    // A new deadline (CDC often extends one) gets its own 24, 6 and 1 hour reminders.
+    if (deadlineMoved.length) await tx.delete(deadlineAlertsSent).where(inArray(deadlineAlertsSent.jobKey, deadlineMoved));
 
     return {
       uploadId: upload.id,

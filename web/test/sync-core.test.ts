@@ -121,6 +121,35 @@ describe("extension sync-core", () => {
     expect(SyncCore.noticeSection(read("login.html"))).toBe("");
   });
 
+  it("tells a signed-in ERP page from the sign-in pages and other sites", () => {
+    expect(SyncCore.isErpSignedInPage("https://erp.iitkgp.ac.in/IIT_ERP3/showmenu.htm")).toBe(true);
+    expect(SyncCore.isErpSignedInPage("https://erp.iitkgp.ac.in/TrainingPlacementSSO/Notice.jsp")).toBe(true);
+    expect(SyncCore.isErpSignedInPage("https://erp.iitkgp.ac.in/SSOAdministration/login.htm?sessionToken=x")).toBe(false);
+    expect(SyncCore.isErpSignedInPage("https://erp.iitkgp.ac.in/SSOAdministration/logout.htm")).toBe(false);
+    expect(SyncCore.isErpSignedInPage("https://evil.example/IIT_ERP3/showmenu.htm")).toBe(false);
+    expect(SyncCore.isErpSignedInPage(undefined)).toBe(false);
+  });
+
+  it("turns a board notice into the popup's notice shape, with ERP's IST date format", () => {
+    const item = {
+      noticeId: "2933",
+      company: "IBM",
+      category: "CV Submission",
+      type: "PLACEMENT",
+      content: "The CV submission of IBM has been extended till 4 PM.",
+      noticeAt: "2026-10-30T13:03:00.000Z",
+    };
+    expect(SyncCore.boardNoticeToLocal(item)).toEqual({
+      id: "2933",
+      company: "IBM",
+      category: "CV Submission",
+      type: "PLACEMENT",
+      content: "The CV submission of IBM has been extended till 4 PM.",
+      dateTime: "30-10-2026 18:33",
+    });
+    expect(SyncCore.boardNoticeToLocal({ ...item, noticeAt: null }).dateTime).toBe("");
+  });
+
   it("finds the notice quickly even on a page that never closes it", () => {
     const start = performance.now();
     expect(SyncCore.noticeSection('<div id="printableArea">'.repeat(16_000))).toBe("");

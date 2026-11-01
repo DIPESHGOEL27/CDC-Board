@@ -91,6 +91,20 @@ describe("extension job-board reader", () => {
     expect(saved["job-3-171-2026-2027"].hasApplied).toBe(false); // the saved object isn't changed in place
   });
 
+  it("works in the extension's background, where there is no page: decodes entities and uses the roll number given", () => {
+    vi.unstubAllGlobals();
+    const rows = JobBoard.parseJobGridXml(JOBS_XML.replaceAll("Elite Technology Engineer", "R&amp;D Engineer"));
+    const jobs = JobBoard.extractJobsFromGridData(rows, "21XX10001");
+    expect(jobs[0]).toMatchObject({ designation: "R&D Engineer", rollNo: "21XX10001", jnfId: "3", comId: "171" });
+  });
+
+  it("decodes numeric entities in the background too, and leaves impossible ones as they are", () => {
+    vi.unstubAllGlobals();
+    const xml = JOBS_XML.replaceAll("Elite Technology Engineer", "O&#39;Reilly &#x26; Sons &#99999999;");
+    const [job] = JobBoard.extractJobsFromGridData(JobBoard.parseJobGridXml(xml), "21XX10001");
+    expect(job.designation).toBe("O'Reilly & Sons &#99999999;");
+  });
+
   // MV3 blocks <script> elements a content script adds to the page; that broke reading the grid (CSP errors).
   it("never injects an inline script into ERP's page", () => {
     expect(SOURCE).not.toMatch(/createElement\(\s*["']script["']\s*\)/);

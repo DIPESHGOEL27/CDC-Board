@@ -1,10 +1,12 @@
+import { count, eq } from "drizzle-orm";
 import Link from "next/link";
 import { lastSyncedAt, listJobs, listNotices } from "@/lib/board";
 import { getDb } from "@/lib/db/client";
+import { apikey } from "@/lib/db/schema";
 import { formatCtc, formatDuration, formatIst, hoursLeft, timeAgo } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 import { paragraphs } from "@/lib/text/format";
-import { EasyErpTip } from "./EasyErpTip";
+import { HomeTips } from "./HomeTips";
 
 export const dynamic = "force-dynamic";
 const SOON_HOURS = 48;
@@ -19,18 +21,20 @@ const snippet = (text: string) => {
 export default async function BoardPage() {
   const user = await requireUser();
   const db = getDb();
-  const [jobs, latest, syncedAt] = await Promise.all([
+  const [jobs, latest, syncedAt, [keys]] = await Promise.all([
     listJobs(db, user.id),
     listNotices(db, { pageSize: 8 }),
     lastSyncedAt(db),
+    db.select({ n: count() }).from(apikey).where(eq(apikey.referenceId, user.id)),
   ]);
 
   const now = new Date();
   const open = jobs.filter((j) => j.status === "open");
   const closingSoon = open
-    .filter((j) => (hoursLeft(j.resumeEnd, now) ?? Infinity) <= SOON_HOURS)
+    .filter((j) => (hoursLeft(j.resumeEnd, now) ?? Infinity) <= SOON_HOURS && j.mark !== "not_interested")
     .sort((a, b) => (a.resumeEnd ?? "").localeCompare(b.resumeEnd ?? ""));
-  const mine = closingSoon.filter((j) => j.sighted || j.starred);
+  // Still to act on: shown to me or starred, and not marked applied.
+  const mine = closingSoon.filter((j) => (j.sighted || j.starred) && !j.mark);
   const stale = !syncedAt || now.getTime() - syncedAt.getTime() > STALE_MINUTES * 60_000;
 
   return (
@@ -42,7 +46,7 @@ export default async function BoardPage() {
         </span>
       </section>
 
-      <EasyErpTip />
+      <HomeTips hasExtension={keys.n > 0} />
 
       <div className="stats">
         <div className="stat good">
@@ -79,7 +83,11 @@ export default async function BoardPage() {
                     </Link>{" "}
                     <span className="muted">· {j.profile}</span>
                     <div className="small">
-                      <span className={`badge ${left <= 6 ? "urgent" : "open"}`}>{formatDuration(left)} left</span>{" "}
+                      {j.mark === "applied" ? (
+                        <span className="badge open">Applied</span>
+                      ) : (
+                        <span className={`badge ${left <= 6 ? "urgent" : "open"}`}>{formatDuration(left)} left</span>
+                      )}{" "}
                       <span className="mono muted">{formatCtc(j.ctc, j.currency)}</span>
                       {(j.sighted || j.starred) && <span className="muted"> · for you</span>}
                     </div>

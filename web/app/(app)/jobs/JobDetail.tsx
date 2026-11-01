@@ -1,10 +1,35 @@
 import type { BoardJob } from "@/lib/board";
+import type { JobMark } from "@/lib/db/schema";
 import type { JobSummary } from "@/lib/jobs/summary";
 // Job text comes from one contributor's upload, so web addresses in it stay plain text (never links).
 import { unwrapLines } from "@/lib/text/format";
 
-type Props = { job: BoardJob; summary: JobSummary; myDepartment: string };
+type Props = {
+  job: BoardJob;
+  summary: JobSummary;
+  myDepartment: string;
+  mark: JobMark | null;
+  onMark: (mark: JobMark | null) => void;
+};
 type Row = [label: string, key: keyof JobSummary];
+
+/** The student's own note on the job, pressed again to clear. Marked jobs send no more reminders. */
+function MarkButtons({ mark, onMark }: { mark: JobMark | null; onMark: (mark: JobMark | null) => void }) {
+  const button = (value: JobMark, label: string) => (
+    <button type="button" className="btn ghost mark-btn" aria-pressed={mark === value} onClick={() => onMark(mark === value ? null : value)}>
+      {mark === value ? `✓ ${label}` : label}
+    </button>
+  );
+  return (
+    <div className="mark-row">
+      {button("applied", "Applied")}
+      {button("not_interested", "Not interested")}
+      <span className="small muted">
+        {mark ? "No more reminders for this job." : "Mark it to stop its reminders on your phone."}
+      </span>
+    </div>
+  );
+}
 
 // Same facts, in the same order, as the "Listings" sheet students keep for themselves.
 const SELECTION: Row[] = [
@@ -75,10 +100,11 @@ function Description({ job, summary }: { job: BoardJob; summary: JobSummary }) {
   );
 }
 
-export function JobDetail({ job, summary, myDepartment }: Props) {
+export function JobDetail({ job, summary, myDepartment, mark, onMark }: Props) {
   if (!job.detail && !job.listing) {
     return (
       <div className="detail">
+        <MarkButtons mark={mark} onMark={onMark} />
         <Documents job={job} />
         <p className="muted small">Details arrive once an eligible contributor&apos;s extension syncs them.</p>
       </div>
@@ -90,6 +116,7 @@ export function JobDetail({ job, summary, myDepartment }: Props) {
   // The JD gets the wide column; the facts students compare across jobs sit beside it.
   return (
     <div className="detail">
+      <MarkButtons mark={mark} onMark={onMark} />
       {summary.eligibility && <p className="eligibility">{summary.eligibility}</p>}
 
       <div className="detail-grid">

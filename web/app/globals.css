@@ -249,14 +249,18 @@ td.detail-cell { padding-left: 68px; } /* lines up with the company column */
   .pin-card { animation: none; }
 }
 
-/* EasyERP AutoLogin suggestion: a dismissible tip on the board, a card on the Extension page */
-.easyerp-tip {
+/* Home tips (one per device: install the extension, EasyERP, alerts on a phone) and the EasyERP card */
+.tip {
   display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-6); padding: var(--space-3) var(--space-4);
   background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
 }
-.easyerp-tip img { flex: none; border-radius: 8px; }
-.easyerp-tip p { flex: 1; margin: 0; font-size: 0.92rem; color: var(--ink-2); }
-.easyerp-tip .btn { flex: none; }
+.tip img { flex: none; border-radius: 8px; }
+.tip > p, .tip-body { flex: 1; margin: 0; font-size: 0.92rem; color: var(--ink-2); }
+.tip-body { display: grid; gap: var(--space-2); }
+.tip-body p { margin: 0; }
+.tip-steps { margin: 0; padding-left: var(--space-6); display: grid; gap: 2px; }
+.tip-strong { align-items: flex-start; border-left: 3px solid var(--accent); padding: var(--space-4); }
+.tip .btn { flex: none; }
 .easyerp-card { display: grid; gap: var(--space-3); align-content: start; }
 .easyerp-card p, .easyerp-card ul { margin: 0; }
 .easyerp-card ul { padding-left: var(--space-4); display: grid; gap: var(--space-1); color: var(--ink-2); font-size: 0.92rem; }
@@ -264,6 +268,11 @@ td.detail-cell { padding-left: 68px; } /* lines up with the company column */
 .easyerp-head p { margin: 0; }
 .easyerp-actions { display: flex; align-items: center; gap: var(--space-4); }
 @media (max-width: 640px) {
-  .easyerp-tip { flex-wrap: wrap; }
-  .easyerp-tip p { flex-basis: calc(100% - 48px); }
+  .tip { flex-wrap: wrap; }
+  .tip > p, .tip-body { flex-basis: calc(100% - 56px); }
 }
+
+/* The student's own mark on a job (applied / not interested) */
+.mark-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.mark-btn { min-height: 36px; padding: 6px 12px; font-size: 0.9rem; }
+.mark-btn[aria-pressed="true"] { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }

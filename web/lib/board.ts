@@ -1,6 +1,6 @@
 import { and, count, desc, eq, gt, ilike, or, type SQL } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
-import { jobDetails, jobListingPages, jobSightings, jobStars, jobs, notices, syncState } from "@/lib/db/schema";
+import { jobDetails, jobListingPages, jobMarks, jobSightings, jobStars, jobs, notices, syncState, type JobMark } from "@/lib/db/schema";
 import { jobDocuments, noticeAttachmentUrl, type JobDocument } from "@/lib/erp/documents";
 import { noticeDisplayText } from "@/lib/text/format";
 
@@ -32,6 +32,8 @@ export type BoardJob = {
   sightings: number;
   sighted: boolean;
   starred: boolean;
+  /** This student's own mark: applied, or not interested (set on the website). */
+  mark: JobMark | null;
   detail: { formType: string; designation: string; description: string; fields: Record<string, string> } | null;
   /** From ERP's listing page (TPJNFView): CGPA cut-off, bond, full JD and allowed departments. */
   listing: {
@@ -43,9 +45,9 @@ export type BoardJob = {
   } | null;
 };
 
-/** Every job with details, plus whether this user's extension has seen it / they starred it. */
+/** Every job with details, plus whether this user's extension has seen it, they starred it, and their mark on it. */
 export async function listJobs(db: Db, userId: string, now = new Date()): Promise<BoardJob[]> {
-  const [rows, mySightings, myStars] = await Promise.all([
+  const [rows, mySightings, myStars, myMarks] = await Promise.all([
     db
       .select()
       .from(jobs)
@@ -54,9 +56,11 @@ export async function listJobs(db: Db, userId: string, now = new Date()): Promis
       .orderBy(desc(jobs.resumeEnd)),
     db.select({ jobKey: jobSightings.jobKey }).from(jobSightings).where(eq(jobSightings.userId, userId)),
     db.select({ jobKey: jobStars.jobKey }).from(jobStars).where(eq(jobStars.userId, userId)),
+    db.select({ jobKey: jobMarks.jobKey, mark: jobMarks.mark }).from(jobMarks).where(eq(jobMarks.userId, userId)),
   ]);
   const sighted = new Set(mySightings.map((s) => s.jobKey));
   const starred = new Set(myStars.map((s) => s.jobKey));
+  const marks = new Map(myMarks.map((m) => [m.jobKey, m.mark]));
 
   return rows.map(({ jobs: j, job_details: d, job_listing_pages: l }) => ({
     jobKey: j.jobKey,
@@ -77,6 +81,7 @@ export async function listJobs(db: Db, userId: string, now = new Date()): Promis
     sightings: j.sightings,
     sighted: sighted.has(j.jobKey),
     starred: starred.has(j.jobKey),
+    mark: marks.get(j.jobKey) ?? null,
     detail: d ? { formType: d.formType, designation: d.designation, description: d.description, fields: d.fields } : null,
     listing: l
       ? {

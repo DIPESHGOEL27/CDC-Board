@@ -1,5 +1,6 @@
 // Background service worker for CDC Notice Monitor
-importScripts("sync-config.js", "sync-core.js", "sync.js");
+// job-board.js reads ERP's job grid (also a content script); deadline-alerts.js plans desktop deadline alerts.
+importScripts("sync-config.js", "sync-core.js", "job-board.js", "deadline-alerts.js", "sync.js");
 
 class CDCNoticeMonitor {
   constructor() {
@@ -45,7 +46,7 @@ class CDCNoticeMonitor {
       if (result.isMonitoring) {
         this.isMonitoring = result.isMonitoring;
         if (this.isMonitoring) {
-          this.startMonitoring();
+          this.resumeMonitoring();
         }
       }
       if (result.browserAlertsEnabled !== undefined) {
@@ -109,6 +110,13 @@ class CDCNoticeMonitor {
     await this.saveState();
     await this.notifyStatusChange();
     console.log("CDC Notice monitoring started");
+  }
+
+  /** After the worker wakes: keep the running alarm's schedule; recreate it only if Chrome dropped or changed it. */
+  async resumeMonitoring() {
+    const alarm = await chrome.alarms.get("checkNotices");
+    if (alarm && alarm.periodInMinutes === this.refreshInterval / (60 * 1000)) return;
+    await this.startMonitoring();
   }
 
   async stopMonitoring() {
@@ -1592,6 +1600,18 @@ Click OK to dismiss this alert.`;
 
 // Initialize the monitor
 const monitor = new CDCNoticeMonitor();
+
+// An ERP page (not the sign-in page) finished loading: the student is signed in, so update now instead of waiting
+// for the next scheduled check, which can be hours away after a stretch signed out. Host permission for ERP is what
+// makes tab.url visible here; other sites' tabs have no url and are ignored.
+chrome.tabs.onUpdated.addListener((_tabId, info, tab) => {
+  if (info.status !== "complete" || !SyncCore.isErpSignedInPage(tab.url)) return;
+  self.CDCSync.onErpPageLoaded()
+    .then((path) => {
+      if (path === "local" && monitor.isMonitoring) return monitor.runCheck();
+    })
+    .catch((err) => console.warn("Update after an ERP page load failed", err));
+});
 
 // Handle messages from popup and content scripts
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {

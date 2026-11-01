@@ -29,12 +29,16 @@ export default function PrivacyPage() {
         </li>
         <li>An audit record of each upload (time, size, counts, accepted or rejected) for moderation, kept 60 days.</li>
         <li>Your push-alert subscriptions and preferences, and jobs you starred.</li>
+        <li>
+          Jobs you mark <i>Applied</i> or <i>Not interested</i> on the board. They only stop that job&apos;s reminders to
+          you and tidy your own lists; nobody else sees them.
+        </li>
       </ul>
 
       <h2>Deleting your data</h2>
       <p>
         Ask an admin to delete your account: your Google sign-in record, sessions, extension keys, sightings, stars,
-        alert subscriptions and contribution state are removed. Notices and job postings you helped sync stay on the
+        job marks, alert subscriptions and contribution state are removed. Notices and job postings you helped sync stay on the
         board, because they are CDC&apos;s, not yours. You can revoke your extension keys yourself on the Extension page.
       </p>
 
@@ -46,10 +50,15 @@ export default function PrivacyPage() {
 
       <h2>Kept only on your computer</h2>
       <ul>
-        <li>CDC notices and the job list it reads from your ERP pages, for the popup&apos;s &quot;Closing soon&quot; list and desktop alerts.</li>
-        <li>Your own application status for each job (which ones you applied to). This never leaves your browser.</li>
+        <li>CDC notices and the job list it reads from your ERP pages, for the popup&apos;s &quot;Closing soon&quot; list and desktop alerts, including alerts before the CV deadline of each job you haven&apos;t applied to.</li>
+        <li>
+          Your own application status for each job (which ones you applied to), used to skip deadline alerts for those
+          jobs. This never leaves your browser, so the board&apos;s reminders on your phone cover every job you are
+          eligible for, unless you mark a job on the board.
+        </li>
         <li>Your roll number as ERP shows it, used to open job pages in your ERP and to remove it from anything shared.</li>
         <li>Your settings: whether to watch for notices, how often to check, and desktop alerts.</li>
+        <li>After you connect, a copy of your job marks from the board, so its desktop alerts skip those jobs too.</li>
       </ul>
 
       <h2>Sent to CDC Board, only after you connect the extension</h2>
@@ -79,7 +88,7 @@ export default function PrivacyPage() {
         Dipesh Goel, <a href="mailto:dipeshgoel@kgpian.iitkgp.ac.in">dipeshgoel@kgpian.iitkgp.ac.in</a>. EasyERP
         AutoLogin, a separate extension by the same developer, has <a href="/privacy/easyerp">its own privacy policy</a>.
       </p>
-      <p className="muted small">Last updated 30 October 2026.</p>
+      <p className="muted small">Last updated 1 November 2026.</p>
     </main>
   );
 }

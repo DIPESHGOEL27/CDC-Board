@@ -5,6 +5,7 @@ import {
   apikey,
   contributorState,
   jobSightings,
+  jobMarks,
   jobStars,
   jobs,
   pushSubscriptions,
@@ -35,6 +36,7 @@ export async function DELETE(_req: Request, ctx: Ctx) {
     if (target) await tx.delete(verification).where(eq(verification.identifier, target.email));
     await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, userId));
     await tx.delete(jobStars).where(eq(jobStars.userId, userId));
+    await tx.delete(jobMarks).where(eq(jobMarks.userId, userId));
     await tx.delete(contributorState).where(eq(contributorState.userId, userId));
     await tx.delete(jobSightings).where(eq(jobSightings.userId, userId));
     await tx.delete(user).where(eq(user.id, userId));

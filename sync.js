@@ -12,6 +12,11 @@
   const MAX_DETAILS = 5;
   const MAX_NOTICE_PAGES = 10;
   const SKIP_MS = 24 * 60 * 60 * 1000;
+  const NUDGE_GAP_MS = 5 * 60 * 1000; // an ERP page load triggers at most one extra check this often
+  const BOARD_NOTICES_EVERY_MS = 10 * 60 * 1000;
+  const LOCAL_JOBS_STALE_MS = 30 * 60 * 1000;
+  const DEADLINE_ALARM = "cdc-deadlines";
+  const MAX_DEADLINE_ALERTS = 5; // per check, most urgent first, so a first run doesn't flood the screen
   const VERSION = chrome.runtime.getManifest().version;
 
   const gridUrl = (id) =>
@@ -152,7 +157,99 @@
     await setState({ [store]: { ...(await recentSkips(store)), ...Object.fromEntries(ids.map((id) => [id, now])) } });
   }
 
-  async function runCycle() {
+  /** This browser's own job list, with ERP's applied status (never uploaded), for the popup and deadline alerts. */
+  async function refreshLocalJobs(gridText) {
+    const fresh = extractJobsFromGridData(parseJobGridXml(gridText), await getRollNo());
+    if (!fresh.length) return;
+    const { jobs = {}, jobsCache = {} } = await chrome.storage.local.get(["jobs", "jobsCache"]);
+    await chrome.storage.local.set({ jobs: mergeJobs(jobs, fresh), jobsCache: mergeJobs(jobsCache, fresh), lastJobUpdate: Date.now() });
+    await checkDeadlineAlerts();
+  }
+
+  async function localJobsStale() {
+    const { lastJobUpdate = 0 } = await chrome.storage.local.get("lastJobUpdate");
+    return Date.now() - lastJobUpdate > LOCAL_JOBS_STALE_MS;
+  }
+
+  /**
+   * Desktop alerts 24, 6 and 1 hours before a CV deadline, for jobs ERP shows as not applied. The board sends the
+   * same reminders to phones, but not to this extension, since only the extension knows what was applied to.
+   */
+  async function checkDeadlineAlerts() {
+    const data = await chrome.storage.local.get(["jobs", "deadlineAlertsSent", "browserAlertsEnabled", "boardMarks"]);
+    // With alerts off, everything due is recorded as seen, so turning them on later doesn't replay old ones.
+    const quiet = data.browserAlertsEnabled === false;
+    const { alerts, sent } = DeadlineAlerts.dueDeadlineAlerts(
+      data.jobs,
+      data.deadlineAlertsSent,
+      Date.now(),
+      quiet ? Infinity : MAX_DEADLINE_ALERTS,
+      data.boardMarks?.marks,
+    );
+    await chrome.storage.local.set({ deadlineAlertsSent: sent });
+    if (quiet) return;
+    for (const { key, hours, job } of alerts) {
+      chrome.notifications.create(`cdc-deadline:${key}`, {
+        type: "basic",
+        iconUrl: "icons/icon128.png",
+        title: `⏰ ${job.company || "CV deadline"}`,
+        message: `${job.designation ? `${job.designation}: ` : ""}CV submission closes in about ${hours === 1 ? "1 hour" : `${hours} hours`}, and you haven't applied.`,
+        priority: hours === 1 ? 2 : 1,
+      });
+    }
+  }
+
+  /**
+   * While connected: the board's latest notices for the popup (ERP's own notice list isn't read then), and the jobs
+   * the student marked applied or not interested on the board, which the desktop deadline alerts skip.
+   */
+  async function refreshBoardNotices() {
+    const state = await getState();
+    if (!state.apiKey || Date.now() - (state.boardNoticesAt || 0) < BOARD_NOTICES_EVERY_MS) return;
+    await setState({ boardNoticesAt: Date.now() });
+    const [notices, marks] = await Promise.all([api("/api/board/notices?limit=30"), api("/api/board/marks")]);
+    if (marks.ok && marks.data.marks && typeof marks.data.marks === "object") {
+      await chrome.storage.local.set({ boardMarks: { at: Date.now(), marks: marks.data.marks } });
+    }
+    if (!notices.ok || !Array.isArray(notices.data.items)) return;
+    await chrome.storage.local.set({ boardNotices: { at: Date.now(), items: notices.data.items.map(SyncCore.boardNoticeToLocal) } });
+  }
+
+  /**
+   * An ERP page other than the sign-in page finished loading, so the student is signed in. Connected: if the last
+   * cycle found no session (it then waits up to 6 h), check in now; otherwise keep the board's pace and only refresh
+   * this browser's job list when it is half an hour old ("board"). Not connected: refresh this browser's job list;
+   * the caller runs the local notice check ("local"). At most once per NUDGE_GAP_MS, never alongside a running
+   * cycle ("skip").
+   */
+  async function onErpPageLoaded() {
+    const state = await getState();
+    const now = Date.now();
+    if (cycleInFlight || now - (state.lastNudgeAt || 0) < NUDGE_GAP_MS) return "skip";
+    await setState({ lastNudgeAt: now });
+    const connected = state.apiKey && state.contributor;
+    if (connected && state.noSessionStreak) {
+      await setState({ nextCheckinAt: 0, noSessionStreak: 0 });
+      await runCycle();
+      return "board";
+    }
+    if (await erpSignInOpen()) return "skip";
+    if (!connected || (await localJobsStale())) {
+      let grid = await fetchErp(gridUrl(37));
+      if (grid.kind === "empty_grid" && (await localJobsStale())) grid = await fetchJobsGridAfterOpeningJobPage();
+      if (grid.kind === "jobs_grid") await refreshLocalJobs(grid.text);
+    }
+    return connected ? "board" : "local";
+  }
+
+  let cycleInFlight = null;
+  /** One cycle at a time: the minute alarm and an ERP page load can both start one. */
+  function runCycle() {
+    if (!cycleInFlight) cycleInFlight = cycle().finally(() => (cycleInFlight = null));
+    return cycleInFlight;
+  }
+
+  async function cycle() {
     const state = await getState();
     if (!state.apiKey || !state.contributor || Date.now() < (state.nextCheckinAt || 0)) return;
     if (await erpSignInOpen()) return; // retried by the next minute's alarm
@@ -181,8 +278,16 @@
         }
       }
       let jobsNote = "";
+      // ERP fills the job grid only after its job page was opened in the session: open it when the board wants the
+      // list, or when this browser's own list (for the popup and deadline alerts) is half an hour old.
+      const grid =
+        jobsGrid.kind === "empty_grid" && (plan.jobs?.due || (await localJobsStale()))
+          ? await fetchJobsGridAfterOpeningJobPage()
+          : jobsGrid;
+      if (grid.kind === "jobs_grid") {
+        await refreshLocalJobs(grid.text).catch((err) => console.warn("CDC sync: couldn't update this browser's job list", err));
+      }
       if (plan.jobs?.due) {
-        const grid = jobsGrid.kind === "empty_grid" ? await fetchJobsGridAfterOpeningJobPage() : jobsGrid;
         if (grid.kind === "jobs_grid") {
           const { ok } = await syncOrUnchanged("jobs", SyncCore.redactJobListXml(grid.text), plan.jobs.lastHash);
           if (ok) contributed += 1;
@@ -350,11 +455,28 @@
     chrome.notifications.clear(id);
   });
 
+  // A deadline alert opens the job's ERP page, where the student applies.
+  chrome.notifications.onClicked.addListener(async (id) => {
+    if (!id.startsWith("cdc-deadline:")) return;
+    const key = id.slice("cdc-deadline:".length);
+    const { jobs = {} } = await chrome.storage.local.get("jobs");
+    const job = Object.values(jobs).find((j) => j && j.uniqueKey === key);
+    const link = String((job && job.moreDetailsLink) || "");
+    chrome.tabs.create({ url: link.startsWith("https://erp.iitkgp.ac.in/") ? link : "https://erp.iitkgp.ac.in/IIT_ERP3/" });
+    chrome.notifications.clear(id);
+  });
+
   chrome.alarms.onAlarm.addListener((alarm) => {
-    if (alarm.name === ALARM) runCycle();
+    if (alarm.name === ALARM) {
+      runCycle();
+      refreshBoardNotices().catch((err) => console.warn("CDC sync: couldn't load the board's notices", err));
+    }
+    if (alarm.name === DEADLINE_ALARM) checkDeadlineAlerts();
   });
 
   async function ensureAlarm() {
+    // Deadline alerts run whether or not the board is connected: they read this browser's own job list.
+    if (!(await chrome.alarms.get(DEADLINE_ALARM))) await chrome.alarms.create(DEADLINE_ALARM, { periodInMinutes: 10 });
     if (!(await getState()).apiKey) return;
     if (!(await chrome.alarms.get(ALARM))) await chrome.alarms.create(ALARM, { periodInMinutes: 1 });
   }
@@ -387,5 +509,5 @@
     return true;
   });
 
-  self.CDCSync = { shouldSkipLocalPolling, runCycle };
+  self.CDCSync = { shouldSkipLocalPolling, runCycle, onErpPageLoaded };
 })();

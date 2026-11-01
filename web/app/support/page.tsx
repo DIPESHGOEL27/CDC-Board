@@ -30,12 +30,12 @@ export default function SupportPage() {
       </p>
       <ul>
         <li>
-          <b>The popup is empty or says you aren&apos;t signed in to ERP.</b> Sign in to ERP and open the CDC notice
-          board once; the popup fills in from there.
+          <b>The popup is empty or says you aren&apos;t signed in to ERP.</b> Sign in to ERP; the extension notices
+          the sign-in and fills the popup on its own. If it stays empty, open the CDC notice board once.
         </li>
         <li>
-          <b>No jobs appear.</b> ERP only lists jobs after its job page has been opened: in ERP, open CDC, then
-          Application of Placement/Internship, once.
+          <b>No jobs appear.</b> The extension loads ERP&apos;s job list on its own after you sign in. If it stays
+          empty, in ERP open CDC, then Application of Placement/Internship, once.
         </li>
         <li>
           <b>&quot;Connect to CDC Board&quot; says the extension isn&apos;t allowed to connect.</b> Update the extension
@@ -44,6 +44,11 @@ export default function SupportPage() {
         <li>
           <b>No desktop alerts.</b> In the popup&apos;s Settings, check that Desktop alerts is on, and that Chrome is
           allowed to show notifications in your computer&apos;s settings.
+        </li>
+        <li>
+          <b>Reminders for a job you already applied to or don&apos;t want.</b> On the board, open the job and mark it
+          Applied or Not interested, and the board stops reminding you about it. The extension&apos;s desktop alerts skip
+          it too (within about 10 minutes), as well as jobs ERP shows as applied.
         </li>
         <li>
           <b>Stop sharing.</b> Turn off &quot;Share what I can see&quot; in Settings, or disconnect from the CDC Board.

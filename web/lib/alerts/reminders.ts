@@ -44,7 +44,8 @@ export async function findDueReminders(db: Db, now: Date): Promise<IngestEvent[]
         type: `deadline.${tightest}h`,
         refKey: job.jobKey,
         title: `⏰ ${job.company} · ${job.profile}`,
-        body: `Resume upload closes in about ${tightest === 1 ? "1 hour" : `${tightest} hours`}`,
+        // The board can't know who applied (that stays in the student's browser): ask, don't assume.
+        body: `CV submission closes in about ${tightest === 1 ? "1 hour" : `${tightest} hours`}. Apply if you haven't yet.`,
         verified: job.verified,
         meta: { company: job.company },
       };

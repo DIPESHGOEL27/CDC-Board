@@ -136,6 +136,25 @@ export const jobStars = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.jobKey] })],
 );
 
+export type JobMark = "applied" | "not_interested";
+
+/**
+ * A student's own note on a job, set by hand on the website: applied, or not interested. Private (never shown to
+ * other students); used to skip that student's reminders. ERP's application status itself is never uploaded.
+ */
+export const jobMarks = pgTable(
+  "job_marks",
+  {
+    userId: text("user_id").notNull(),
+    jobKey: text("job_key")
+      .notNull()
+      .references(() => jobs.jobKey, { onDelete: "cascade" }),
+    mark: text("mark").$type<JobMark>().notNull(),
+    markedAt: createdNow("marked_at"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.jobKey] })],
+);
+
 /** Global notices lease (one row, kind = 'notices'). */
 export const syncState = pgTable("sync_state", {
   kind: text("kind").primaryKey(),

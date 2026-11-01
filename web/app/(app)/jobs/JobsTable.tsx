@@ -1,7 +1,8 @@
 "use client";
 
-import { type MouseEvent, useMemo, useState, useSyncExternalStore } from "react";
+import { type MouseEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { BoardJob } from "@/lib/board";
+import type { JobMark } from "@/lib/db/schema";
 import { formatCtc, formatDuration, formatIst, hoursLeft } from "@/lib/format";
 import { departmentOptions, summarizeJob, type JobSummary } from "@/lib/jobs/summary";
 import { JobDetail } from "./JobDetail";
@@ -56,12 +57,13 @@ const SORTERS: Record<Sort, (a: BoardJob, b: BoardJob) => number> = {
   company: (a, b) => a.company.localeCompare(b.company),
 };
 
-function StatusBadge({ job }: { job: BoardJob }) {
+function StatusBadge({ job, applied }: { job: BoardJob; applied: boolean }) {
   const left = hoursLeft(job.status === "upcoming" ? job.resumeStart : job.resumeEnd);
   if (job.status === "open" && left != null) {
     return (
       <>
-        <span className={`badge ${left <= SOON_HOURS ? "urgent" : "open"}`}>Open</span>
+        {/* Nothing is urgent about a job the student already applied to. */}
+        <span className={`badge ${left <= SOON_HOURS && !applied ? "urgent" : "open"}`}>Open</span>
         <div className="small muted">{formatDuration(left)} left</div>
       </>
     );
@@ -98,6 +100,11 @@ export function JobsTable({ jobs, focusKey }: Props) {
   const [myDepartmentOnly, setMyDepartmentOnly] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(focusKey ? [focusKey] : []));
   const [starred, setStarred] = useState<Set<string>>(() => new Set(jobs.filter((j) => j.starred).map((j) => j.jobKey)));
+  const [marks, setMarks] = useState<Map<string, JobMark>>(
+    () => new Map(jobs.flatMap((j) => (j.mark ? [[j.jobKey, j.mark] as const] : []))),
+  );
+  const [showNotInterested, setShowNotInterested] = useState(false);
+  const notInterested = [...marks.values()].filter((m) => m === "not_interested").length;
 
   const currencies = useMemo(() => [...new Set(jobs.map((j) => j.currency).filter(Boolean))].sort(), [jobs]);
   const departments = useMemo(() => departmentOptions(jobs), [jobs]);
@@ -117,6 +124,7 @@ export function JobsTable({ jobs, focusKey }: Props) {
         if (j.status !== "open" || left == null || left > SOON_HOURS) return false;
       } else if (status !== "all" && j.status !== status) return false;
       if (mineOnly && !j.sighted && !starred.has(j.jobKey)) return false;
+      if (!showNotInterested && marks.get(j.jobKey) === "not_interested") return false;
       // Only hide when the department list is known and excludes me; a job still waiting for its list stays visible.
       if (myDepartment && myDepartmentOnly && j.listing && !allowedForMe(j)) return false;
       if (currency && j.currency !== currency) return false;
@@ -151,6 +159,35 @@ export function JobsTable({ jobs, focusKey }: Props) {
         return next;
       });
     }
+  }
+
+  /** Sets (or, with null, clears) the student's own mark; shown at once, undone if the board refuses. */
+  // One request per job at a time, in click order, so the saved mark is the last one clicked.
+  const markQueue = useRef(new Map<string, Promise<unknown>>());
+  const markClicks = useRef(new Map<string, number>());
+
+  async function setMark(key: string, mark: JobMark | null) {
+    const before = marks.get(key) ?? null;
+    const click = (markClicks.current.get(key) ?? 0) + 1;
+    markClicks.current.set(key, click);
+    const apply = (value: JobMark | null) =>
+      setMarks((prev) => {
+        const next = new Map(prev);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        return next;
+      });
+    apply(mark);
+    const url = `/api/jobs/${encodeURIComponent(key)}/mark`;
+    const send = () =>
+      (mark
+        ? fetch(url, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ mark }) })
+        : fetch(url, { method: "DELETE" })
+      ).then((res) => res.ok, () => false);
+    const saved = (markQueue.current.get(key) ?? Promise.resolve()).then(send);
+    markQueue.current.set(key, saved);
+    // Not saved (offline, signed out): show the mark it had, unless a later click has replaced this one.
+    if (!(await saved) && markClicks.current.get(key) === click) apply(before);
   }
 
   return (
@@ -197,6 +234,12 @@ export function JobsTable({ jobs, focusKey }: Props) {
           <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />
           Shown to me on ERP / starred
         </label>
+        {notInterested > 0 && (
+          <label className="check">
+            <input type="checkbox" checked={showNotInterested} onChange={(e) => setShowNotInterested(e.target.checked)} />
+            Show not interested ({notInterested})
+          </label>
+        )}
       </div>
 
       <div className="toolbar">
@@ -263,6 +306,11 @@ export function JobsTable({ jobs, focusKey }: Props) {
                   </td>
                   <td>
                     <div className="company">{j.company}</div>
+                    {marks.get(j.jobKey) && (
+                      <span className={`badge ${marks.get(j.jobKey) === "applied" ? "open" : "closed"}`}>
+                        {marks.get(j.jobKey) === "applied" ? "Applied" : "Not interested"}
+                      </span>
+                    )}
                     <div className="small">
                       {j.verified ? (
                         <span className="badge verified">✓ verified</span>
@@ -299,7 +347,7 @@ export function JobsTable({ jobs, focusKey }: Props) {
                     <div className="muted">→ {formatIst(j.resumeEnd)}</div>
                   </td>
                   <td>
-                    <StatusBadge job={j} />
+                    <StatusBadge job={j} applied={marks.get(j.jobKey) === "applied"} />
                   </td>
                   <td>
                     <button
@@ -319,7 +367,13 @@ export function JobsTable({ jobs, focusKey }: Props) {
                       <div className="small muted" style={{ marginBottom: 8 }}>
                         {j.profile}
                       </div>
-                      <JobDetail job={j} summary={summaries.get(j.jobKey)!} myDepartment={myDepartment} />
+                      <JobDetail
+                        job={j}
+                        summary={summaries.get(j.jobKey)!}
+                        myDepartment={myDepartment}
+                        mark={marks.get(j.jobKey) ?? null}
+                        onMark={(mark) => setMark(j.jobKey, mark)}
+                      />
                     </td>
                   </tr>
                 ) : null,
