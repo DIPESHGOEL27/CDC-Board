@@ -165,6 +165,15 @@
     return match ? { year: match[1], comId: match[2], jnfId: match[3] } : null;
   }
 
+  /** The board keys ("year-comId-jnfId") of the jobs in this browser's list that ERP shows as applied, sorted. */
+  function appliedJobKeys(jobs) {
+    const keys = Object.values(jobs || {})
+      .filter((job) => job && job.hasApplied)
+      .map((job) => `${job.year}-${job.comId}-${job.jnfId}`)
+      .filter((key) => parseJobKey(key));
+    return [...new Set(keys)].sort();
+  }
+
   return {
     ERP_FETCH_INIT,
     readErpResponse,
@@ -181,5 +190,6 @@
     stripRollNumber,
     containsRollNumber,
     parseJobKey,
+    appliedJobKeys,
   };
 });

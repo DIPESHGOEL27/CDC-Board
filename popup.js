@@ -10,6 +10,7 @@
   const HOUR = 60 * 60 * 1000;
   const DAY = 24 * HOUR;
   const URGENT_MS = 6 * HOUR;
+  const NOTICES_STALE_MS = 3 * HOUR; // the board's notice list older than this is worth saying
 
   let boardUrl = DEFAULT_BOARD_URL;
 
@@ -247,7 +248,7 @@
     $("statusText").textContent = message;
   }
 
-  function renderStatus(status, lastCheck, sync) {
+  function renderStatus(status, lastCheck, sync, boardNotices) {
     if (!status) {
       setStatus("attention", "The extension isn't responding. Reload it from chrome://extensions.");
       return;
@@ -260,6 +261,11 @@
         return;
       }
       const when = sync.lastSiteContactAt ? ` ${agoText(new Date(sync.lastSiteContactAt), true)}` : "";
+      const updated = boardNotices && boardNotices.updatedAt ? new Date(boardNotices.updatedAt) : null;
+      if (updated && Date.now() - updated.getTime() > NOTICES_STALE_MS) {
+        setStatus("attention", `Synced with the CDC Board${when}, but its notices were last updated ${agoText(updated, true)}.`);
+        return;
+      }
       setStatus("on", `Synced with the CDC Board${when}.`);
       return;
     }
@@ -295,10 +301,27 @@
       : "Not connected. Connecting lets you read the board on your phone and get alerts there.";
     $("shareRow").hidden = !connected;
     $("share").checked = Boolean(sync && sync.contributor !== false);
+    $("appliedRow").hidden = !connected;
+    $("shareApplied").checked = !(sync && sync.shareApplied === false);
     $("connect").hidden = connected;
-    $("syncNow").hidden = !connected;
     $("disconnect").hidden = !connected;
+    renderNoticeGridNote(connected && sync.lastNoticeGrid);
     $("connectCallout").hidden = connected || localStorage.getItem("connectCalloutDismissed") === "1";
+  }
+
+  // What ERP answered the last time this browser read its notice board for the CDC Board.
+  const GRID_ANSWERS = {
+    notices_grid: "it worked",
+    empty_grid: "ERP sent an empty list even after its notice page was opened",
+    no_session: "ERP wasn't signed in",
+  };
+  function renderNoticeGridNote(last) {
+    const note = $("noticeGridNote");
+    note.hidden = !last;
+    if (last) {
+      const answer = GRID_ANSWERS[last.kind] || "ERP sent an unexpected page";
+      note.textContent = `Last read ERP's notice board for the CDC Board ${agoText(new Date(last.at))}: ${answer}.`;
+    }
   }
 
   async function load() {
@@ -310,7 +333,7 @@
     // Connected, the board is the notice source; the extension's own notice list isn't refreshed then.
     const fromBoard = sync && sync.connected && data.boardNotices && data.boardNotices.items.length;
     const notices = fromBoard ? Object.fromEntries(data.boardNotices.items.map((n, i) => [n.id || i, n])) : data.lastNotices;
-    renderStatus(status, data.lastCheck, sync);
+    renderStatus(status, data.lastCheck, sync, data.boardNotices);
     renderClosing(data.jobs, notices);
     renderNotices(notices);
     renderSettings(status, sync);
@@ -343,11 +366,14 @@
     (id === "settings" ? $("closeSettings") : $("openSettings")).focus();
   }
 
+  /** Connected: read ERP and sync with the board now. Not connected: check ERP from this browser. */
   async function checkNow() {
     const button = $("checkNow");
     button.setAttribute("aria-busy", "true");
     try {
-      await run(button, "checkNow", {}, "Checked ERP.");
+      const sync = await send("cdcSyncStatus", {}, STATUS_TIMEOUT_MS);
+      if (sync && sync.connected) await run(button, "cdcSyncRunNow", {}, (r) => r.lastResult || "Synced with the CDC Board.");
+      else await run(button, "checkNow", {}, "Checked ERP.");
     } finally {
       button.removeAttribute("aria-busy");
     }
@@ -381,8 +407,10 @@
       $("connectCallout").hidden = true;
       $("openJobs").focus(); // the focused button just disappeared
     });
-    $("syncNow").addEventListener("click", (e) =>
-      run(e.currentTarget, "cdcSyncRunNow", {}, (r) => r.lastResult || "Sync finished."),
+    $("shareApplied").addEventListener("change", (e) =>
+      run(e.currentTarget, "cdcSyncSetShareApplied", { enabled: e.currentTarget.checked }, () =>
+        $("shareApplied").checked ? "Your applications show on the board." : "Your applications were removed from the board.",
+      ),
     );
     $("disconnect").addEventListener("click", (e) => run(e.currentTarget, "cdcSyncDisconnect", {}, "Disconnected."));
     $("share").addEventListener("change", (e) =>

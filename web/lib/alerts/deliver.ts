@@ -1,6 +1,6 @@
 import { inArray } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
-import { jobMarks, jobSightings, jobStars, pushSubscriptions } from "@/lib/db/schema";
+import { erpApplications, jobMarks, jobSightings, jobStars, pushSubscriptions } from "@/lib/db/schema";
 import type { IngestEvent } from "@/lib/sync/ingest";
 import { planFanout, type Sub } from "./fanout";
 import { sendPushes } from "./push";
@@ -24,13 +24,17 @@ export async function deliverEvents(db: Db, events: IngestEvent[], summaryOnly: 
   if (!subs.length) return { sent: 0, removed: 0 };
 
   const jobKeys = [...new Set(events.filter((e) => e.type !== "notice.new").map((e) => e.refKey))];
-  const [sightings, stars, marks] = jobKeys.length
+  const [sightings, stars, marks, applications] = jobKeys.length
     ? await Promise.all([
         db.select({ userId: jobSightings.userId, jobKey: jobSightings.jobKey }).from(jobSightings).where(inArray(jobSightings.jobKey, jobKeys)),
         db.select({ userId: jobStars.userId, jobKey: jobStars.jobKey }).from(jobStars).where(inArray(jobStars.jobKey, jobKeys)),
         db.select({ userId: jobMarks.userId, jobKey: jobMarks.jobKey }).from(jobMarks).where(inArray(jobMarks.jobKey, jobKeys)),
+        db
+          .select({ userId: erpApplications.userId, jobKey: erpApplications.jobKey })
+          .from(erpApplications)
+          .where(inArray(erpApplications.jobKey, jobKeys)),
       ])
-    : [[], [], []];
+    : [[], [], [], []];
 
   const sentLastHour = new Map(
     subs.map((s) => [
@@ -39,6 +43,8 @@ export async function deliverEvents(db: Db, events: IngestEvent[], summaryOnly: 
     ]),
   );
   const recipients: Sub[] = subs.map((s) => ({ id: s.id, userId: s.userId, prefs: s.prefs, kind: s.kind }));
-  const messages = planFanout(events, recipients, groupBy(sightings), groupBy(stars), sentLastHour, summaryOnly, groupBy(marks));
+  // Marked by hand or applied on ERP: no more reminders about that job for that student.
+  const done = groupBy([...marks, ...applications]);
+  const messages = planFanout(events, recipients, groupBy(sightings), groupBy(stars), sentLastHour, summaryOnly, done);
   return sendPushes(db, messages);
 }

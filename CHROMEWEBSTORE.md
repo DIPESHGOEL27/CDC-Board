@@ -1,6 +1,6 @@
 # Chrome Web Store — CDC Board: IIT Kharagpur notices & jobs
 
-> Last Updated: 2026-11-01 · extension version 3.7 · developer account: Dipesh Goel
+> Last Updated: 2026-11-02 · extension version 3.8 · developer account: Dipesh Goel
 >
 > The second extension, EasyERP AutoLogin, has its own guide: `E:\EasyERP AutoLogin\CHROMEWEBSTORE.md`.
 
@@ -63,7 +63,7 @@ HOW TO USE
 
 PRIVACY
 • Your ERP password, OTPs and session cookies are never read or sent anywhere.
-• Which jobs you applied to, and your roll number, stay on your computer.
+• Your roll number stays on your computer. Which jobs you applied to goes only to your own CDC Board account, to mark them, skip their reminders and highlight your tests; turn off "Show my applications on the board" to keep it on your computer.
 • Only after you connect does the extension share what CDC shows every student (notices and job postings), with your roll number and application status removed. Turn off "Share what I can see" in Settings to stop sharing.
 • No ads, no analytics, nothing sold.
 Privacy policy: https://cdc-board.vercel.app/privacy
@@ -118,7 +118,7 @@ Shows IIT Kharagpur students the CDC notices and job openings from their own ERP
 | `scripting` | `Reads the notice and job tables in the user's open ERP tab (erp.iitkgp.ac.in only) and, when ERP only answers inside that tab, fetches the CDC pages from it.` |
 | `identity` | `Opens the CDC Board sign-in window when the user clicks "Connect to CDC Board"; the board returns a revocable key for the user's account.` |
 | Host `https://erp.iitkgp.ac.in/*` | `Reads the CDC notice board, the job list and job pages from IIT Kharagpur's ERP while the user is signed in, refreshing as soon as an ERP page loads so a new sign-in is picked up without a click. The extension works only on this site.` |
-| Host `https://cdc-board.vercel.app/*` | `The extension's own website: after the user connects, it uploads the notices and job postings CDC shows every student (with the user's roll number and application status removed), checks in, and receives alerts.` |
+| Host `https://cdc-board.vercel.app/*` | `The extension's own website: after the user connects, it uploads the notices and job postings CDC shows every student (with the user's roll number and application status removed), sends the list of jobs the user applied to to their own account (unless they turn that off), checks in, and receives alerts.` |
 
 **Remote code**: **No, I am not using remote code.** (Everything is in the package; the packager refuses remote
 scripts, `eval` and obfuscated code.)
@@ -134,7 +134,7 @@ scripts, `eval` and obfuscated code.)
 | Personal communications | ⬜ | |
 | Location | ⬜ | |
 | Web history | ⬜ | Only ERP's CDC pages are read, never browsing history. |
-| User activity | ⬜ | |
+| User activity | ✅ | Which jobs the user applied to on ERP, sent to their own CDC Board account only (a setting turns it off); never shown to anyone else. |
 | Website content | ✅ | CDC notices and job postings from ERP, shared with the CDC Board after connecting. |
 
 Tick all three certifications: not sold to third parties; not used for unrelated purposes; not used for
@@ -215,7 +215,8 @@ marks without permission.
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| 3.7 | 2026-11-01 | Picks up an ERP sign-in on its own and refreshes notices and jobs, with no click (it used to wait up to 6 hours after a signed-out check). Desktop alerts 24, 6 and 1 hour before the CV deadline of each job you haven't applied to (ERP's applied status stays on your computer), skipping jobs you marked Applied or Not interested on the board, and again when CDC extends a deadline. Once connected, the popup shows the CDC Board's latest notices. | Draft |
+| 3.8 | 2026-11-02 | Notices sync again after a new ERP sign-in (ERP's notice list stays empty until its notice page is opened, so the extension now opens it). The popup's refresh button checks ERP and syncs with the CDC Board in one go ("Sync now" is gone), and says when the board's notices are old. New setting, on by default: "Show my applications on the board" sends which jobs ERP shows you applied to, to your own account only. | Draft |
+| 3.7 | 2026-11-01 | Picks up an ERP sign-in on its own and refreshes notices and jobs, with no click (it used to wait up to 6 hours after a signed-out check). Desktop alerts 24, 6 and 1 hour before the CV deadline of each job you haven't applied to, skipping jobs you marked Applied or Not interested on the board, and again when CDC extends a deadline. Once connected, the popup shows the CDC Board's latest notices. | Published |
 | 3.6 | 2026-10-30 | Store-ready: renamed to "CDC Board: IIT Kharagpur notices & jobs"; new logo and icons; dropped the unused `tabs` and `activeTab` permissions and the old options page; clearer countdowns ("in 1 h", not "in 60 min"). Store ID fcbohknkjejoflcloieplbjocgbijkhf. | Submitted |
 | 3.5 | 2026-10-30 | Reads every job from ERP's job list directly (no script added to the ERP page, which Chrome blocked), so the popup sees all jobs, not just the 20 on screen. Closing soon marks jobs you've applied to (from ERP, kept on your computer) and no longer flags them as urgent. | Draft |
 | 3.4 | 2026-10-30 | Shares ERP's own page for recent notices (up to 10 per sync, in one upload) so the board shows notices with their original line breaks; a page that names you is not shared. | Draft |

@@ -1,11 +1,11 @@
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
-import { apikey, bannedUsers, jobSightings, jobs, pushSubscriptions, session } from "@/lib/db/schema";
+import { apikey, bannedUsers, erpApplications, jobSightings, jobs, pushSubscriptions, session } from "@/lib/db/schema";
 import { requireAdmin } from "@/lib/session";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** Bans a contributor: revokes keys and sessions, drops their sightings and push subscriptions. */
+/** Bans a contributor: revokes keys and sessions, drops their sightings, applied list and push subscriptions. */
 export async function POST(req: Request, ctx: Ctx) {
   const admin = await requireAdmin();
   if (admin instanceof Response) return admin;
@@ -20,6 +20,7 @@ export async function POST(req: Request, ctx: Ctx) {
       .values({ userId, reason: `${reason}`.slice(0, 200) })
       .onConflictDoNothing();
     await tx.delete(apikey).where(eq(apikey.referenceId, userId));
+    await tx.delete(erpApplications).where(eq(erpApplications.userId, userId));
     await tx.delete(session).where(eq(session.userId, userId));
     await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, userId));
     await tx.delete(jobSightings).where(eq(jobSightings.userId, userId));

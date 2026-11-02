@@ -1,0 +1,87 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { parseSchedule, type ScheduleEvent } from "./parse";
+
+const NOTICE = readFileSync(new URL("../../test/fixtures/schedule-notice.txt", import.meta.url), "utf8");
+/** "2026-11-02 18:00" in IST, as the moment it is. */
+const ist = (text: string) => new Date(`${text.replace(" ", "T")}:00+05:30`);
+const find = (events: ScheduleEvent[], company: string, kind: string, profile?: string) =>
+  events.find((e) => e.company === company && e.kind === kind && (profile === undefined || e.profile === profile));
+
+describe("parseSchedule", () => {
+  const events = parseSchedule(NOTICE);
+
+  it("reads every session of every day", () => {
+    expect(events).toHaveLength(30);
+    const perDay = events.reduce<Record<string, number>>((days, e) => ({ ...days, [e.day]: (days[e.day] ?? 0) + 1 }), {});
+    expect(perDay).toEqual({
+      "2026-11-02": 9,
+      "2026-11-03": 5,
+      "2026-11-04": 5,
+      "2026-11-05": 4,
+      "2026-11-06": 3,
+      "2026-11-07": 4,
+    });
+  });
+
+  it("reads the company, the profile and the time in IST", () => {
+    expect(find(events, "CAPITAL ONE", "test", "SDE 1")).toMatchObject({
+      allProfiles: false,
+      start: ist("2026-11-02 18:00"),
+      end: ist("2026-11-02 20:00"),
+    });
+    expect(find(events, "NAVI", "test")).toMatchObject({ profile: null, allProfiles: true });
+    expect(find(events, "PINE LABS", "ppt")).toMatchObject({ start: ist("2026-11-02 12:00"), end: ist("2026-11-02 13:00") });
+  });
+
+  it("follows a session past midnight, and a date given on the session itself", () => {
+    expect(find(events, "FLIPKART", "test")).toMatchObject({ start: ist("2026-11-02 22:30"), end: ist("2026-11-03 00:00") });
+    expect(find(events, "IBM", "test")).toMatchObject({ start: ist("2026-11-04 21:00"), end: ist("2026-11-05 01:00") });
+    // Listed under Monday as CDC wrote it, at its real time early on Tuesday.
+    expect(find(events, "KLA", "test")).toMatchObject({
+      profile: "Product Applications Engineer",
+      day: "2026-11-02",
+      start: ist("2026-11-03 00:30"),
+      end: ist("2026-11-03 02:00"),
+    });
+  });
+
+  it("takes the meridiem from the end time when the start has none", () => {
+    expect(find(events, "PORTER", "test")).toMatchObject({ start: ist("2026-11-07 14:00"), end: ist("2026-11-07 16:00") });
+  });
+
+  it("reads a session ending at midnight whose start has no AM/PM", () => {
+    const [late] = parseSchedule("Monday, 2nd November 2026 1. [TEST] NAVI (All Profiles) (10:30 – 12:00 AM)");
+    expect(late).toMatchObject({ start: ist("2026-11-02 22:30"), end: ist("2026-11-03 00:00") });
+  });
+
+  it("keeps notes such as offline", () => {
+    expect(find(events, "TREDENCE ANALYTICS", "ppt")).toMatchObject({ note: "Offline" });
+    expect(find(events, "TREDENCE ANALYTICS", "test")).toMatchObject({ note: null, profile: "DATA SCIENTIST" });
+  });
+
+  it("reads the grid's one-line copy of the notice the same way", () => {
+    const oneLine = NOTICE.replace(/\s*\n\s*/g, " ");
+    expect(parseSchedule(oneLine)).toEqual(events);
+  });
+
+  // Notice text comes from students' uploads: hostile text must not stall the pages that read schedules.
+  it("stays fast on hostile text", () => {
+    const heading = "Monday, 2nd November 2026 ";
+    const hostile = [
+      `${heading}[TEST:${" ".repeat(5000)}x`,
+      heading + "[TEST: a ".repeat(20_000),
+      `${heading}[TEST] ${"(".repeat(30_000)}(1-2 PM)`,
+      heading + "[TEST] X (1:00".repeat(20_000),
+    ];
+    for (const text of hostile) {
+      const started = performance.now();
+      parseSchedule(text);
+      expect(performance.now() - started).toBeLessThan(250);
+    }
+  });
+
+  it("finds nothing in a notice that isn't a schedule", () => {
+    expect(parseSchedule("The CV submission of Liora Labs for all the roles has been opened till 11:59 PM.")).toEqual([]);
+  });
+});

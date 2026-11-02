@@ -89,19 +89,26 @@
         <div class="row" id="shareRow" hidden>
           <span>
             <label class="row-title" for="share">Share what I can see</label>
-            <span class="row-note" id="shareNote">Uploads notices and jobs from your ERP session. Never your cookies, roll number or application status.</span>
+            <span class="row-note" id="shareNote">Uploads notices and jobs from your ERP session. Never your cookies or roll number.</span>
           </span>
           <input type="checkbox" role="switch" id="share" aria-describedby="shareNote" />
         </div>
+        <div class="row" id="appliedRow" hidden>
+          <span>
+            <label class="row-title" for="shareApplied">Show my applications on the board</label>
+            <span class="row-note" id="shareAppliedNote">Sends which jobs ERP shows you applied to, to your own account only, so the board marks them, skips their reminders and highlights your tests.</span>
+          </span>
+          <input type="checkbox" role="switch" id="shareApplied" aria-describedby="shareAppliedNote" />
+        </div>
         <div class="button-row">
           <button type="button" class="btn primary" id="connect">Connect</button>
-          <button type="button" class="btn" id="syncNow" hidden>Sync now</button>
           <button type="button" class="btn quiet" id="disconnect" hidden>Disconnect</button>
         </div>
       </section>
 
       <details class="trouble">
         <summary>Troubleshooting</summary>
+        <p class="row-note" id="noticeGridNote" hidden></p>
         <p class="row-note">Inspects the notice table in your open ERP tab. Results appear in that tab's developer console.</p>
         <button type="button" class="btn" id="inspectTable">Inspect notice table</button>
       </details>

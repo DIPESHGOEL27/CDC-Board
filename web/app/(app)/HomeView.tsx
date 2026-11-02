@@ -1,8 +1,10 @@
 import Link from "next/link";
 import type { BoardJob, BoardNotice } from "@/lib/board";
 import { formatCtc, formatDuration, formatIst, hoursLeft, timeAgo } from "@/lib/format";
+import type { ScheduleDay } from "@/lib/schedule/merge";
 import { paragraphs } from "@/lib/text/format";
 import { HomeTips } from "./HomeTips";
+import { YourSessions } from "./schedule/ScheduleList";
 
 const SOON_HOURS = 48;
 const URGENT_HOURS = 24;
@@ -13,6 +15,8 @@ type Props = {
   notices: BoardNotice[];
   /** Notices posted and first synced in the last 24 hours. */
   newNotices: number;
+  /** CDC's posted placement schedule, by day. */
+  schedule: ScheduleDay[];
   syncedAt: Date | null;
   hasExtension: boolean;
   now: Date;
@@ -24,16 +28,18 @@ const snippet = (text: string) => {
   return compact.length > 180 ? `${compact.slice(0, 179)}…` : compact;
 };
 
-/** The board's home: four counts, the CV deadlines closing next, and the latest notices. */
-export function HomeView({ jobs, notices, newNotices, syncedAt, hasExtension, now }: Props) {
+/** The board's home: four counts, your next tests and talks, the CV deadlines closing next, and the latest notices. */
+export function HomeView({ jobs, notices, newNotices, schedule, syncedAt, hasExtension, now }: Props) {
   const left = (j: BoardJob) => hoursLeft(j.resumeEnd, now) ?? Infinity;
+  // Applied on ERP (sent by the student's extension) or marked applied on the board.
+  const isApplied = (j: BoardJob) => j.applied || j.mark === "applied";
   const open = jobs.filter((j) => j.status === "open");
+  const applied = jobs.filter(isApplied).length;
   const closingSoon = open
     .filter((j) => left(j) <= SOON_HOURS && j.mark !== "not_interested")
     .sort((a, b) => (a.resumeEnd ?? "").localeCompare(b.resumeEnd ?? ""));
-  const urgent = closingSoon.filter((j) => left(j) <= URGENT_HOURS && !j.mark).length;
-  // Still to act on: shown to me on ERP or starred, and not marked applied or not interested.
-  const forYou = open.filter((j) => (j.sighted || j.starred) && !j.mark).length;
+  // Still to act on: not applied and not marked not interested.
+  const urgent = closingSoon.filter((j) => left(j) <= URGENT_HOURS && !isApplied(j) && !j.mark).length;
   const stale = !syncedAt || now.getTime() - syncedAt.getTime() > STALE_MINUTES * 60_000;
 
   return (
@@ -48,25 +54,26 @@ export function HomeView({ jobs, notices, newNotices, syncedAt, hasExtension, no
       <HomeTips hasExtension={hasExtension} />
 
       <dl className="pulse">
-        <div className={urgent ? "urgent" : undefined}>
-          <dt>Closing in 24 h</dt>
-          <dd>{urgent}</dd>
+        <div>
+          <dt title="Every job on the board this season">Total jobs</dt>
+          <dd>{jobs.length}</dd>
         </div>
         <div>
-          <dt title="Shown to you on ERP or starred, and not marked applied or not interested">Open for you</dt>
-          <dd>{forYou}</dd>
+          <dt title="Applied on ERP (from your extension) or marked applied here">Applied</dt>
+          <dd>{applied}</dd>
         </div>
         <div>
-          <dt>Open jobs</dt>
+          <dt>Open now</dt>
           <dd>{open.length}</dd>
         </div>
-        <div>
-          <dt title="Posted in the last 24 hours">New notices</dt>
-          <dd>{newNotices}</dd>
+        <div className={urgent ? "urgent" : undefined}>
+          <dt title="Open, not applied, and closing within a day">Closing in 24 h</dt>
+          <dd>{urgent}</dd>
         </div>
       </dl>
 
       <div className="grid-2">
+        <YourSessions days={schedule} jobs={jobs} now={now} />
         <section className="card" aria-labelledby="closing">
           <div className="card-pad">
             <h2 id="closing">Resume uploads closing soon</h2>
@@ -80,7 +87,7 @@ export function HomeView({ jobs, notices, newNotices, syncedAt, hasExtension, no
                       <span className="company">{j.company}</span> <span className="muted">· {j.profile}</span>
                     </span>
                     <span className="small">
-                      {j.mark === "applied" ? (
+                      {isApplied(j) ? (
                         <span className="badge open">Applied</span>
                       ) : (
                         <span className={`badge countdown ${left(j) <= 6 ? "urgent" : "open"}`}>
@@ -102,6 +109,7 @@ export function HomeView({ jobs, notices, newNotices, syncedAt, hasExtension, no
         <section className="card" aria-labelledby="latest">
           <div className="card-pad">
             <h2 id="latest">Latest notices</h2>
+            {newNotices > 0 && <p className="small muted card-note">{newNotices} new in the last 24 hours</p>}
           </div>
           {notices.length ? (
             <ul className="list">

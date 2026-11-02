@@ -272,6 +272,13 @@ class CDCNoticeMonitor {
 
         responseText = await response.text();
 
+        // After a new ERP sign-in the notice grid stays empty until ERP's notice page has been opened.
+        if (SyncCore.classifyErpResponse(responseText) === "empty_grid") {
+          await self.CDCSync.openNoticeBoard();
+          const again = await fetch(apiUrl, SyncCore.ERP_FETCH_INIT);
+          if (again.ok) responseText = await again.text(); // a redirect here keeps the first, empty answer
+        }
+
         if (responseText && responseText.length > 0) {
           break;
         }

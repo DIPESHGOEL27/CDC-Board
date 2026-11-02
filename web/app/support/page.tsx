@@ -48,7 +48,8 @@ export default function SupportPage() {
         <li>
           <b>Reminders for a job you already applied to or don&apos;t want.</b> On the board, open the job and mark it
           Applied or Not interested, and the board stops reminding you about it. The extension&apos;s desktop alerts skip
-          it too (within about 10 minutes), as well as jobs ERP shows as applied.
+          it too (within about 10 minutes). Jobs ERP shows you applied to are marked on their own while the extension&apos;s
+          &quot;Show my applications on the board&quot; is on.
         </li>
         <li>
           <b>Stop sharing.</b> Turn off &quot;Share what I can see&quot; in Settings, or disconnect from the CDC Board.

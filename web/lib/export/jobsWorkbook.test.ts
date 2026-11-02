@@ -23,6 +23,7 @@ const job = (i: number, fields: Record<string, string> = {}): BoardJob => ({
   sighted: true,
   starred: false,
   mark: null,
+  applied: false,
   detail: { formType: "PLACEMENT", designation: "Analyst", description: "Do things", fields },
   listing: {
     cgpaCutoff: "7.0",

@@ -10,6 +10,18 @@ const SyncCore = createRequire(import.meta.url)("../../sync-core.js");
 const read = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 
 describe("extension sync-core", () => {
+  it("lists the board keys of the jobs ERP shows as applied, once each and sorted", () => {
+    const jobs = {
+      a: { year: "2026-2027", comId: "171", jnfId: "3", hasApplied: true },
+      b: { year: "2026-2027", comId: "92", jnfId: "2", hasApplied: true },
+      c: { year: "2026-2027", comId: "50", jnfId: "1", hasApplied: false },
+      dup: { year: "2026-2027", comId: "92", jnfId: "2", hasApplied: true },
+      broken: { year: "", comId: "7", jnfId: "1", hasApplied: true },
+    };
+    expect(SyncCore.appliedJobKeys(jobs)).toEqual(["2026-2027-171-3", "2026-2027-92-2"]);
+    expect(SyncCore.appliedJobKeys(undefined)).toEqual([]);
+  });
+
   it("blanks the application status cell and nothing else", () => {
     // Fixtures already have cell 8 blank; put a student's status back to prove it gets removed.
     const withStatus = read("jobs.xml").replace(/<row\b[^>]*>[\s\S]*?<\/row>/g, (row) => {

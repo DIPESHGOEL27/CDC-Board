@@ -98,6 +98,7 @@ h2 { font-size: 1.05rem; font-weight: 650; }
 /* Surfaces */
 .card { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--shadow); }
 .card-pad { padding: var(--space-4); }
+.card-note { margin: 2px 0 0; }
 .grid-2 { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
 /* Home: four counts in one strip, the number above its label */
 .pulse {
@@ -207,7 +208,7 @@ tr.job:hover td { background: color-mix(in srgb, var(--surface) 70%, var(--paper
   .nav, .topbar-signout { display: none; }
   .more-btn { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; }
   .tabbar {
-    display: grid; grid-template-columns: repeat(4, 1fr);
+    display: grid; grid-template-columns: repeat(5, 1fr);
     position: fixed; inset: auto 0 0 0; z-index: 20;
     padding: 0 var(--space-2) env(safe-area-inset-bottom);
     background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(10px);
@@ -355,6 +356,22 @@ td.detail-cell { padding-left: 68px; } /* lines up with the company column */
 @media (max-width: 640px) {
   .tip { flex-wrap: wrap; }
   .tip > p, .tip-body { flex-basis: calc(100% - 56px); }
+}
+
+/* Placement schedule: the student's own sessions stand out (applied: green; elsewhere at that company: outlined). */
+.schedule { display: grid; gap: var(--space-4); }
+.sessions li { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); gap: 2px var(--space-4); align-items: baseline; }
+.session-time { font-size: 0.85rem; color: var(--ink-2); }
+.session-day { display: block; font-family: var(--font-sans); font-weight: 600; color: var(--ink); }
+.session-tag { grid-column: 2; color: var(--ink-2); }
+.session.applied { background: var(--ok-soft); box-shadow: inset 3px 0 0 var(--ok); }
+.session.applied .session-tag { color: var(--ok); font-weight: 600; }
+.session.other-profile { box-shadow: inset 3px 0 0 var(--rule-strong); }
+.session.eligible .session-tag { color: var(--info); }
+.session.past { opacity: 0.55; }
+@media (max-width: 640px) {
+  .sessions li { grid-template-columns: minmax(0, 1fr); }
+  .session-tag { grid-column: 1; }
 }
 
 /* The student's own mark on a job (applied / not interested) */

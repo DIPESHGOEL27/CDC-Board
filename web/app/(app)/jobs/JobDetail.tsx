@@ -13,8 +13,18 @@ type Props = {
 };
 type Row = [label: string, key: keyof JobSummary];
 
+type MarkProps = { mark: JobMark | null; onMark: (mark: JobMark | null) => void; appliedOnErp: boolean };
+
 /** The student's own note on the job, pressed again to clear. Marked jobs send no more reminders. */
-function MarkButtons({ mark, onMark }: { mark: JobMark | null; onMark: (mark: JobMark | null) => void }) {
+function MarkButtons({ mark, onMark, appliedOnErp }: MarkProps) {
+  if (appliedOnErp) {
+    return (
+      <div className="mark-row">
+        <span className="badge open">Applied on ERP</span>
+        <span className="small muted">No more reminders for this job.</span>
+      </div>
+    );
+  }
   const button = (value: JobMark, label: string) => (
     <button type="button" className="btn ghost mark-btn" aria-pressed={mark === value} onClick={() => onMark(mark === value ? null : value)}>
       {mark === value ? `✓ ${label}` : label}
@@ -104,7 +114,7 @@ export function JobDetail({ job, summary, myDepartment, mark, onMark }: Props) {
   if (!job.detail && !job.listing) {
     return (
       <div className="detail">
-        <MarkButtons mark={mark} onMark={onMark} />
+        <MarkButtons mark={mark} onMark={onMark} appliedOnErp={job.applied} />
         <Documents job={job} />
         <p className="muted small">Details arrive once an eligible contributor&apos;s extension syncs them.</p>
       </div>
@@ -116,7 +126,7 @@ export function JobDetail({ job, summary, myDepartment, mark, onMark }: Props) {
   // The JD gets the wide column; the facts students compare across jobs sit beside it.
   return (
     <div className="detail">
-      <MarkButtons mark={mark} onMark={onMark} />
+      <MarkButtons mark={mark} onMark={onMark} appliedOnErp={job.applied} />
       {summary.eligibility && <p className="eligibility">{summary.eligibility}</p>}
 
       <div className="detail-grid">

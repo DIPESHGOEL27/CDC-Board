@@ -140,7 +140,7 @@ export type JobMark = "applied" | "not_interested";
 
 /**
  * A student's own note on a job, set by hand on the website: applied, or not interested. Private (never shown to
- * other students); used to skip that student's reminders. ERP's application status itself is never uploaded.
+ * other students); used to skip that student's reminders. ERP's own application status is in erpApplications.
  */
 export const jobMarks = pgTable(
   "job_marks",
@@ -151,6 +151,22 @@ export const jobMarks = pgTable(
       .references(() => jobs.jobKey, { onDelete: "cascade" }),
     mark: text("mark").$type<JobMark>().notNull(),
     markedAt: createdNow("marked_at"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.jobKey] })],
+);
+
+/**
+ * The jobs ERP shows a student as applied to, sent by their extension (a setting they can turn off) and replaced
+ * wholesale on each send. Private to that student: it marks the jobs applied for them and skips their reminders.
+ */
+export const erpApplications = pgTable(
+  "erp_applications",
+  {
+    userId: text("user_id").notNull(),
+    jobKey: text("job_key")
+      .notNull()
+      .references(() => jobs.jobKey, { onDelete: "cascade" }),
+    syncedAt: createdNow("synced_at"),
   },
   (t) => [primaryKey({ columns: [t.userId, t.jobKey] })],
 );

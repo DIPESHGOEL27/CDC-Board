@@ -1,0 +1,94 @@
+import type { BoardJob } from "@/lib/board";
+import type { ScheduleEvent } from "./parse";
+
+// Matches CDC's schedule ("[TEST] CAPITAL ONE (Profile: SDE 1)") to the student's jobs on the board, whose names come
+// from ERP ("Capital One Services India Pvt. Ltd.", "Associate - BusinessAnalyst").
+
+export type MatchJob = Pick<BoardJob, "jobKey" | "company" | "profile" | "applied" | "mark" | "sighted">;
+/** applied: a job they applied to (on ERP or marked here); other-profile: applied there, another profile; eligible: shown on their ERP. */
+export type SessionMatch = { level: "applied" | "other-profile" | "eligible" | null; job: MatchJob | null };
+
+const LEGAL_WORDS = new Set(["private", "pvt", "ltd", "limited", "llp", "inc", "incorporated", "co", "corp", "corporation", "company", "india", "the"]);
+// Words that name what a company does rather than who it is: "TREDENCE ANALYTICS" is ERP's "Tredence".
+const GENERIC_WORDS = new Set(["analytics", "technologies", "technology", "solutions", "services", "systems", "labs", "consulting", "group", "global", "international"]);
+const COMPANY_ALIASES: Record<string, string> = { jpmc: "jpmorgan", jpm: "jpmorgan" };
+const PROFILE_ABBREVIATIONS: Record<string, string[]> = {
+  sde: ["software", "development", "engineer"],
+  swe: ["software", "engineer"],
+  mts: ["member", "technical", "staff"],
+  ba: ["business", "analyst"],
+  ds: ["data", "scientist"],
+  get: ["graduate", "engineer", "trainee"],
+  apm: ["associate", "product", "manager"],
+  pm: ["product", "manager"],
+  ml: ["machine", "learning"],
+};
+// "SDE Test 2" is the second test for the SDE profile, not another profile.
+const PROFILE_FILLER = new Set(["profile", "profiles", "test", "role", "of", "the", "and", "for", "in", "ii", "iii"]);
+
+const words = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(" ")
+    .filter(Boolean);
+// "insights" → "insight"; "business" stays.
+const singular = (word: string) => (word.length > 3 ? word.replace(/([^s])s$/, "$1") : word);
+function companyWords(name: string): string[] {
+  const named = words(name).filter((w) => !LEGAL_WORDS.has(w)).map((w) => COMPANY_ALIASES[w] ?? w);
+  const distinctive = named.filter((w) => !GENERIC_WORDS.has(w));
+  return distinctive.length ? distinctive : named;
+}
+
+/** CDC's name starts the company's ("INDUS INSIGHT", "Indus Insights"), or does once spaces go ("CARS 24", "Cars24"). */
+function startsName(short: string[], long: string[]): boolean {
+  if (short.length <= long.length && short.every((w, i) => singular(w) === singular(long[i]))) return true;
+  const joined = short.join("");
+  let prefix = "";
+  for (const w of long) {
+    prefix += w;
+    if (prefix === joined) return true;
+    if (prefix.length > joined.length) return false;
+  }
+  return false;
+}
+
+export function sameCompany(scheduleName: string, company: string): boolean {
+  const a = companyWords(scheduleName);
+  const b = companyWords(company);
+  // Only that way round: "ITC INFOTECH" in the schedule isn't a job at "ITC Limited".
+  return a.length > 0 && b.length > 0 && startsName(a, b);
+}
+
+const profileWords = (text: string) =>
+  words(text)
+    .flatMap((w) => PROFILE_ABBREVIATIONS[w] ?? [w])
+    .filter((w) => !PROFILE_FILLER.has(w) && !/^\d+$/.test(w))
+    .map(singular);
+
+/**
+ * Every word of CDC's profile is in the job's (after expanding abbreviations), or, for a profile of several words,
+ * in it once spaces go ("Business Analyst" in "BusinessAnalyst"; a lone "AI" is never looked for inside words).
+ */
+export function sameProfile(scheduleProfile: string, jobProfile: string): boolean {
+  const want = profileWords(scheduleProfile);
+  if (!want.length) return true;
+  const have = profileWords(jobProfile);
+  return want.every((w) => have.includes(w)) || (want.length > 1 && have.join("").includes(want.join("")));
+}
+
+/** How a schedule session relates to the student's jobs, most relevant first. */
+export function matchSession(session: ScheduleEvent, jobs: MatchJob[]): SessionMatch {
+  const atCompany = jobs.filter((j) => j.mark !== "not_interested" && sameCompany(session.company, j.company));
+  // A company's talk (PPT) is for every profile.
+  const fits = (j: MatchJob) =>
+    session.kind === "ppt" || session.allProfiles || !session.profile || sameProfile(session.profile, j.profile);
+  const applied = atCompany.filter((j) => j.applied || j.mark === "applied");
+  const appliedHere = applied.find(fits);
+  if (appliedHere) return { level: "applied", job: appliedHere };
+  if (applied.length) return { level: "other-profile", job: applied[0] };
+  const shown = atCompany.find((j) => j.sighted && fits(j));
+  return shown ? { level: "eligible", job: shown } : { level: null, job: null };
+}

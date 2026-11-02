@@ -1,6 +1,6 @@
 import { and, count, desc, eq, gt, ilike, or, type SQL } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
-import { jobDetails, jobListingPages, jobMarks, jobSightings, jobStars, jobs, notices, syncState, type JobMark } from "@/lib/db/schema";
+import { erpApplications, jobDetails, jobListingPages, jobMarks, jobSightings, jobStars, jobs, notices, syncState, type JobMark } from "@/lib/db/schema";
 import { jobDocuments, noticeAttachmentUrl, type JobDocument } from "@/lib/erp/documents";
 import { noticeDisplayText } from "@/lib/text/format";
 
@@ -34,6 +34,8 @@ export type BoardJob = {
   starred: boolean;
   /** This student's own mark: applied, or not interested (set on the website). */
   mark: JobMark | null;
+  /** ERP shows this student applied (sent by their extension; private to them). */
+  applied: boolean;
   detail: { formType: string; designation: string; description: string; fields: Record<string, string> } | null;
   /** From ERP's listing page (TPJNFView): CGPA cut-off, bond, full JD and allowed departments. */
   listing: {
@@ -47,7 +49,7 @@ export type BoardJob = {
 
 /** Every job with details, plus whether this user's extension has seen it, they starred it, and their mark on it. */
 export async function listJobs(db: Db, userId: string, now = new Date()): Promise<BoardJob[]> {
-  const [rows, mySightings, myStars, myMarks] = await Promise.all([
+  const [rows, mySightings, myStars, myMarks, myApplications] = await Promise.all([
     db
       .select()
       .from(jobs)
@@ -57,10 +59,12 @@ export async function listJobs(db: Db, userId: string, now = new Date()): Promis
     db.select({ jobKey: jobSightings.jobKey }).from(jobSightings).where(eq(jobSightings.userId, userId)),
     db.select({ jobKey: jobStars.jobKey }).from(jobStars).where(eq(jobStars.userId, userId)),
     db.select({ jobKey: jobMarks.jobKey, mark: jobMarks.mark }).from(jobMarks).where(eq(jobMarks.userId, userId)),
+    db.select({ jobKey: erpApplications.jobKey }).from(erpApplications).where(eq(erpApplications.userId, userId)),
   ]);
   const sighted = new Set(mySightings.map((s) => s.jobKey));
   const starred = new Set(myStars.map((s) => s.jobKey));
   const marks = new Map(myMarks.map((m) => [m.jobKey, m.mark]));
+  const applied = new Set(myApplications.map((a) => a.jobKey));
 
   return rows.map(({ jobs: j, job_details: d, job_listing_pages: l }) => ({
     jobKey: j.jobKey,
@@ -82,6 +86,7 @@ export async function listJobs(db: Db, userId: string, now = new Date()): Promis
     sighted: sighted.has(j.jobKey),
     starred: starred.has(j.jobKey),
     mark: marks.get(j.jobKey) ?? null,
+    applied: applied.has(j.jobKey),
     detail: d ? { formType: d.formType, designation: d.designation, description: d.description, fields: d.fields } : null,
     listing: l
       ? {
@@ -155,6 +160,26 @@ export async function countNewNotices(db: Db, since: Date): Promise<number> {
     .from(notices)
     .where(and(gt(notices.firstSeenAt, since), gt(notices.noticeAt, since)));
   return n;
+}
+
+const SCHEDULE_DAYS = 21;
+
+/**
+ * Notices from the last three weeks that look like CDC's placement schedule ("[TEST] …", "[PPT] …"), with their
+ * text: the notice page's (line breaks kept) when synced, else the grid's one-line copy.
+ */
+export async function listScheduleNotices(db: Db, now = new Date()): Promise<{ noticeAt: Date | null; text: string }[]> {
+  const since = new Date(now.getTime() - SCHEDULE_DAYS * 24 * 60 * 60 * 1000);
+  const looksLikeSchedule = or(
+    ilike(notices.category, "%schedule%"),
+    ilike(notices.content, "%[TEST]%"),
+    ilike(notices.content, "%[PPT%"),
+  );
+  const rows = await db
+    .select({ noticeAt: notices.noticeAt, content: notices.content, body: notices.body })
+    .from(notices)
+    .where(and(gt(notices.noticeAt, since), looksLikeSchedule));
+  return rows.map((r) => ({ noticeAt: r.noticeAt, text: r.body || r.content }));
 }
 
 export async function noticeFilterOptions(db: Db) {

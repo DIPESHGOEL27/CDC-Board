@@ -17,6 +17,7 @@
   const LOCAL_JOBS_STALE_MS = 30 * 60 * 1000;
   const DEADLINE_ALARM = "cdc-deadlines";
   const MAX_DEADLINE_ALERTS = 5; // per check, most urgent first, so a first run doesn't flood the screen
+  const APPLIED_RESEND_MS = 24 * 60 * 60 * 1000; // the applied list is sent when it changes, and at least daily
   const VERSION = chrome.runtime.getManifest().version;
 
   const gridUrl = (id) =>
@@ -26,6 +27,24 @@
   async function getState() {
     const { [STATE_KEY]: state = {} } = await chrome.storage.local.get(STATE_KEY);
     return { contributor: true, contributions: 0, ...state };
+  }
+
+  // "Show my applications on the board" ({ share, deletePending, hash, sentAt }) lives outside the sync state: the
+  // cycle rewrites that whole object, so a write it started earlier could switch the setting back on.
+  const APPLIED_KEY = "appliedSync";
+  async function getApplied() {
+    const { [APPLIED_KEY]: applied = {} } = await chrome.storage.local.get(APPLIED_KEY);
+    return { share: true, ...applied };
+  }
+  async function setApplied(patch) {
+    await chrome.storage.local.set({ [APPLIED_KEY]: { ...(await getApplied()), ...patch } });
+  }
+  // Sends, the setting's changes and disconnecting run one at a time, in order: no send can land after a delete.
+  let appliedQueue = Promise.resolve();
+  function inAppliedQueue(task) {
+    const run = appliedQueue.then(task, task);
+    appliedQueue = run.catch(() => {});
+    return run;
   }
 
   async function setState(patch) {
@@ -114,36 +133,46 @@
     return job ? job.rollNo || job.rollno : "";
   }
 
-  /**
-   * ERP fills the job grid (query 37) only after the CDC job page has been opened in the session, so open it
-   * (without following any redirect) and ask again.
-   */
-  async function fetchJobsGridAfterOpeningJobPage() {
+  // ERP fills a CDC grid only after its page has been opened in the session: after each new sign-in it answers an
+  // empty grid until then. Query 37 is the job list (TPStudent.jsp), 54 the notice board (Notice.jsp).
+  const GRIDS = {
+    37: { page: "TPStudent.jsp", kind: "jobs_grid" },
+    54: { page: "Notice.jsp", kind: "notices_grid" },
+  };
+
+  /** Opens a grid's ERP page (never following a redirect), from the service worker or else from ERP tabs. */
+  async function openGridPage(id, { fromTabs = true } = {}) {
+    const url = `${ERP}/${GRIDS[id].page}`;
     try {
-      await fetch(`${ERP}/TPStudent.jsp`, SyncCore.ERP_FETCH_INIT);
+      await fetch(url, SyncCore.ERP_FETCH_INIT);
     } catch (err) {
-      console.warn("CDC sync: couldn't open the CDC job page", err);
+      console.warn(`CDC sync: couldn't open ${GRIDS[id].page}`, err);
     }
-    const grid = await fetchErp(gridUrl(37));
-    if (grid.kind === "jobs_grid") return grid;
-    // The service worker may not share the tab's ERP session: open the job page from an ERP tab instead.
+    if (!fromTabs) return;
+    // The service worker may not share the tab's ERP session: open the page from the ERP tabs too.
     const tabs = await chrome.tabs.query({ url: "https://erp.iitkgp.ac.in/*" });
     for (const tab of tabs) {
-      try {
-        await chrome.scripting.executeScript({
+      await chrome.scripting
+        .executeScript({
           target: { tabId: tab.id },
           func: async (u) => {
             await fetch(u, { credentials: "include", redirect: "manual" });
           },
-          args: [`${ERP}/TPStudent.jsp`],
-        });
-        const again = await fetchErp(gridUrl(37));
-        if (again.kind === "jobs_grid") return again;
-      } catch (err) {
-        console.warn("CDC sync: couldn't open the CDC job page in a tab", err);
-      }
+          args: [url],
+        })
+        .catch((err) => console.warn(`CDC sync: couldn't open ${GRIDS[id].page} in a tab`, err));
     }
-    return grid;
+  }
+
+  /** A grid, opening its ERP page first when ERP answers it empty. */
+  async function fetchGridAfterOpeningPage(id) {
+    const { kind } = GRIDS[id];
+    await openGridPage(id, { fromTabs: false });
+    const grid = await fetchErp(gridUrl(id));
+    if (grid.kind === kind) return grid;
+    await openGridPage(id);
+    const again = await fetchErp(gridUrl(id));
+    return again.kind === kind ? again : grid;
   }
 
   /** Pages that failed here recently, per store ("listingSkips", "noticeSkips"): { id: skippedAt }, a day at most. */
@@ -164,7 +193,51 @@
     const { jobs = {}, jobsCache = {} } = await chrome.storage.local.get(["jobs", "jobsCache"]);
     await chrome.storage.local.set({ jobs: mergeJobs(jobs, fresh), jobsCache: mergeJobs(jobsCache, fresh), lastJobUpdate: Date.now() });
     await checkDeadlineAlerts();
+    await sendAppliedJobs().catch((err) => console.warn("CDC sync: couldn't send the applied list", err));
   }
+
+  /**
+   * The jobs ERP shows this student applied to, sent to their own board account (unless they turned off "Show my
+   * applications on the board"), so the board marks them applied, skips their reminders and highlights their tests.
+   */
+  async function sendAppliedNow({ force = false } = {}) {
+    const [state, applied] = await Promise.all([getState(), getApplied()]);
+    if (!state.apiKey) return;
+    if (!applied.share) {
+      if (applied.deletePending) await deleteAppliedOnBoard();
+      return;
+    }
+    const { jobs = {} } = await chrome.storage.local.get("jobs");
+    if (!Object.keys(jobs).length) return; // nothing read from ERP yet: don't clear the board's copy
+    const keys = SyncCore.appliedJobKeys(jobs);
+    const hash = await SyncCore.sha256Hex(keys.join(","));
+    if (!force && hash === applied.hash && Date.now() - (applied.sentAt || 0) < APPLIED_RESEND_MS) return;
+    const { ok, data } = await api("/api/sync/applied", {
+      method: "PUT",
+      body: JSON.stringify({ jobKeys: keys }),
+      headers: { "Content-Type": "application/json" },
+    });
+    // Jobs the board hasn't seen yet are dropped there: send again next time rather than a day later.
+    if (ok) await setApplied({ hash: data.stored === keys.length ? hash : null, sentAt: Date.now() });
+  }
+
+  /** True once the board has deleted the list; otherwise it stays owed and the next sync tries again. */
+  async function deleteAppliedOnBoard() {
+    const { ok } = await api("/api/sync/applied", { method: "DELETE" });
+    await setApplied({ deletePending: !ok, hash: null });
+    return ok;
+  }
+
+  const sendAppliedJobs = (options) => inAppliedQueue(() => sendAppliedNow(options));
+
+  const setShareApplied = (enabled) =>
+    inAppliedQueue(async () => {
+      await setApplied({ share: enabled, hash: null, deletePending: !enabled });
+      if (enabled) return sendAppliedNow({ force: true });
+      if (!(await deleteAppliedOnBoard())) {
+        throw new Error("Couldn't reach the CDC Board. Your applications will be removed on the next sync.");
+      }
+    });
 
   async function localJobsStale() {
     const { lastJobUpdate = 0 } = await chrome.storage.local.get("lastJobUpdate");
@@ -203,16 +276,18 @@
    * While connected: the board's latest notices for the popup (ERP's own notice list isn't read then), and the jobs
    * the student marked applied or not interested on the board, which the desktop deadline alerts skip.
    */
-  async function refreshBoardNotices() {
+  async function refreshBoardNotices({ force = false } = {}) {
     const state = await getState();
-    if (!state.apiKey || Date.now() - (state.boardNoticesAt || 0) < BOARD_NOTICES_EVERY_MS) return;
+    if (!state.apiKey || (!force && Date.now() - (state.boardNoticesAt || 0) < BOARD_NOTICES_EVERY_MS)) return;
     await setState({ boardNoticesAt: Date.now() });
     const [notices, marks] = await Promise.all([api("/api/board/notices?limit=30"), api("/api/board/marks")]);
     if (marks.ok && marks.data.marks && typeof marks.data.marks === "object") {
       await chrome.storage.local.set({ boardMarks: { at: Date.now(), marks: marks.data.marks } });
     }
     if (!notices.ok || !Array.isArray(notices.data.items)) return;
-    await chrome.storage.local.set({ boardNotices: { at: Date.now(), items: notices.data.items.map(SyncCore.boardNoticeToLocal) } });
+    // updatedAt: when the board last took ERP's notice list, so the popup can say when that's old.
+    const items = notices.data.items.map(SyncCore.boardNoticeToLocal);
+    await chrome.storage.local.set({ boardNotices: { at: Date.now(), updatedAt: notices.data.updatedAt || null, items } });
   }
 
   /**
@@ -234,12 +309,15 @@
       return "board";
     }
     if (await erpSignInOpen()) return "skip";
-    if (!connected || (await localJobsStale())) {
-      let grid = await fetchErp(gridUrl(37));
-      if (grid.kind === "empty_grid" && (await localJobsStale())) grid = await fetchJobsGridAfterOpeningJobPage();
-      if (grid.kind === "jobs_grid") await refreshLocalJobs(grid.text);
-    }
+    if (!connected || (await localJobsStale())) await refreshLocalFromErp({ openPage: await localJobsStale() });
     return connected ? "board" : "local";
+  }
+
+  /** This browser's own job list from ERP; openPage opens ERP's job page first if ERP answers the list empty. */
+  async function refreshLocalFromErp({ openPage = true } = {}) {
+    let grid = await fetchErp(gridUrl(37));
+    if (grid.kind === "empty_grid" && openPage) grid = await fetchGridAfterOpeningPage(37);
+    if (grid.kind === "jobs_grid") await refreshLocalJobs(grid.text);
   }
 
   let cycleInFlight = null;
@@ -270,7 +348,10 @@
 
       let contributed = 0;
       if (plan.notices?.granted) {
-        const notices = await fetchErp(gridUrl(54));
+        let notices = await fetchErp(gridUrl(54));
+        if (notices.kind === "empty_grid") notices = await fetchGridAfterOpeningPage(54);
+        // For Troubleshooting: what ERP answered last time this browser read the notice board for everyone.
+        await setState({ lastNoticeGrid: { at: Date.now(), kind: notices.kind } });
         if (notices.kind === "notices_grid") {
           const text = SyncCore.redactNoticesXml(notices.text);
           const { ok } = await syncOrUnchanged("notices", text, plan.notices.contentHash, { "X-Lease-Id": plan.notices.leaseId }, plan.notices.leaseId);
@@ -282,7 +363,7 @@
       // list, or when this browser's own list (for the popup and deadline alerts) is half an hour old.
       const grid =
         jobsGrid.kind === "empty_grid" && (plan.jobs?.due || (await localJobsStale()))
-          ? await fetchJobsGridAfterOpeningJobPage()
+          ? await fetchGridAfterOpeningPage(37)
           : jobsGrid;
       if (grid.kind === "jobs_grid") {
         await refreshLocalJobs(grid.text).catch((err) => console.warn("CDC sync: couldn't update this browser's job list", err));
@@ -398,6 +479,7 @@
     const key = new URLSearchParams(new URL(responseUrl).hash.slice(1)).get("key");
     if (!key) throw new Error("The board did not return a key");
     await setState({ apiKey: key, contributor: true, nextCheckinAt: 0, lastResult: "Connected" });
+    await setApplied({ hash: null }); // a new connection gets the applied list again
     await chrome.alarms.create(ALARM, { periodInMinutes: 1 });
     const pushOk = await subscribePush();
     runCycle();
@@ -405,11 +487,15 @@
   }
 
   async function disconnect() {
-    try {
-      await api("/api/extension/revoke", { method: "POST" });
-    } catch (err) {
-      console.warn("CDC sync: could not revoke the key on the board", err);
-    }
+    // Revoking the key also deletes the applied list on the board; queued so no send is still on its way.
+    await inAppliedQueue(async () => {
+      try {
+        await api("/api/extension/revoke", { method: "POST" });
+      } catch (err) {
+        console.warn("CDC sync: could not revoke the key on the board", err);
+      }
+      await setApplied({ hash: null });
+    });
     await chrome.alarms.clear(ALARM);
     await setState({ apiKey: null, lastResult: "Disconnected" });
     const sub = await self.registration?.pushManager?.getSubscription();
@@ -486,19 +572,28 @@
 
   chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
     const handlers = {
-      cdcSyncStatus: async () => ({ ...(await getState()), apiKey: undefined, connected: Boolean((await getState()).apiKey), siteUrl }),
+      cdcSyncStatus: async () => {
+        const [state, applied] = await Promise.all([getState(), getApplied()]);
+        return { ...state, apiKey: undefined, connected: Boolean(state.apiKey), shareApplied: applied.share, siteUrl };
+      },
       cdcSyncConnect: connect,
       cdcSyncDisconnect: disconnect,
       cdcSyncSetContributor: async () => setState({ contributor: Boolean(request.enabled) }),
+      cdcSyncSetShareApplied: async () => setShareApplied(Boolean(request.enabled)),
+      // The popup's refresh button: read ERP and sync now, then reload the board's notices and marks.
       cdcSyncRunNow: async () => {
         // Say why nothing ran instead of repeating an older result.
         const state = await getState();
         if (!state.apiKey) return { lastResult: "Not connected to the CDC Board." };
-        if (!state.contributor) return { lastResult: "Sharing is off, so nothing was synced." };
         if (await erpSignInOpen()) return { lastResult: "Paused while you sign in to ERP." };
-        await setState({ nextCheckinAt: 0 });
-        await runCycle();
-        return getState().then((s) => ({ lastResult: s.lastResult }));
+        if (state.contributor) {
+          await setState({ nextCheckinAt: 0, noSessionStreak: 0 });
+          await runCycle();
+        } else {
+          await refreshLocalFromErp(); // not sharing: still bring this browser's job list up to date
+        }
+        await refreshBoardNotices({ force: true });
+        return getState().then((s) => ({ lastResult: state.contributor ? s.lastResult : "Board notices reloaded." }));
       },
     };
     const handler = handlers[request?.action];
@@ -509,5 +604,5 @@
     return true;
   });
 
-  self.CDCSync = { shouldSkipLocalPolling, runCycle, onErpPageLoaded };
+  self.CDCSync = { shouldSkipLocalPolling, runCycle, onErpPageLoaded, openNoticeBoard: () => openGridPage(54) };
 })();

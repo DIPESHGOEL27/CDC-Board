@@ -112,6 +112,8 @@ export function JobsTable({ jobs, focusKey }: Props) {
     () => new Map(jobs.map((j) => [j.jobKey, summarizeJob(j, myDepartment)])),
     [jobs, myDepartment],
   );
+  // Applied on ERP (from the student's extension) or marked applied here.
+  const isApplied = (j: BoardJob) => j.applied || marks.get(j.jobKey) === "applied";
   const allowedForMe = (j: BoardJob) => summaries.get(j.jobKey)?.eligibility.startsWith("Allowed for") ?? false;
 
   const now = new Date();
@@ -122,6 +124,8 @@ export function JobsTable({ jobs, focusKey }: Props) {
       if (status === "soon") {
         const left = hoursLeft(j.resumeEnd, now);
         if (j.status !== "open" || left == null || left > SOON_HOURS) return false;
+      } else if (status === "applied") {
+        if (!isApplied(j)) return false;
       } else if (status !== "all" && j.status !== status) return false;
       if (mineOnly && !j.sighted && !starred.has(j.jobKey)) return false;
       if (!showNotInterested && marks.get(j.jobKey) === "not_interested") return false;
@@ -208,6 +212,7 @@ export function JobsTable({ jobs, focusKey }: Props) {
             <option value="soon">Closing ≤ 48 h</option>
             <option value="upcoming">Upcoming</option>
             <option value="closed">Closed</option>
+            <option value="applied">Applied</option>
           </select>
           <select aria-label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
             <option value="">All currencies</option>
@@ -309,10 +314,10 @@ export function JobsTable({ jobs, focusKey }: Props) {
                   </td>
                   <td>
                     <div className="company">{j.company}</div>
-                    {marks.get(j.jobKey) && (
-                      <span className={`badge ${marks.get(j.jobKey) === "applied" ? "open" : "closed"}`}>
-                        {marks.get(j.jobKey) === "applied" ? "Applied" : "Not interested"}
-                      </span>
+                    {isApplied(j) ? (
+                      <span className="badge open">Applied</span>
+                    ) : (
+                      marks.get(j.jobKey) === "not_interested" && <span className="badge closed">Not interested</span>
                     )}
                     <div className="small">
                       {j.verified ? (
@@ -350,7 +355,7 @@ export function JobsTable({ jobs, focusKey }: Props) {
                     <div className="muted">→ {formatIst(j.resumeEnd)}</div>
                   </td>
                   <td>
-                    <StatusBadge job={j} applied={marks.get(j.jobKey) === "applied"} />
+                    <StatusBadge job={j} applied={isApplied(j)} />
                   </td>
                   <td>
                     <button
