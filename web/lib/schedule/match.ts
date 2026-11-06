@@ -67,9 +67,13 @@ export function sameCompany(scheduleName: string, company: string): boolean {
  * generic words aside): "ITC LIMITED" is "ITC Limited", never "ITC Infotech India Limited".
  */
 export function sameCompanyName(a: string, b: string): boolean {
-  const name = (s: string) => companyWords(s).filter((w) => w !== "and").map(singular).join("");
-  const x = name(a);
-  return x.length > 0 && x === name(b);
+  const x = companyNameKey(a);
+  return x.length > 0 && x === companyNameKey(b);
+}
+
+/** The name sameCompanyName compares: "NAVI TECHNOLOGIES PVT LTD" and "Navi" are both "navi". */
+export function companyNameKey(name: string): string {
+  return companyWords(name).filter((w) => w !== "and").map(singular).join("");
 }
 
 const profileWords = (text: string) =>

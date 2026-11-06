@@ -23,9 +23,9 @@ export default async function BoardPage() {
     db.select({ n: count() }).from(apikey).where(eq(apikey.referenceId, user.id)),
     listScheduleNotices(db, now),
     listActionNotices(db, now),
-    db.select({ key: actionDone.actionKey }).from(actionDone).where(eq(actionDone.userId, user.id)),
+    db.select({ key: actionDone.actionKey, at: actionDone.doneAt }).from(actionDone).where(eq(actionDone.userId, user.id)),
   ]);
-  const todos = buildTodos(extractActions(actionNotices), jobs, new Set(ticked.map((t) => t.key)), now);
+  const todos = buildTodos(extractActions(actionNotices), jobs, new Map(ticked.map((t) => [t.key, t.at])), now);
 
   return (
     <HomeView

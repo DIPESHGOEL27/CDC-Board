@@ -4,6 +4,8 @@
 //
 // Notice text comes from students' uploads: it is capped and every pattern has fixed-size repeats.
 
+import { companyNameKey } from "@/lib/schedule/match";
+
 export type ActionNotice = {
   noticeKey: string;
   company: string;
@@ -45,7 +47,6 @@ const ASK_REACH = 300;
 // What an extension notice without a link moves: forms ("the survey form … extended") or portals ("CV submission …").
 const MOVES_FORMS = /\b(form|forms|link|registration|survey)\b/i;
 const MOVES_PORTALS = /\b(portal|cv|application|apply)\b/i;
-const LEGAL_WORDS = new Set(["private", "pvt", "ltd", "limited", "llp", "inc", "co", "corp", "corporation", "company", "india", "the"]);
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MONTH = "(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]{0,6}\\.?";
@@ -62,15 +63,6 @@ const NEAR_CUE = /\b(by|to)\s{0,3}(?:\d{1,2}(?:[:.]\d{2})?\s{0,2}[AP]\.?\s?M\.?,
 const CUE_REACH = 60;
 const TIME_REACH = 25; // characters around a date in which its time is written
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-
-const companyKey = (company: string) =>
-  company
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim()
-    .split(" ")
-    .filter((w) => w && !LEGAL_WORDS.has(w))
-    .join(" ");
 
 /**
  * The time written next to a date, within its sentence: after it ("6th Nov 2026, 8:00 PM") or else before it
@@ -165,7 +157,8 @@ export function extractActions(notices: ActionNotice[]): NoticeAction[] {
   for (const n of oldestFirst) {
     const text = n.text.slice(0, MAX_TEXT);
     const deadline = findDeadline(text, n.noticeAt ?? undefined);
-    const company = companyKey(n.company);
+    // The same key for every spelling the board counts as one company, so a form never shows up twice.
+    const company = companyNameKey(n.company);
     const found = links(text);
     for (const link of found) {
       const key = `${company}|${link.key}`;

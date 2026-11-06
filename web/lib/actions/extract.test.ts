@@ -94,6 +94,13 @@ describe("extractActions", () => {
     expect(action).toMatchObject({ deadline: ist("2026-11-06 10:00"), extended: true, noticeKey: "2026-2027-102" });
   });
 
+  it("treats one link from notices that spell the company differently as one to-do", () => {
+    // Two copies of the same form are how a student ends up filling it twice.
+    const form = (company: string, noticeKey: string) =>
+      notice({ company, noticeKey, text: "All applicants must fill the form: https://forms.gle/navi1 Deadline: 6th November 2026, 8:00 PM" });
+    expect(extractActions([form("NAVI", "n1"), form("NAVI TECHNOLOGIES PVT LTD", "n2")])).toHaveLength(1);
+  });
+
   it("keeps a CV extension from moving a form's deadline", () => {
     const cv = notice({
       noticeKey: "2026-2027-103",

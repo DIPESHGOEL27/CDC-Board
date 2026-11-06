@@ -1,8 +1,18 @@
+import type { Todo } from "@/lib/actions/todos";
 import type { BoardJob } from "@/lib/board";
 import type { JobMark } from "@/lib/db/schema";
 import type { JobSummary } from "@/lib/jobs/summary";
 // Job text comes from one contributor's upload, so web addresses in it stay plain text (never links).
 import { unwrapLines } from "@/lib/text/format";
+import { FormRow } from "../FormRow";
+
+/** The forms CDC's notices asked for at this company, with the student's ticks. */
+export type FormChecklist = {
+  items: Todo[];
+  done: Map<string, string>;
+  onDone: (key: string, done: boolean) => void;
+  now: number;
+};
 
 type Props = {
   job: BoardJob;
@@ -10,7 +20,34 @@ type Props = {
   myDepartment: string;
   mark: JobMark | null;
   onMark: (mark: JobMark | null) => void;
+  forms: FormChecklist;
 };
+
+/** Every form and portal for the company, closed ones too, so a forgotten form shows up before it's filled twice. */
+function Checklist({ items, done, onDone, now }: FormChecklist) {
+  if (!items.length) return null;
+  const ticked = items.filter((t) => done.has(t.key)).length;
+  return (
+    <section className="checklist">
+      <h3>
+        Forms for this company · {ticked} of {items.length} done
+      </h3>
+      <ul className="list">
+        {items.map((t) => (
+          <FormRow
+            key={t.key}
+            todo={t}
+            doneWhen={done.get(t.key)}
+            now={now}
+            onDone={(v) => onDone(t.key, v)}
+            showCompany={false}
+          />
+        ))}
+      </ul>
+      <p className="small muted">From CDC&apos;s notices. Tick each one once you&apos;ve filled it; ticked forms get no reminders.</p>
+    </section>
+  );
+}
 type Row = [label: string, key: keyof JobSummary];
 
 type MarkProps = { mark: JobMark | null; onMark: (mark: JobMark | null) => void; appliedOnErp: boolean };
@@ -110,11 +147,12 @@ function Description({ job, summary }: { job: BoardJob; summary: JobSummary }) {
   );
 }
 
-export function JobDetail({ job, summary, myDepartment, mark, onMark }: Props) {
+export function JobDetail({ job, summary, myDepartment, mark, onMark, forms }: Props) {
   if (!job.detail && !job.listing) {
     return (
       <div className="detail">
         <MarkButtons mark={mark} onMark={onMark} appliedOnErp={job.applied} />
+        <Checklist {...forms} />
         <Documents job={job} />
         <p className="muted small">Details arrive once an eligible contributor&apos;s extension syncs them.</p>
       </div>
@@ -127,6 +165,7 @@ export function JobDetail({ job, summary, myDepartment, mark, onMark }: Props) {
   return (
     <div className="detail">
       <MarkButtons mark={mark} onMark={onMark} appliedOnErp={job.applied} />
+      <Checklist {...forms} />
       {summary.eligibility && <p className="eligibility">{summary.eligibility}</p>}
 
       <div className="detail-grid">

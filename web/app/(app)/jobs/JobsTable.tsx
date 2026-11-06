@@ -1,16 +1,27 @@
 "use client";
 
 import { type MouseEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { isToFill, type Todo } from "@/lib/actions/todos";
 import type { BoardJob } from "@/lib/board";
 import type { JobMark } from "@/lib/db/schema";
 import { formatCtc, formatDuration, formatIst, hoursLeft } from "@/lib/format";
 import { departmentOptions, summarizeJob, type JobSummary } from "@/lib/jobs/summary";
+import { useDoneMarks } from "../useDoneMarks";
+import { useNow } from "../useNow";
 import { JobDetail } from "./JobDetail";
 
-type Props = { jobs: BoardJob[]; focusKey: string | null };
+type Props = {
+  jobs: BoardJob[];
+  /** Each job's forms from CDC's notices (lib/actions/todos.ts buildChecklists). */
+  forms: Record<string, Todo[]>;
+  now: string;
+  focusKey: string | null;
+};
 type Sort = "endDesc" | "endAsc" | "ctc" | "company";
 
 const SOON_HOURS = 48;
+const FORM_URGENT_HOURS = 6;
+const NO_FORMS: Todo[] = [];
 const DEPARTMENT_KEY = "cdc.myDepartment"; // kept in this browser only
 const DEPARTMENT_EVENT = "cdc:department";
 let memoryDepartment = ""; // used when the browser blocks storage
@@ -79,6 +90,20 @@ function StatusBadge({ job, applied }: { job: BoardJob; applied: boolean }) {
   return <span className={`badge ${job.status}`}>{job.status}</span>;
 }
 
+/** "Forms 1/2" under the company: red while one closes within hours, green once all are ticked. */
+function FormsBadge({ items, done, now }: { items: Todo[]; done: Map<string, string>; now: number }) {
+  if (!items.length) return null;
+  const ticked = items.filter((t) => done.has(t.key)).length;
+  const toFill = items.filter((t) => isToFill(t, done.has(t.key), now));
+  const soon = toFill.some((t) => t.deadline && new Date(t.deadline).getTime() - now <= FORM_URGENT_HOURS * 3_600_000);
+  const tone = ticked === items.length ? "open" : soon ? "urgent" : toFill.length ? "upcoming" : "closed";
+  return (
+    <span className={`badge ${tone}`} title={`${ticked} of ${items.length} forms for this company ticked off`}>
+      Forms {ticked}/{items.length}
+    </span>
+  );
+}
+
 /** One line of what the student checks first: cut-off, test, resume shortlisting. */
 function SelectionLine({ summary }: { summary: JobSummary }) {
   const parts = [
@@ -89,7 +114,7 @@ function SelectionLine({ summary }: { summary: JobSummary }) {
   return parts.length ? <>{parts.join(" · ")}</> : <span className="muted">—</span>;
 }
 
-export function JobsTable({ jobs, focusKey }: Props) {
+export function JobsTable({ jobs, forms, now: renderedAt, focusKey }: Props) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [mineOnly, setMineOnly] = useState(false);
@@ -105,6 +130,13 @@ export function JobsTable({ jobs, focusKey }: Props) {
   );
   const [showNotInterested, setShowNotInterested] = useState(false);
   const notInterested = [...marks.values()].filter((m) => m === "not_interested").length;
+  // Forms are shared by a company's jobs, so one tick shows on all of them.
+  const { done: formsDone, toggle: toggleFormDone } = useDoneMarks(
+    Object.values(forms).flatMap((items) => items.flatMap((t) => (t.doneWhen ? [[t.key, t.doneWhen] as [string, string]] : []))),
+  );
+  const formsAt = useNow(renderedAt);
+  const formsOf = (j: BoardJob) => forms[j.jobKey] ?? NO_FORMS;
+  const hasFormToFill = (j: BoardJob) => formsOf(j).some((t) => isToFill(t, formsDone.has(t.key), formsAt));
 
   const currencies = useMemo(() => [...new Set(jobs.map((j) => j.currency).filter(Boolean))].sort(), [jobs]);
   const departments = useMemo(() => departmentOptions(jobs), [jobs]);
@@ -126,6 +158,9 @@ export function JobsTable({ jobs, focusKey }: Props) {
         if (j.status !== "open" || left == null || left > SOON_HOURS) return false;
       } else if (status === "applied") {
         if (!isApplied(j)) return false;
+      } else if (status === "forms") {
+        // An open row stays while its last form is ticked, so a slip can be undone where it happened.
+        if (!hasFormToFill(j) && !(expanded.has(j.jobKey) && formsOf(j).length)) return false;
       } else if (status !== "all" && j.status !== status) return false;
       if (mineOnly && !j.sighted && !starred.has(j.jobKey)) return false;
       if (!showNotInterested && marks.get(j.jobKey) === "not_interested") return false;
@@ -213,6 +248,7 @@ export function JobsTable({ jobs, focusKey }: Props) {
             <option value="upcoming">Upcoming</option>
             <option value="closed">Closed</option>
             <option value="applied">Applied</option>
+            <option value="forms">Forms to fill</option>
           </select>
           <select aria-label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
             <option value="">All currencies</option>
@@ -318,7 +354,8 @@ export function JobsTable({ jobs, focusKey }: Props) {
                       <span className="badge open">Applied</span>
                     ) : (
                       marks.get(j.jobKey) === "not_interested" && <span className="badge closed">Not interested</span>
-                    )}
+                    )}{" "}
+                    <FormsBadge items={formsOf(j)} done={formsDone} now={formsAt} />
                     <div className="small">
                       {j.verified ? (
                         <span className="badge verified">✓ verified</span>
@@ -381,6 +418,7 @@ export function JobsTable({ jobs, focusKey }: Props) {
                         myDepartment={myDepartment}
                         mark={marks.get(j.jobKey) ?? null}
                         onMark={(mark) => setMark(j.jobKey, mark)}
+                        forms={{ items: formsOf(j), done: formsDone, onDone: toggleFormDone, now: formsAt }}
                       />
                     </td>
                   </tr>
