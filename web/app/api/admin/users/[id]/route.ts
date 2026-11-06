@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import {
   account,
+  actionDone,
   apikey,
   contributorState,
   erpApplications,
@@ -39,6 +40,7 @@ export async function DELETE(_req: Request, ctx: Ctx) {
     await tx.delete(jobStars).where(eq(jobStars.userId, userId));
     await tx.delete(jobMarks).where(eq(jobMarks.userId, userId));
     await tx.delete(erpApplications).where(eq(erpApplications.userId, userId));
+    await tx.delete(actionDone).where(eq(actionDone.userId, userId));
     await tx.delete(contributorState).where(eq(contributorState.userId, userId));
     await tx.delete(jobSightings).where(eq(jobSightings.userId, userId));
     await tx.delete(user).where(eq(user.id, userId));

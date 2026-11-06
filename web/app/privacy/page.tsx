@@ -38,12 +38,13 @@ export default function PrivacyPage() {
           board&quot;. Only you see them: they mark those jobs applied for you, stop their reminders and highlight your
           tests in the schedule. Turning the setting off or disconnecting the extension deletes them.
         </li>
+        <li>Forms and portals you tick off as done in your To do list, so they stop being reminded.</li>
       </ul>
 
       <h2>Deleting your data</h2>
       <p>
         Ask an admin to delete your account: your Google sign-in record, sessions, extension keys, sightings, stars,
-        job marks, applications, alert subscriptions and contribution state are removed. Notices and job postings you helped sync stay on the
+        job marks, applications, finished to-dos, alert subscriptions and contribution state are removed. Notices and job postings you helped sync stay on the
         board, because they are CDC&apos;s, not yours. You can revoke your extension keys yourself on the Extension page.
       </p>
 
@@ -55,14 +56,13 @@ export default function PrivacyPage() {
 
       <h2>Kept only on your computer</h2>
       <ul>
-        <li>CDC notices and the job list it reads from your ERP pages, for the popup&apos;s &quot;Closing soon&quot; list and desktop alerts, including alerts before the CV deadline of each job you haven&apos;t applied to.</li>
+        <li>CDC notices and the job list it reads from your ERP pages, for the popup&apos;s &quot;Closing soon&quot; and &quot;Latest notices&quot; lists. The extension shows no notifications.</li>
         <li>
-          Your application status for each job, for the popup and its deadline alerts. Unless you turn off &quot;Show my
+          Your application status for each job, for the popup. Unless you turn off &quot;Show my
           applications on the board&quot;, the list of jobs you applied to also goes to your own board account (below).
         </li>
         <li>Your roll number as ERP shows it, used to open job pages in your ERP and to remove it from anything shared.</li>
-        <li>Your settings: whether to watch for notices, how often to check, and desktop alerts.</li>
-        <li>After you connect, a copy of your job marks from the board, so its desktop alerts skip those jobs too.</li>
+        <li>Your settings: whether to watch for notices and how often to check.</li>
       </ul>
 
       <h2>Sent to CDC Board, only after you connect the extension</h2>
@@ -77,7 +77,6 @@ export default function PrivacyPage() {
           on the board&quot;.
         </li>
         <li>A key that identifies your board account, so uploads can be checked and alerts sent to you. Disconnecting revokes it.</li>
-        <li>A push subscription, created when you connect, so the board can send you desktop alerts.</li>
       </ul>
       <p>
         Turn off &quot;Share what I can see&quot; in the extension&apos;s settings to stop uploading; the extension then only
@@ -96,7 +95,7 @@ export default function PrivacyPage() {
         Dipesh Goel, <a href="mailto:dipeshgoel@kgpian.iitkgp.ac.in">dipeshgoel@kgpian.iitkgp.ac.in</a>. EasyERP
         AutoLogin, a separate extension by the same developer, has <a href="/privacy/easyerp">its own privacy policy</a>.
       </p>
-      <p className="muted small">Last updated 2 November 2026.</p>
+      <p className="muted small">Last updated 6 November 2026.</p>
     </main>
   );
 }

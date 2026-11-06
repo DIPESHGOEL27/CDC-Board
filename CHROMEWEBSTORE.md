@@ -1,6 +1,6 @@
 # Chrome Web Store — CDC Board: IIT Kharagpur notices & jobs
 
-> Last Updated: 2026-11-02 · extension version 3.8 · developer account: Dipesh Goel
+> Last Updated: 2026-11-06 · extension version 3.9 · developer account: Dipesh Goel
 >
 > The second extension, EasyERP AutoLogin, has its own guide: `E:\EasyERP AutoLogin\CHROMEWEBSTORE.md`.
 
@@ -52,8 +52,8 @@ CDC Board is an unofficial, student-made tool. It is not affiliated with IIT Kha
 
 WHAT IT DOES
 • Closing soon: the CV submissions that close next, with the ones you have already applied to marked, and deadlines that CDC extended or reopened flagged.
-• Latest notices: new CDC notices as they are posted, with desktop alerts.
-• Desktop alerts for new notices, new job openings, and CV deadlines of jobs you haven't applied to yet (24 hours, 6 hours and 1 hour before).
+• Latest notices: new CDC notices as they are posted.
+• No pop-ups: alerts for notices, deadlines and forms to fill come from the CDC Board app on your phone or laptop.
 • CDC Board website: every notice with its original formatting and attachments, and every job with its full description, CGPA cut-off, selection process, pay and allowed departments, exportable to Excel.
 
 HOW TO USE
@@ -71,7 +71,6 @@ Privacy policy: https://cdc-board.vercel.app/privacy
 PERMISSIONS
 • "Read and change your data on erp.iitkgp.ac.in": to read the CDC notice board, job list and job pages in your ERP.
 • "Read and change your data on cdc-board.vercel.app": to share postings with the CDC Board and receive its alerts after you connect.
-• "Display notifications": for the desktop alerts.
 
 SUPPORT
 Help and common fixes: https://cdc-board.vercel.app/support
@@ -105,16 +104,15 @@ Email: dipeshgoel@kgpian.iitkgp.ac.in
 
 **Single purpose**:
 ```
-Shows IIT Kharagpur students the CDC notices and job openings from their own ERP account, with deadline alerts, and shares those postings with the student-run CDC Board website.
+Shows IIT Kharagpur students the CDC notices and job openings from their own ERP account, and shares those postings with the student-run CDC Board website.
 ```
 
 **Permission justifications** (one box per permission):
 
 | Permission | Paste this |
 |---|---|
-| `storage` | `Keeps the CDC notices and job list read from the user's ERP, their settings (check interval, alerts) and the connection to the CDC Board on the user's computer, so the popup and alerts work without re-reading ERP.` |
-| `notifications` | `Shows desktop alerts for new CDC notices, new job openings and the CV submission deadlines of jobs the user hasn't applied to yet (24, 6 and 1 hour before).` |
-| `alarms` | `Runs the periodic check of the CDC notice board and job list at the interval the user picks (5 to 60 minutes), the scheduled sync with the CDC Board, and a check every 10 minutes for CV deadlines that are near.` |
+| `storage` | `Keeps the CDC notices and job list read from the user's ERP, their settings (check interval) and the connection to the CDC Board on the user's computer, so the popup works without re-reading ERP.` |
+| `alarms` | `Runs the periodic check of the CDC notice board and job list at the interval the user picks (5 to 60 minutes), and the scheduled sync with the CDC Board.` |
 | `scripting` | `Reads the notice and job tables in the user's open ERP tab (erp.iitkgp.ac.in only) and, when ERP only answers inside that tab, fetches the CDC pages from it.` |
 | `identity` | `Opens the CDC Board sign-in window when the user clicks "Connect to CDC Board"; the board returns a revocable key for the user's account.` |
 | Host `https://erp.iitkgp.ac.in/*` | `Reads the CDC notice board, the job list and job pages from IIT Kharagpur's ERP while the user is signed in, refreshing as soon as an ERP page loads so a new sign-in is picked up without a click. The extension works only on this site.` |
@@ -146,7 +144,7 @@ creditworthiness or lending.
 
 ```
 This extension is for students of IIT Kharagpur. Its features need the student's own account on the institute ERP (erp.iitkgp.ac.in), which reviewers can't sign in to. Without one you can still:
-1. Open the popup: it shows the "Closing soon" and "Latest notices" lists (empty until ERP has been opened) and the Settings screen (watching on/off, check interval, desktop alerts, "Connect to CDC Board").
+1. Open the popup: it shows the "Closing soon" and "Latest notices" lists (empty until ERP has been opened) and the Settings screen (watching on/off, check interval, a link to the board's alerts, "Connect to CDC Board").
 2. Visit https://erp.iitkgp.ac.in: the extension's page scripts run only on ERP's CDC pages (Notice.jsp, TPStudent.jsp) and the ERP menu frame that shows them, and only read the notice and job tables.
 The CDC Board website (https://cdc-board.vercel.app) only accepts @kgpian.iitkgp.ac.in Google accounts. Screenshots use sample data with made-up companies. The extension never reads ERP passwords, OTPs or cookies, and never follows ERP redirects (which could sign the user out).
 ```
@@ -215,6 +213,7 @@ marks without permission.
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 3.9 | 2026-11-06 | No more notifications from the extension: after a laptop woke up, a backlog of notices arrived as a pile of alerts and dialogs. Alerts come from the CDC Board app on phone or laptop. Drops the "notifications" permission. | Draft |
 | 3.8 | 2026-11-02 | Notices sync again after a new ERP sign-in (ERP's notice list stays empty until its notice page is opened, so the extension now opens it). The popup's refresh button checks ERP and syncs with the CDC Board in one go ("Sync now" is gone), and says when the board's notices are old. New setting, on by default: "Show my applications on the board" sends which jobs ERP shows you applied to, to your own account only. | Draft |
 | 3.7 | 2026-11-01 | Picks up an ERP sign-in on its own and refreshes notices and jobs, with no click (it used to wait up to 6 hours after a signed-out check). Desktop alerts 24, 6 and 1 hour before the CV deadline of each job you haven't applied to, skipping jobs you marked Applied or Not interested on the board, and again when CDC extends a deadline. Once connected, the popup shows the CDC Board's latest notices. | Published |
 | 3.6 | 2026-10-30 | Store-ready: renamed to "CDC Board: IIT Kharagpur notices & jobs"; new logo and icons; dropped the unused `tabs` and `activeTab` permissions and the old options page; clearer countdowns ("in 1 h", not "in 60 min"). Store ID fcbohknkjejoflcloieplbjocgbijkhf. | Submitted |

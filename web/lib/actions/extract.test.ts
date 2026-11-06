@@ -1,0 +1,139 @@
+import { describe, expect, it } from "vitest";
+import { extractActions, findDeadline, type ActionNotice } from "./extract";
+
+/** The moment of an IST wall-clock time, "2026-11-05 20:00". */
+const ist = (text: string) => new Date(`${text.replace(" ", "T")}:00+05:30`);
+const notice = (over: Partial<ActionNotice> & Pick<ActionNotice, "text">): ActionNotice => ({
+  noticeKey: "2026-2027-100",
+  company: "ITC LIMITED",
+  category: "Urgent",
+  noticeAt: ist("2026-11-04 10:00"),
+  linkable: true,
+  ...over,
+});
+
+const SURVEY = `All eligible students who have applied for ITC LIMITED are required to kindly fill out the survey form given below.
+
+Link: https://survey.zohopublic.in/zs/ZNB5hZ
+
+Deadline: 5th November 2026, 8:00 PM
+
+Kindly ensure you have filled out the form before the deadline. No further extensions will be provided.`;
+
+const PORTAL = `CV Submission for COGNIZANT for both roles has been opened till 11:59 AM, 6th November, 2026.
+
+Its mandatory for all the candidates who are applying for this role, to apply on the portal link attached below:
+
+1. Company Portal: https://app.joinsuperset.com/join/#/signup/student/jobprofiles/abc
+
+NOTE: Students are required to apply using their ERP-registered email ID on the company portal.`;
+
+describe("findDeadline", () => {
+  it("reads the deadline line and the 'till' form, in IST", () => {
+    expect(findDeadline(SURVEY)).toEqual(ist("2026-11-05 20:00"));
+    expect(findDeadline(PORTAL)).toEqual(ist("2026-11-06 11:59"));
+  });
+
+  it("takes the new date when a deadline is extended", () => {
+    const text = "The deadline to fill the form has been extended from 5th November 2026, 8:00 PM to 7th November 2026, 11:59 PM.";
+    expect(findDeadline(text)).toEqual(ist("2026-11-07 23:59"));
+  });
+
+  it("reads numeric dates and assumes the end of the day without a time", () => {
+    expect(findDeadline("Fill the form on or before 08/11/2026.")).toEqual(ist("2026-11-08 23:59"));
+  });
+
+  it("counts a short word like 'by' only right before the date", () => {
+    const text = "Students shortlisted by the company are informed that the test is on 7th November 2026, 6:00 PM.";
+    expect(findDeadline(text)).toBe(null);
+    expect(findDeadline("Fill the form by 7th November 2026, 6:00 PM.")).toEqual(ist("2026-11-07 18:00"));
+  });
+
+  it("finds nothing without a deadline", () => {
+    expect(findDeadline("The test for X is scheduled from 6:00 PM onwards on 5th November 2026.")).toBe(null);
+  });
+
+  it("doesn't take a later date that isn't the deadline", () => {
+    const text = "CV submission opened till 11:59 AM, 6th November, 2026 and the test is on 8th November 2026, 6:00 PM.";
+    expect(findDeadline(text)).toEqual(ist("2026-11-06 11:59"));
+  });
+
+  it("keeps a time in the next sentence away from the date", () => {
+    expect(findDeadline("Deadline: 6th November 2026. Test at 6 PM.")).toEqual(ist("2026-11-06 23:59"));
+  });
+
+  it("reads dates without a year, month first, or with 'of'", () => {
+    const posted = ist("2026-11-04 10:00");
+    expect(findDeadline("Deadline: 6th November, 8:00 PM", posted)).toEqual(ist("2026-11-06 20:00"));
+    expect(findDeadline("Fill the form by November 6, 2026, 8:00 PM")).toEqual(ist("2026-11-06 20:00"));
+    expect(findDeadline("Deadline: 6th of November 2026, 8:00 PM")).toEqual(ist("2026-11-06 20:00"));
+  });
+});
+
+describe("extractActions", () => {
+  it("turns a form notice and a portal notice into to-dos with their deadlines", () => {
+    const actions = extractActions([
+      notice({ text: SURVEY }),
+      notice({ noticeKey: "2026-2027-101", company: "COGNIZANT", category: "CV Submission", text: PORTAL }),
+    ]);
+    expect(actions.map((a) => [a.company, a.kind, a.host, a.deadline])).toEqual([
+      ["ITC LIMITED", "form", "survey.zohopublic.in", ist("2026-11-05 20:00")],
+      ["COGNIZANT", "portal", "app.joinsuperset.com", ist("2026-11-06 11:59")],
+    ]);
+    expect(actions[0].url).toBe("https://survey.zohopublic.in/zs/ZNB5hZ");
+  });
+
+  it("moves the deadline when a later notice extends it, with or without the link", () => {
+    const again = notice({
+      noticeKey: "2026-2027-102",
+      noticeAt: ist("2026-11-05 19:00"),
+      category: "Date extension",
+      text: "The deadline for filling the survey form of ITC LIMITED has been extended till 6th November 2026, 10:00 AM.",
+    });
+    const [action] = extractActions([notice({ text: SURVEY }), again]);
+    expect(action).toMatchObject({ deadline: ist("2026-11-06 10:00"), extended: true, noticeKey: "2026-2027-102" });
+  });
+
+  it("keeps a CV extension from moving a form's deadline", () => {
+    const cv = notice({
+      noticeKey: "2026-2027-103",
+      noticeAt: ist("2026-11-05 19:00"),
+      category: "Date extension",
+      text: "CV submission for ITC LIMITED has been extended till 9th November 2026, 11:59 PM.",
+    });
+    expect(extractActions([notice({ text: SURVEY }), cv])[0]).toMatchObject({ deadline: ist("2026-11-05 20:00"), extended: false });
+  });
+
+  it("ignores meeting links and notices that ask for nothing", () => {
+    const ppt = notice({
+      text: "Register for the talk of KLA: https://kla.zoom.com/webinar/register/1 and https://gov.teams.microsoft.us/l/x, or https://teams.microsoft.com/l/meetup-join/xyz",
+    });
+    const info = notice({ text: "Results are out: https://example.com/results" });
+    expect(extractActions([ppt, info])).toEqual([]);
+  });
+
+  it("doesn't make a to-do of a notice that only shares a document", () => {
+    const shortlist = notice({
+      text: "Please find the updated list of shortlisted candidates: https://drive.google.com/file/d/abc. Report before 10:00 AM, 7th November 2026.",
+    });
+    expect(extractActions([shortlist])).toEqual([]);
+  });
+
+  it("takes only the links that follow what students are asked to do", () => {
+    const text =
+      "The JD is at https://company.example/jd. Students must register on the portal: https://portal.example/apply by 7th November 2026.";
+    expect(extractActions([notice({ text })]).map((a) => a.host)).toEqual(["portal.example"]);
+  });
+
+  it("hides the link when no second student has confirmed the notice", () => {
+    const [action] = extractActions([notice({ text: SURVEY, linkable: false })]);
+    expect(action).toMatchObject({ url: null, host: "survey.zohopublic.in", kind: "form" });
+  });
+
+  it("stays fast on hostile text", () => {
+    const hostile = `fill by ${"1st November 2026 ".repeat(5000)} https://${"a".repeat(30_000)}`;
+    const started = performance.now();
+    extractActions([notice({ text: hostile })]);
+    expect(performance.now() - started).toBeLessThan(250);
+  });
+});

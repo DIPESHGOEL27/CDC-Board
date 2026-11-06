@@ -13,8 +13,8 @@ export function ExtensionPrompt() {
       <img src="/icons/icon-128.png" alt="" width={44} height={44} />
       <div className="tip-body">
         <p id="get-extension">
-          <b>Get CDC Board on Chrome.</b> It shows the CV deadlines and notices from your ERP, alerts you before jobs
-          you haven&apos;t applied to close, and keeps this board fresh for everyone.
+          <b>Get CDC Board on Chrome.</b> It reads the CV deadlines and notices from your ERP, marks the jobs you
+          applied to, and keeps this board fresh for everyone.
         </p>
         <ol className="tip-steps">
           <li>Add it to Chrome.</li>

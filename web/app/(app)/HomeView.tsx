@@ -1,10 +1,12 @@
 import Link from "next/link";
 import type { BoardJob, BoardNotice } from "@/lib/board";
 import { formatCtc, formatDuration, formatIst, hoursLeft, timeAgo } from "@/lib/format";
+import type { Todo } from "@/lib/actions/todos";
 import type { ScheduleDay } from "@/lib/schedule/merge";
 import { paragraphs } from "@/lib/text/format";
 import { HomeTips } from "./HomeTips";
 import { YourSessions } from "./schedule/ScheduleList";
+import { TodoList } from "./TodoList";
 
 const SOON_HOURS = 48;
 const URGENT_HOURS = 24;
@@ -17,6 +19,8 @@ type Props = {
   newNotices: number;
   /** CDC's posted placement schedule, by day. */
   schedule: ScheduleDay[];
+  /** Forms and portals from notices, open now. */
+  todos: Todo[];
   syncedAt: Date | null;
   hasExtension: boolean;
   now: Date;
@@ -28,8 +32,8 @@ const snippet = (text: string) => {
   return compact.length > 180 ? `${compact.slice(0, 179)}…` : compact;
 };
 
-/** The board's home: four counts, your next tests and talks, the CV deadlines closing next, and the latest notices. */
-export function HomeView({ jobs, notices, newNotices, schedule, syncedAt, hasExtension, now }: Props) {
+/** The board's home: four counts, your next tests and talks, forms to fill, the CV deadlines closing next, and the latest notices. */
+export function HomeView({ jobs, notices, newNotices, schedule, todos, syncedAt, hasExtension, now }: Props) {
   const left = (j: BoardJob) => hoursLeft(j.resumeEnd, now) ?? Infinity;
   // Applied on ERP (sent by the student's extension) or marked applied on the board.
   const isApplied = (j: BoardJob) => j.applied || j.mark === "applied";
@@ -74,6 +78,7 @@ export function HomeView({ jobs, notices, newNotices, schedule, syncedAt, hasExt
 
       <div className="grid-2">
         <YourSessions days={schedule} jobs={jobs} now={now} />
+        {todos.length > 0 && <TodoList todos={todos} now={now.toISOString()} />}
         <section className="card" aria-labelledby="closing">
           <div className="card-pad">
             <h2 id="closing">Resume uploads closing soon</h2>

@@ -1,6 +1,7 @@
 import { and, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { deliverEvents } from "@/lib/alerts/deliver";
+import { findDueActionReminders } from "@/lib/actions/reminders";
 import { findDueReminders } from "@/lib/alerts/reminders";
 import { getDb } from "@/lib/db/client";
 import { contributorState, jobDetails, jobListingPages, jobSightings, jobs, notices } from "@/lib/db/schema";
@@ -82,7 +83,7 @@ export async function POST(req: Request) {
 
   // Deadline reminders ride on check-in traffic (no frequent cron on Hobby).
   after(async () => {
-    const reminders = await findDueReminders(db, now);
+    const reminders = [...(await findDueReminders(db, now)), ...(await findDueActionReminders(db, now))];
     await deliverEvents(db, reminders, false, now);
   });
 

@@ -171,6 +171,20 @@ export const erpApplications = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.jobKey] })],
 );
 
+/**
+ * To-dos from notices (a form or portal to fill by a deadline) a student ticked off. The to-dos themselves are read
+ * from notices on the fly; the key is "company|link" (lib/actions/extract.ts). Private to the student.
+ */
+export const actionDone = pgTable(
+  "action_done",
+  {
+    userId: text("user_id").notNull(),
+    actionKey: text("action_key").notNull(),
+    doneAt: createdNow("done_at"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.actionKey] })],
+);
+
 /** Global notices lease (one row, kind = 'notices'). */
 export const syncState = pgTable("sync_state", {
   kind: text("kind").primaryKey(),

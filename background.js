@@ -1,6 +1,7 @@
 // Background service worker for CDC Notice Monitor
-// job-board.js reads ERP's job grid (also a content script); deadline-alerts.js plans desktop deadline alerts.
-importScripts("sync-config.js", "sync-core.js", "job-board.js", "deadline-alerts.js", "sync.js");
+// job-board.js reads ERP's job grid (also a content script). The extension shows no notifications: alerts come
+// from the CDC Board app.
+importScripts("sync-config.js", "sync-core.js", "job-board.js", "sync.js");
 
 class CDCNoticeMonitor {
   constructor() {
@@ -862,79 +863,10 @@ class CDCNoticeMonitor {
     }
   }
 
+  // Alerts come from the CDC Board app (web push) now. The extension shows no notifications or dialogs: after a
+  // laptop wakes, a backlog of new notices used to arrive as a pile of alerts. New notices only reach the popup.
   async alertNewNotices(newNotices) {
-    console.log(`Alerting ${newNotices.length} new notices`);
-
-    for (const notice of newNotices) {
-      const title = `🚨 New CDC Notice: ${notice.type || "Notice"}`;
-      const shortContent =
-        notice.content.length > 100
-          ? notice.content.substring(0, 100) + "..."
-          : notice.content;
-
-      // Event processing has been removed
-
-      // Desktop notification
-      if (chrome.notifications) {
-        chrome.notifications.create({
-          type: "basic",
-          iconUrl: "icons/icon48.png",
-          title: title,
-          message: `${notice.title}\n\nCategory: ${
-            notice.category || "General"
-          }\nTime: ${notice.dateTime || "Just now"}\n\n${shortContent}`,
-          priority: 2,
-        });
-      }
-
-      // Browser alert (if enabled)
-      if (this.browserAlertsEnabled) {
-        await this.showBrowserAlert(notice);
-      }
-
-      console.log(`Alert sent for notice: ${notice.title}`);
-    }
-  }
-
-  async showBrowserAlert(notice) {
-    try {
-      const tabs = await chrome.tabs.query({
-        url: "https://erp.iitkgp.ac.in/TrainingPlacementSSO/Notice.jsp*",
-      });
-
-      let targetTab = tabs[0];
-
-      if (!targetTab) {
-        targetTab = await chrome.tabs.create({
-          url: "https://erp.iitkgp.ac.in/TrainingPlacementSSO/Notice.jsp",
-          active: false,
-        });
-      }
-
-      const alertMessage = `🚨 NEW CDC NOTICE ALERT! 🚨
-
-Title: ${notice.title}
-Type: ${notice.type || "Notice"}
-Category: ${notice.category || "General"}
-Time: ${notice.dateTime || "Just now"}
-
-Content: ${notice.content.substring(0, 300)}${
-        notice.content.length > 300 ? "..." : ""
-      }
-
-Click OK to dismiss this alert.`;
-
-      await chrome.scripting.executeScript({
-        target: { tabId: targetTab.id },
-        func: (message) => {
-          // Show only browser alert, no screen overlay
-          alert(message);
-        },
-        args: [alertMessage],
-      });
-    } catch (error) {
-      console.error("Error showing browser alert:", error);
-    }
+    console.log(`${newNotices.length} new notices; alerts come from the CDC Board app`);
   }
 
   async notifyStatusChange() {

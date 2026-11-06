@@ -62,6 +62,16 @@ export function sameCompany(scheduleName: string, company: string): boolean {
   return a.length > 0 && b.length > 0 && startsName(a, b);
 }
 
+/**
+ * Notices name a company as ERP's job list does, so the whole name must match (spacing, "&", plurals, legal and
+ * generic words aside): "ITC LIMITED" is "ITC Limited", never "ITC Infotech India Limited".
+ */
+export function sameCompanyName(a: string, b: string): boolean {
+  const name = (s: string) => companyWords(s).filter((w) => w !== "and").map(singular).join("");
+  const x = name(a);
+  return x.length > 0 && x === name(b);
+}
+
 const profileWords = (text: string) =>
   words(text)
     .flatMap((w) => PROFILE_ABBREVIATIONS[w] ?? [w])

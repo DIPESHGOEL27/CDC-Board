@@ -42,14 +42,14 @@ export default function SupportPage() {
           to the latest version from the Chrome Web Store, then try again. If it persists, email us.
         </li>
         <li>
-          <b>No desktop alerts.</b> In the popup&apos;s Settings, check that Desktop alerts is on, and that Chrome is
-          allowed to show notifications in your computer&apos;s settings.
+          <b>Alerts.</b> They come from the CDC Board app, not the extension: open the Alerts page on your phone or
+          laptop and turn them on. On iPhone, add the board to your Home Screen first.
         </li>
         <li>
           <b>Reminders for a job you already applied to or don&apos;t want.</b> On the board, open the job and mark it
-          Applied or Not interested, and the board stops reminding you about it. The extension&apos;s desktop alerts skip
-          it too (within about 10 minutes). Jobs ERP shows you applied to are marked on their own while the extension&apos;s
-          &quot;Show my applications on the board&quot; is on.
+          Applied or Not interested, and the board stops reminding you about it. Jobs ERP shows you applied to are
+          marked on their own while the extension&apos;s &quot;Show my applications on the board&quot; is on. For a form,
+          press Done on it in the To do list.
         </li>
         <li>
           <b>Stop sharing.</b> Turn off &quot;Share what I can see&quot; in Settings, or disconnect from the CDC Board.

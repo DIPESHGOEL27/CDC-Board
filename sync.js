@@ -1,7 +1,7 @@
 // Contributor mode: fetch ERP in this browser's own session and upload the data (never cookies)
 // to the CDC Board, when the server says it's this browser's turn. Loaded by background.js.
 (() => {
-  const { siteUrl, vapidPublicKey } = self.CDC_SYNC_CONFIG;
+  const { siteUrl } = self.CDC_SYNC_CONFIG;
   const ERP = "https://erp.iitkgp.ac.in/TrainingPlacementSSO";
   const ALARM = "cdc-sync";
   const STATE_KEY = "cdcSync";
@@ -15,8 +15,6 @@
   const NUDGE_GAP_MS = 5 * 60 * 1000; // an ERP page load triggers at most one extra check this often
   const BOARD_NOTICES_EVERY_MS = 10 * 60 * 1000;
   const LOCAL_JOBS_STALE_MS = 30 * 60 * 1000;
-  const DEADLINE_ALARM = "cdc-deadlines";
-  const MAX_DEADLINE_ALERTS = 5; // per check, most urgent first, so a first run doesn't flood the screen
   const APPLIED_RESEND_MS = 24 * 60 * 60 * 1000; // the applied list is sent when it changes, and at least daily
   const VERSION = chrome.runtime.getManifest().version;
 
@@ -186,13 +184,12 @@
     await setState({ [store]: { ...(await recentSkips(store)), ...Object.fromEntries(ids.map((id) => [id, now])) } });
   }
 
-  /** This browser's own job list, with ERP's applied status (never uploaded), for the popup and deadline alerts. */
+  /** This browser's own job list, with ERP's applied status, for the popup (and, if allowed, the student's account). */
   async function refreshLocalJobs(gridText) {
     const fresh = extractJobsFromGridData(parseJobGridXml(gridText), await getRollNo());
     if (!fresh.length) return;
     const { jobs = {}, jobsCache = {} } = await chrome.storage.local.get(["jobs", "jobsCache"]);
     await chrome.storage.local.set({ jobs: mergeJobs(jobs, fresh), jobsCache: mergeJobs(jobsCache, fresh), lastJobUpdate: Date.now() });
-    await checkDeadlineAlerts();
     await sendAppliedJobs().catch((err) => console.warn("CDC sync: couldn't send the applied list", err));
   }
 
@@ -244,46 +241,12 @@
     return Date.now() - lastJobUpdate > LOCAL_JOBS_STALE_MS;
   }
 
-  /**
-   * Desktop alerts 24, 6 and 1 hours before a CV deadline, for jobs ERP shows as not applied. The board sends the
-   * same reminders to phones, but not to this extension, since only the extension knows what was applied to.
-   */
-  async function checkDeadlineAlerts() {
-    const data = await chrome.storage.local.get(["jobs", "deadlineAlertsSent", "browserAlertsEnabled", "boardMarks"]);
-    // With alerts off, everything due is recorded as seen, so turning them on later doesn't replay old ones.
-    const quiet = data.browserAlertsEnabled === false;
-    const { alerts, sent } = DeadlineAlerts.dueDeadlineAlerts(
-      data.jobs,
-      data.deadlineAlertsSent,
-      Date.now(),
-      quiet ? Infinity : MAX_DEADLINE_ALERTS,
-      data.boardMarks?.marks,
-    );
-    await chrome.storage.local.set({ deadlineAlertsSent: sent });
-    if (quiet) return;
-    for (const { key, hours, job } of alerts) {
-      chrome.notifications.create(`cdc-deadline:${key}`, {
-        type: "basic",
-        iconUrl: "icons/icon128.png",
-        title: `⏰ ${job.company || "CV deadline"}`,
-        message: `${job.designation ? `${job.designation}: ` : ""}CV submission closes in about ${hours === 1 ? "1 hour" : `${hours} hours`}, and you haven't applied.`,
-        priority: hours === 1 ? 2 : 1,
-      });
-    }
-  }
-
-  /**
-   * While connected: the board's latest notices for the popup (ERP's own notice list isn't read then), and the jobs
-   * the student marked applied or not interested on the board, which the desktop deadline alerts skip.
-   */
+  /** While connected: the board's latest notices for the popup (ERP's own notice list isn't read then). */
   async function refreshBoardNotices({ force = false } = {}) {
     const state = await getState();
     if (!state.apiKey || (!force && Date.now() - (state.boardNoticesAt || 0) < BOARD_NOTICES_EVERY_MS)) return;
     await setState({ boardNoticesAt: Date.now() });
-    const [notices, marks] = await Promise.all([api("/api/board/notices?limit=30"), api("/api/board/marks")]);
-    if (marks.ok && marks.data.marks && typeof marks.data.marks === "object") {
-      await chrome.storage.local.set({ boardMarks: { at: Date.now(), marks: marks.data.marks } });
-    }
+    const notices = await api("/api/board/notices?limit=30");
     if (!notices.ok || !Array.isArray(notices.data.items)) return;
     // updatedAt: when the board last took ERP's notice list, so the popup can say when that's old.
     const items = notices.data.items.map(SyncCore.boardNoticeToLocal);
@@ -360,7 +323,7 @@
       }
       let jobsNote = "";
       // ERP fills the job grid only after its job page was opened in the session: open it when the board wants the
-      // list, or when this browser's own list (for the popup and deadline alerts) is half an hour old.
+      // list, or when this browser's own list (for the popup) is half an hour old.
       const grid =
         jobsGrid.kind === "empty_grid" && (plan.jobs?.due || (await localJobsStale()))
           ? await fetchGridAfterOpeningPage(37)
@@ -448,28 +411,6 @@
     }
   }
 
-  function base64UrlToBytes(value) {
-    const pad = "=".repeat((4 - (value.length % 4)) % 4);
-    return Uint8Array.from(atob((value + pad).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-  }
-
-  async function subscribePush() {
-    if (!vapidPublicKey || !self.registration?.pushManager) return false;
-    try {
-      const sub =
-        (await self.registration.pushManager.getSubscription()) ||
-        (await self.registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: base64UrlToBytes(vapidPublicKey),
-        }));
-      const { ok } = await postJson("/api/push/subscribe", { subscription: sub.toJSON(), kind: "extension" });
-      return ok;
-    } catch (err) {
-      console.warn("CDC sync: push subscription failed", err);
-      return false;
-    }
-  }
-
   async function connect() {
     const redirectUri = chrome.identity.getRedirectURL();
     const responseUrl = await chrome.identity.launchWebAuthFlow({
@@ -481,9 +422,7 @@
     await setState({ apiKey: key, contributor: true, nextCheckinAt: 0, lastResult: "Connected" });
     await setApplied({ hash: null }); // a new connection gets the applied list again
     await chrome.alarms.create(ALARM, { periodInMinutes: 1 });
-    const pushOk = await subscribePush();
     runCycle();
-    return { pushOk };
   }
 
   async function disconnect() {
@@ -515,59 +454,30 @@
     return false;
   }
 
-  // Push from the board → desktop notification; clicking opens the board.
-  self.addEventListener("push", (event) => {
-    let data = {};
-    try {
-      data = event.data ? event.data.json() : {};
-    } catch {
-      data = { title: "CDC Board", body: event.data ? event.data.text() : "" };
-    }
-    const path = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/";
-    event.waitUntil(
-      chrome.notifications.create(`cdc-board:${Date.now()}:${path}`, {
-        type: "basic",
-        iconUrl: "icons/icon128.png",
-        title: data.title || "CDC Board",
-        message: data.body || "",
-      }),
-    );
-  });
-
-  chrome.notifications.onClicked.addListener((id) => {
-    if (!id.startsWith("cdc-board:")) return;
-    const path = id.split(":").slice(2).join(":") || "/";
-    chrome.tabs.create({ url: `${siteUrl}${path}` });
-    chrome.notifications.clear(id);
-  });
-
-  // A deadline alert opens the job's ERP page, where the student applies.
-  chrome.notifications.onClicked.addListener(async (id) => {
-    if (!id.startsWith("cdc-deadline:")) return;
-    const key = id.slice("cdc-deadline:".length);
-    const { jobs = {} } = await chrome.storage.local.get("jobs");
-    const job = Object.values(jobs).find((j) => j && j.uniqueKey === key);
-    const link = String((job && job.moreDetailsLink) || "");
-    chrome.tabs.create({ url: link.startsWith("https://erp.iitkgp.ac.in/") ? link : "https://erp.iitkgp.ac.in/IIT_ERP3/" });
-    chrome.notifications.clear(id);
-  });
-
   chrome.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === ALARM) {
       runCycle();
       refreshBoardNotices().catch((err) => console.warn("CDC sync: couldn't load the board's notices", err));
     }
-    if (alarm.name === DEADLINE_ALARM) checkDeadlineAlerts();
   });
 
   async function ensureAlarm() {
-    // Deadline alerts run whether or not the board is connected: they read this browser's own job list.
-    if (!(await chrome.alarms.get(DEADLINE_ALARM))) await chrome.alarms.create(DEADLINE_ALARM, { periodInMinutes: 10 });
     if (!(await getState()).apiKey) return;
     if (!(await chrome.alarms.get(ALARM))) await chrome.alarms.create(ALARM, { periodInMinutes: 1 });
   }
   chrome.runtime.onStartup.addListener(ensureAlarm);
   chrome.runtime.onInstalled.addListener(ensureAlarm); // updates clear alarms
+  // Until 3.8 the extension showed its own alerts. Alerts come from the CDC Board app now: drop what that left.
+  chrome.runtime.onInstalled.addListener(async () => {
+    await chrome.storage.local.remove(["deadlineAlertsSent", "boardMarks"]);
+    await chrome.alarms.clear("cdc-deadlines");
+    try {
+      const sub = await self.registration?.pushManager?.getSubscription();
+      if (sub) await sub.unsubscribe();
+    } catch (err) {
+      console.warn("CDC sync: couldn't drop the old push subscription", err);
+    }
+  });
   ensureAlarm();
 
   chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {

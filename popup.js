@@ -284,7 +284,6 @@
   function renderSettings(status, sync) {
     if (status) {
       $("watching").checked = Boolean(status.isMonitoring);
-      $("alerts").checked = status.browserAlertsEnabled !== false;
       const minutes = String(Math.round(status.refreshIntervalMinutes || 5));
       const select = $("interval");
       if (![...select.options].some((o) => o.value === minutes)) {
@@ -394,10 +393,7 @@
     $("interval").addEventListener("change", (e) =>
       run(e.currentTarget, "setInterval", { minutes: Number(e.currentTarget.value) }, "Check interval saved."),
     );
-    $("alerts").addEventListener("change", (e) => {
-      const enabled = e.currentTarget.checked; // the service worker saves it; the popup only asks
-      run(e.currentTarget, "setBrowserAlerts", { enabled }, enabled ? "Desktop alerts on." : "Desktop alerts off.");
-    });
+    $("openAlerts").addEventListener("click", () => openBoard("/alerts"));
 
     const connect = (e) => run(e.currentTarget, "cdcSyncConnect", {}, "Connected to the CDC Board.");
     $("connect").addEventListener("click", connect);

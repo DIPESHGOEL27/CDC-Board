@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchSession, sameCompany, sameProfile, type MatchJob } from "./match";
+import { matchSession, sameCompany, sameCompanyName, sameProfile, type MatchJob } from "./match";
 import type { ScheduleEvent } from "./parse";
 
 const session = (company: string, over: Partial<ScheduleEvent> = {}): ScheduleEvent => ({
@@ -39,6 +39,17 @@ describe("sameCompany", () => {
     expect(sameCompany("NAVI", "Navitas Systems")).toBe(false);
     // CDC naming a longer company than the student's job is a different company.
     expect(sameCompany("ITC INFOTECH", "ITC Limited")).toBe(false);
+  });
+});
+
+describe("sameCompanyName", () => {
+  // Notices name companies as ERP's job list does, so the whole name must match.
+  it("matches the same company written differently, never a longer name", () => {
+    expect(sameCompanyName("ITC LIMITED", "ITC Limited")).toBe(true);
+    expect(sameCompanyName("CAPITAL ONE SERVICES INDIA PVT. LTD.", "Capital One Services India Pvt. Ltd.")).toBe(true);
+    expect(sameCompanyName("JP MORGANCHASE", "JPMorgan Chase & Co.")).toBe(true);
+    expect(sameCompanyName("ITC LIMITED", "ITC Infotech India Limited")).toBe(false);
+    expect(sameCompanyName("AMERICAN EXPRESS", "American Express Global Business Travel")).toBe(false);
   });
 });
 

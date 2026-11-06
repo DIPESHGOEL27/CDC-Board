@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setDbForTests } from "@/lib/db/client";
 import {
   account,
+  actionDone,
   apikey,
   bannedUsers,
   contributorState,
@@ -43,11 +44,12 @@ describe("admin delete account", () => {
     await t.db.insert(jobStars).values({ jobKey: "j1", userId: "u1" });
     await t.db.insert(pushSubscriptions).values({ userId: "u1", endpoint: "https://fcm.googleapis.com/x", p256dh: "k", auth: "a", kind: "web" });
     await t.db.insert(contributorState).values({ userId: "u1" });
+    await t.db.insert(actionDone).values({ userId: "u1", actionKey: "acme|forms.gle/x" });
 
     const res = await deleteAccount(new Request("http://x/api/admin/users/u1", { method: "DELETE" }), ctx("u1"));
     expect(res.status).toBe(200);
 
-    for (const table of [user, session, account, apikey, jobSightings, jobStars, pushSubscriptions, contributorState, bannedUsers]) {
+    for (const table of [user, session, account, apikey, jobSightings, jobStars, pushSubscriptions, contributorState, bannedUsers, actionDone]) {
       expect(await t.db.select().from(table)).toHaveLength(0);
     }
     const [job] = await t.db.select().from(jobs);

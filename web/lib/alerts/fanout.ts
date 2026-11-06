@@ -26,12 +26,13 @@ function passesFilters(event: IngestEvent, prefs: PushPrefs): boolean {
 
 function wants(event: IngestEvent, sub: Sub, sighted: Set<string>, starred: Set<string>, done: Set<string>): boolean {
   const { prefs } = sub;
+  // Alerts come from the CDC Board app only; extensions up to 3.8 subscribed too and piled alerts up on wake.
+  if (sub.kind === "extension") return false;
   const relevant = sighted.has(event.refKey) || starred.has(event.refKey);
   if (event.type === "notice.new") return prefs.types.includes("notice.new") && passesFilters(event, prefs);
   // Nothing more about a job the student marked applied or not interested.
   if (done.has(event.refKey)) return false;
-  // The extension raises its own deadline alerts, skipping jobs ERP shows as applied (that status never leaves it).
-  if (isDeadline(event.type)) return sub.kind !== "extension" && prefs.types.includes("deadline") && relevant;
+  if (isDeadline(event.type)) return prefs.types.includes("deadline") && relevant;
   if (isJobEvent(event.type)) {
     if (!prefs.types.includes(event.type)) return false;
     if (prefs.jobsScope === "eligible") return relevant;
@@ -41,7 +42,9 @@ function wants(event: IngestEvent, sub: Sub, sighted: Set<string>, starred: Set<
 }
 
 function urlFor(event: IngestEvent): string {
-  return event.type === "notice.new" ? "/notices" : `/jobs?job=${encodeURIComponent(event.refKey)}`;
+  if (event.type === "notice.new") return "/notices";
+  if (event.refKey.startsWith("form:")) return "/#todo"; // a form or portal: the to-do list on the home page
+  return `/jobs?job=${encodeURIComponent(event.refKey)}`;
 }
 
 function summary(subId: number, n: number): PushMessage {

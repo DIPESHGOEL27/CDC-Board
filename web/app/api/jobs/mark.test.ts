@@ -7,11 +7,9 @@ import { createTestDb, type TestDb } from "@/test/db";
 let signedIn: { id: string } | null = { id: "u1" };
 vi.mock("@/lib/session", () => ({
   getSessionUser: async () => signedIn,
-  requireReader: async () => signedIn ?? Response.json({ error: "unauthorized" }, { status: 401 }),
 }));
 
 const { PUT, DELETE } = await import("./[key]/mark/route");
-const { GET: listMarks } = await import("../board/marks/route");
 
 const KEY = "2026-2027-101-1";
 const ctx = (key = KEY) => ({ params: Promise.resolve({ key: encodeURIComponent(key) }) });
@@ -54,15 +52,5 @@ describe("job marks", () => {
     const res = await DELETE(new Request("http://x", { method: "DELETE" }), ctx());
     expect(await res.json()).toEqual({ mark: null });
     expect(await t.db.select().from(jobMarks).where(and(eq(jobMarks.userId, "u1"), eq(jobMarks.jobKey, KEY)))).toEqual([]);
-  });
-
-  // The extension reads them (with its key) so its own desktop deadline alerts skip jobs marked on the board.
-  it("lists only this student's marks", async () => {
-    await put({ mark: "not_interested" });
-    await t.db.insert(jobMarks).values({ userId: "u2", jobKey: KEY, mark: "applied" });
-    const res = await listMarks(new Request("http://x/api/board/marks"));
-    expect(await res.json()).toEqual({ marks: { [KEY]: "not_interested" } });
-    signedIn = null;
-    expect((await listMarks(new Request("http://x/api/board/marks"))).status).toBe(401);
   });
 });

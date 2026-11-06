@@ -1,4 +1,5 @@
 import { and, count, desc, eq, gt, ilike, or, type SQL } from "drizzle-orm";
+import type { ActionNotice } from "@/lib/actions/extract";
 import type { Db } from "@/lib/db/client";
 import { erpApplications, jobDetails, jobListingPages, jobMarks, jobSightings, jobStars, jobs, notices, syncState, type JobMark } from "@/lib/db/schema";
 import { jobDocuments, noticeAttachmentUrl, type JobDocument } from "@/lib/erp/documents";
@@ -160,6 +161,30 @@ export async function countNewNotices(db: Db, since: Date): Promise<number> {
     .from(notices)
     .where(and(gt(notices.firstSeenAt, since), gt(notices.noticeAt, since)));
   return n;
+}
+
+const ACTION_DAYS = 30;
+
+/**
+ * Notices from the last month with a link or an extension, for the to-do list: their text as the board shows it, and
+ * whether a second student confirmed them (only then are their links offered as links).
+ */
+export async function listActionNotices(db: Db, now = new Date()): Promise<ActionNotice[]> {
+  const since = new Date(now.getTime() - ACTION_DAYS * 24 * 60 * 60 * 1000);
+  const rows = await db
+    .select({
+      noticeKey: notices.noticeKey,
+      company: notices.company,
+      category: notices.category,
+      noticeAt: notices.noticeAt,
+      content: notices.content,
+      body: notices.body,
+      bodyVerified: notices.bodyVerified,
+    })
+    .from(notices)
+    // With a link, or an extension that moves an earlier notice's deadline without repeating the link.
+    .where(and(gt(notices.noticeAt, since), or(ilike(notices.content, "%http%"), ilike(notices.content, "%extend%"))));
+  return rows.map((r) => ({ noticeKey: r.noticeKey, company: r.company, category: r.category, noticeAt: r.noticeAt, ...noticeDisplayText(r) }));
 }
 
 const SCHEDULE_DAYS = 21;

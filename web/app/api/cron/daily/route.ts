@@ -1,5 +1,6 @@
 import { lt } from "drizzle-orm";
 import { deliverEvents } from "@/lib/alerts/deliver";
+import { findDueActionReminders } from "@/lib/actions/reminders";
 import { findDueReminders } from "@/lib/alerts/reminders";
 import { getDb } from "@/lib/db/client";
 import { events, rateLimits, uploads } from "@/lib/db/schema";
@@ -16,7 +17,7 @@ export async function GET(req: Request) {
 
   const db = getDb();
   const now = new Date();
-  const reminders = await findDueReminders(db, now);
+  const reminders = [...(await findDueReminders(db, now)), ...(await findDueActionReminders(db, now))];
   const delivery = await deliverEvents(db, reminders, false, now);
 
   const cutoff = new Date(now.getTime() - RETENTION_DAYS * DAY_MS);

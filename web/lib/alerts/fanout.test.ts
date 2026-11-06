@@ -80,10 +80,17 @@ describe("planFanout", () => {
     expect(messages.map((m) => m.title)).toEqual(["Deadline j1"]);
   });
 
-  // The extension raises its own deadline alerts, skipping jobs ERP shows as applied (that status never leaves it).
-  it("sends deadline reminders to phones and browsers, not to the extension", () => {
+  // Alerts come from the CDC Board app; extensions up to 3.8 subscribed too and piled alerts up after a laptop woke.
+  it("sends alerts to the board app only, never to an extension", () => {
     const extension: Sub = { ...sub(2, "u1"), kind: "extension" };
     const messages = planFanout([deadline("j1"), noticeEvent(1)], [sub(1, "u1"), extension], eligible, none, new Map(), false);
-    expect(messages.map((m) => `${m.subId}:${m.title}`)).toEqual(["1:Deadline j1", "1:Notice 1", "2:Notice 1"]);
+    expect(messages.map((m) => `${m.subId}:${m.title}`)).toEqual(["1:Deadline j1", "1:Notice 1"]);
+  });
+
+  it("opens the to-do list from a form reminder", () => {
+    const form = { ...deadline("form:itc|forms.gle/abc"), type: "deadline.form.6h" };
+    const audience = new Map([["u1", new Set(["form:itc|forms.gle/abc"])]]);
+    const [message] = planFanout([form], [sub(1, "u1")], audience, none, new Map(), false);
+    expect(message).toMatchObject({ title: "Deadline form:itc|forms.gle/abc", url: "/#todo" });
   });
 });

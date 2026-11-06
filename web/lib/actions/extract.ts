@@ -1,0 +1,195 @@
+// Notices that ask students to do something by a deadline: "fill the form given below … Deadline: 5th November
+// 2026, 8:00 PM", "apply on the company portal … opened till 11:59 AM, 6th November 2026". Each becomes a to-do,
+// keyed by company and link, whose deadline later notices can extend.
+//
+// Notice text comes from students' uploads: it is capped and every pattern has fixed-size repeats.
+
+export type ActionNotice = {
+  noticeKey: string;
+  company: string;
+  category: string;
+  noticeAt: Date | null;
+  /** The notice page's text when synced (line breaks keep links whole), else the grid's one-line copy. */
+  text: string;
+  /** A second student confirmed this notice, so its links can be offered as links. */
+  linkable: boolean;
+};
+
+export type NoticeAction = {
+  /** Company and link: the same to-do across the notice and its extensions. */
+  key: string;
+  company: string;
+  kind: "form" | "portal";
+  /** Only when the notice is confirmed; otherwise the student opens the notice itself. */
+  url: string | null;
+  host: string;
+  deadline: Date | null;
+  /** A later notice moved the deadline later. */
+  extended: boolean;
+  /** The latest notice about it. */
+  noticeKey: string;
+  postedAt: Date | null;
+};
+
+const MAX_TEXT = 20_000;
+const URL_PATTERN = /https?:\/\/[^\s<>"'()[\]{}]{1,500}/gi;
+const MEETINGS =
+  /(^|\.)(teams\.microsoft\.(com|us)|teams\.live\.com|meet\.google\.com|zoom\.(us|com)|webex\.com|youtube\.com|youtu\.be)$/;
+const FORMS =
+  /(^|\.)(forms\.gle|forms\.office\.com|forms\.microsoft\.com|typeform\.com|jotform\.com|qualtrics\.com|surveymonkey\.com)$|^survey\.zoho(public)?\.(com|in|eu)$/;
+// Shared documents, not something to fill (Google Forms are docs.google.com/forms).
+const DOCUMENTS = /^(drive\.google\.com|sheets\.google\.com|docs\.google\.com)$/;
+// What students are asked to do; a link counts only if one of these comes shortly before it.
+const ASK = /\b(fill(?:ing)?|apply|applying|register|registering|registration|complete|submit|sign[ -]?up|enrol(?:l|ling)?)\b/i;
+const ASK_REACH = 300;
+// What an extension notice without a link moves: forms ("the survey form … extended") or portals ("CV submission …").
+const MOVES_FORMS = /\b(form|forms|link|registration|survey)\b/i;
+const MOVES_PORTALS = /\b(portal|cv|application|apply)\b/i;
+const LEGAL_WORDS = new Set(["private", "pvt", "ltd", "limited", "llp", "inc", "co", "corp", "corporation", "company", "india", "the"]);
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const MONTH = "(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]{0,6}\\.?";
+// "6th November 2026", "6th of November, 2026", "6th November" (year from the notice); "November 6, 2026"; "06/11/2026".
+const DATE_DAY_FIRST = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s{0,3}(?:of\\s{1,3})?${MONTH}(?:,?\\s{0,3}(\\d{4}))?\\b`, "gi");
+const DATE_MONTH_FIRST = new RegExp(`\\b${MONTH}\\s{1,3}(\\d{1,2})(?:st|nd|rd|th)?,?\\s{0,3}(\\d{4})\\b`, "gi");
+const DATE_IN_NUMBERS = /\b(\d{1,2})[./-](\d{1,2})[./-](\d{4})\b/g;
+const SENTENCE_END = /\.\s|\n/;
+const TIME = /(\d{1,2})(?:[:.](\d{2}))?\s{0,2}([AP])\.?\s?M\b/gi;
+// "deadline", "till" … within a sentence before the date; a short word like "by" only right before it
+// ("fill the form by 7th November", not "shortlisted by the company … test on 7th November").
+const DEADLINE_CUE = /deadline|\btill\b|\buntil\b|before|latest|last date|clos(?:e|es|ing)\b|\bdue\b|extended/i;
+const NEAR_CUE = /\b(by|to)\s{0,3}(?:\d{1,2}(?:[:.]\d{2})?\s{0,2}[AP]\.?\s?M\.?,?\s{0,3})?$/i;
+const CUE_REACH = 60;
+const TIME_REACH = 25; // characters around a date in which its time is written
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+const companyKey = (company: string) =>
+  company
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(" ")
+    .filter((w) => w && !LEGAL_WORDS.has(w))
+    .join(" ");
+
+/**
+ * The time written next to a date, within its sentence: after it ("6th Nov 2026, 8:00 PM") or else before it
+ * ("till 11:59 AM, 6th Nov"). at: where the date-and-time phrase starts.
+ */
+function timeNear(text: string, start: number, end: number): { minutes: number; at: number } | null {
+  const afterText = text.slice(end, end + TIME_REACH).split(SENTENCE_END)[0];
+  const after = [...afterText.matchAll(TIME)][0];
+  const reach = text.slice(Math.max(0, start - TIME_REACH), start);
+  const cut = Math.max(reach.lastIndexOf(". "), reach.lastIndexOf("\n"));
+  const beforeText = cut >= 0 ? reach.slice(cut + 1) : reach;
+  const before = [...beforeText.matchAll(TIME)].at(-1);
+  const m = after ?? before;
+  if (!m) return null;
+  const minutes = (Number(m[1]) % 12) * 60 + Number(m[2] ?? 0) + (m[3].toUpperCase() === "P" ? 12 * 60 : 0);
+  const at = after ? start : start - beforeText.length + (before?.index ?? 0);
+  return { minutes, at };
+}
+
+type DateMention = { start: number; end: number; day: number; month: number; year: number | null };
+
+function dateMentions(text: string): DateMention[] {
+  const at = (m: RegExpMatchArray) => ({ start: m.index ?? 0, end: (m.index ?? 0) + m[0].length });
+  const month = (name: string) => MONTHS.indexOf(name.slice(0, 3).toLowerCase());
+  return [
+    ...[...text.matchAll(DATE_DAY_FIRST)].map((m) => ({ ...at(m), day: Number(m[1]), month: month(m[2]), year: m[3] ? Number(m[3]) : null })),
+    ...[...text.matchAll(DATE_MONTH_FIRST)].map((m) => ({ ...at(m), day: Number(m[2]), month: month(m[1]), year: Number(m[3]) })),
+    ...[...text.matchAll(DATE_IN_NUMBERS)].map((m) => ({ ...at(m), day: Number(m[1]), month: Number(m[2]) - 1, year: Number(m[3]) })),
+  ]
+    .filter((d) => d.month >= 0 && d.month <= 11 && d.day >= 1 && d.day <= 31)
+    .sort((a, b) => a.start - b.start);
+}
+
+/**
+ * The deadline a notice sets: the latest date written after "deadline", "till", "by", "before" …; null if none.
+ * A cue reaches back to the previous date only, so in "open till 6th Nov, and the test is on 8th Nov" the test date
+ * isn't a deadline. A date without a year takes the year of `posted` (the next year if that is half a year back).
+ */
+export function findDeadline(input: string, posted: Date = new Date()): Date | null {
+  const text = input.slice(0, MAX_TEXT);
+  const postedIst = new Date(posted.getTime() + IST_OFFSET_MS);
+  let latest: Date | null = null;
+  let previousEnd = 0;
+  for (const d of dateMentions(text)) {
+    const fromPrevious = Math.max(previousEnd, d.start - CUE_REACH);
+    previousEnd = d.end;
+    const time = timeNear(text, d.start, d.end);
+    const cueFrom = Math.min(d.start, time?.at ?? d.start);
+    const strong = cueFrom > fromPrevious && DEADLINE_CUE.test(text.slice(fromPrevious, cueFrom));
+    const near = NEAR_CUE.test(text.slice(Math.max(fromPrevious, d.start - 30), d.start));
+    if (!strong && !near) continue;
+    let year = d.year ?? postedIst.getUTCFullYear();
+    if (d.year == null && d.month < postedIst.getUTCMonth() - 6) year += 1; // "5th January" in a December notice
+    const minutes = time?.minutes ?? 23 * 60 + 59; // a date alone means the end of that day
+    const at = new Date(Date.UTC(year, d.month, d.day) + minutes * 60_000 - IST_OFFSET_MS);
+    if (!latest || at > latest) latest = at;
+  }
+  return latest;
+}
+
+/**
+ * Links a notice asks students to open: after an ask ("fill", "apply", "register" …), not meeting links or shared
+ * documents (Drive files, Docs, Sheets); trailing punctuation dropped.
+ */
+function links(text: string): { url: string; host: string; key: string; kind: NoticeAction["kind"] }[] {
+  const found = [];
+  for (const m of text.matchAll(URL_PATTERN)) {
+    const start = m.index ?? 0;
+    if (!ASK.test(text.slice(Math.max(0, start - ASK_REACH), start))) continue;
+    const url = m[0].replace(/[.,;:!?]+$/, "");
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      continue;
+    }
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    const googleForm = host === "docs.google.com" && parsed.pathname.startsWith("/forms");
+    if (MEETINGS.test(host) || host.endsWith("iitkgp.ac.in") || (DOCUMENTS.test(host) && !googleForm)) continue;
+    const isForm = FORMS.test(host) || googleForm;
+    found.push({ url, host, key: `${host}${parsed.pathname.replace(/\/+$/, "")}`, kind: isForm ? ("form" as const) : ("portal" as const) });
+  }
+  return found;
+}
+
+/** To-dos from notices, oldest first, so a later notice's deadline (an extension) replaces an earlier one. */
+export function extractActions(notices: ActionNotice[]): NoticeAction[] {
+  const actions = new Map<string, NoticeAction>();
+  const oldestFirst = [...notices].sort((a, b) => (a.noticeAt?.getTime() ?? 0) - (b.noticeAt?.getTime() ?? 0));
+  const moved = (before: Date | null, after: Date | null) => Boolean(before && after && after > before);
+
+  for (const n of oldestFirst) {
+    const text = n.text.slice(0, MAX_TEXT);
+    const deadline = findDeadline(text, n.noticeAt ?? undefined);
+    const company = companyKey(n.company);
+    const found = links(text);
+    for (const link of found) {
+      const key = `${company}|${link.key}`;
+      const before = actions.get(key);
+      const next = deadline ?? before?.deadline ?? null;
+      actions.set(key, {
+        key,
+        company: n.company,
+        kind: link.kind,
+        url: n.linkable ? link.url : (before?.url ?? null),
+        host: link.host,
+        deadline: next,
+        extended: (before?.extended ?? false) || moved(before?.deadline ?? null, next),
+        noticeKey: n.noticeKey,
+        postedAt: before?.postedAt ?? n.noticeAt,
+      });
+    }
+    // An extension without the link: it moves the company's forms or portals, whichever it talks about.
+    if (!found.length && deadline && /extend/i.test(text)) {
+      for (const [key, a] of actions) {
+        if (!key.startsWith(`${company}|`) || !(a.kind === "form" ? MOVES_FORMS : MOVES_PORTALS).test(text)) continue;
+        actions.set(key, { ...a, deadline, extended: a.extended || moved(a.deadline, deadline), noticeKey: n.noticeKey });
+      }
+    }
+  }
+  return [...actions.values()];
+}

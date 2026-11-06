@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { erpApplications, jobMarks, jobs, notices } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/test/db";
-import { countNewNotices, listJobs, listScheduleNotices } from "./board";
+import { countNewNotices, listActionNotices, listJobs, listScheduleNotices } from "./board";
 
 const NOW = new Date("2026-11-01T09:00:00.000Z");
 const hours = (h: number) => new Date(NOW.getTime() + h * 3_600_000);
@@ -89,6 +89,32 @@ describe("listScheduleNotices", () => {
     expect(found.map((n) => n.text).sort()).toEqual([
       "Monday, 2nd November 2026 1. [TEST] PORTER (All Profiles) (2:00 - 4:00 PM)",
       "[PPT] IBM (12:00 PM – 1:00 PM)",
+    ]);
+  });
+});
+
+describe("listActionNotices", () => {
+  let t: TestDb;
+  const form = "Fill the form given below. Link: https://forms.gle/abc Deadline: 5th November 2026, 8:00 PM";
+  beforeAll(async () => {
+    t = await createTestDb();
+    await t.db.insert(notices).values([
+      // The notice page (line breaks kept) matches the grid's copy, and a second student confirmed it.
+      { ...notice("form", hours(-3), hours(-3)), company: "ITC", content: form, body: form.replace(" Deadline", "\nDeadline"), bodyVerified: true },
+      { ...notice("unconfirmed", hours(-2), hours(-2)), company: "NAVI", content: form },
+      { ...notice("no-link", hours(-1), hours(-1)), content: "CV submission opened till 6th November 2026." },
+      { ...notice("old", hours(-24 * 40), hours(-24 * 40)), content: form },
+    ]);
+  });
+  afterAll(async () => {
+    await t.close();
+  });
+
+  it("returns recent notices with a link, as the board shows them, and whether their links can be offered", async () => {
+    const found = await listActionNotices(t.db, NOW);
+    expect(found.map((n) => [n.noticeKey, n.company, n.linkable, n.text.includes("\nDeadline")]).sort()).toEqual([
+      ["form", "ITC", true, true],
+      ["unconfirmed", "NAVI", false, false],
     ]);
   });
 });

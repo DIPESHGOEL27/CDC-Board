@@ -43,6 +43,13 @@
       "when": 1793611233462,
       "tag": "0005_erp_applications",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793930858197,
+      "tag": "0006_todo_done",
+      "breakpoints": true
     }
   ]
 }
