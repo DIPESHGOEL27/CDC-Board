@@ -1,6 +1,8 @@
 import { matchSession, type MatchJob, type SessionMatch } from "@/lib/schedule/match";
 import type { ScheduleDay } from "@/lib/schedule/merge";
 import type { ScheduleEvent } from "@/lib/schedule/parse";
+import { removalKey } from "@/lib/schedule/removals";
+import { RemoveSession } from "./AdminSessionControls";
 
 const IST = "Asia/Kolkata";
 const time = (d: Date) => d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: IST });
@@ -14,7 +16,7 @@ const LABELS: Record<NonNullable<SessionMatch["level"]>, string> = {
   eligible: "Shown to you",
 };
 
-function Session({ session, match, now }: { session: ScheduleEvent; match: SessionMatch; now: Date }) {
+function Session({ session, match, now, isAdmin }: { session: ScheduleEvent; match: SessionMatch; now: Date; isAdmin: boolean }) {
   const past = session.end <= now;
   const live = !past && session.start <= now;
   const nextDay = istDay(session.start) !== session.day;
@@ -39,12 +41,30 @@ function Session({ session, match, now }: { session: ScheduleEvent; match: Sessi
           {match.level !== "eligible" && match.job && <span className="muted"> ({match.job.profile})</span>}
         </span>
       )}
+      {isAdmin && (
+        <RemoveSession
+          sessionKey={removalKey(session)}
+          label={`${session.kind.toUpperCase()} ${session.company}${profile ? ` (${profile})` : ""} · ${dayTitle(session.day)}, ${time(session.start)}`}
+        />
+      )}
     </li>
   );
 }
 
 /** The full schedule by day, from today on, with the student's own sessions highlighted. */
-export function ScheduleDays({ days, jobs, now, mineOnly }: { days: ScheduleDay[]; jobs: MatchJob[]; now: Date; mineOnly: boolean }) {
+export function ScheduleDays({
+  days,
+  jobs,
+  now,
+  mineOnly,
+  isAdmin = false,
+}: {
+  days: ScheduleDay[];
+  jobs: MatchJob[];
+  now: Date;
+  mineOnly: boolean;
+  isAdmin?: boolean;
+}) {
   const today = istDay(now);
   const shown = days
     .filter((d) => d.day >= today)
@@ -73,7 +93,7 @@ export function ScheduleDays({ days, jobs, now, mineOnly }: { days: ScheduleDay[
           </div>
           <ul className="list sessions">
             {d.rows.map(({ session, match }) => (
-              <Session key={`${session.kind}-${session.company}-${session.start.toISOString()}`} session={session} match={match} now={now} />
+              <Session key={removalKey(session)} session={session} match={match} now={now} isAdmin={isAdmin} />
             ))}
           </ul>
         </section>

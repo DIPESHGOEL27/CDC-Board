@@ -21,6 +21,7 @@ const job = (i: number, fields: Record<string, string> = {}): BoardJob => ({
   verified: i % 2 === 0,
   sightings: 1,
   sighted: true,
+  forMe: true,
   starred: false,
   mark: null,
   applied: false,

@@ -28,6 +28,7 @@ const job = (over: Partial<BoardJob> = {}): BoardJob => ({
   verified: true,
   sightings: 2,
   sighted: true,
+  forMe: true,
   starred: false,
   mark: null,
   applied: false,

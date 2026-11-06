@@ -1,8 +1,9 @@
 import { and, count, desc, eq, gt, ilike, or, type SQL } from "drizzle-orm";
 import type { ActionNotice } from "@/lib/actions/extract";
 import type { Db } from "@/lib/db/client";
-import { erpApplications, jobDetails, jobListingPages, jobMarks, jobSightings, jobStars, jobs, notices, syncState, type JobMark } from "@/lib/db/schema";
+import { contributorState, erpApplications, jobDetails, jobListingPages, jobMarks, jobSightings, jobStars, jobs, notices, syncState, type JobMark } from "@/lib/db/schema";
 import { jobDocuments, noticeAttachmentUrl, type JobDocument } from "@/lib/erp/documents";
+import { forMe } from "@/lib/jobs/my-state";
 import { noticeDisplayText } from "@/lib/text/format";
 
 export type JobStatus = "upcoming" | "open" | "closed" | "unknown";
@@ -33,6 +34,8 @@ export type BoardJob = {
   sightings: number;
   sighted: boolean;
   starred: boolean;
+  /** ERP shows this student the job: yes, no, or unknown (lib/jobs/my-state.ts). */
+  forMe: boolean | null;
   /** This student's own mark: applied, or not interested (set on the website). */
   mark: JobMark | null;
   /** ERP shows this student applied (sent by their extension; private to them). */
@@ -50,7 +53,7 @@ export type BoardJob = {
 
 /** Every job with details, plus whether this user's extension has seen it, they starred it, and their mark on it. */
 export async function listJobs(db: Db, userId: string, now = new Date()): Promise<BoardJob[]> {
-  const [rows, mySightings, myStars, myMarks, myApplications] = await Promise.all([
+  const [rows, mySightings, myStars, myMarks, myApplications, [myState]] = await Promise.all([
     db
       .select()
       .from(jobs)
@@ -61,7 +64,9 @@ export async function listJobs(db: Db, userId: string, now = new Date()): Promis
     db.select({ jobKey: jobStars.jobKey }).from(jobStars).where(eq(jobStars.userId, userId)),
     db.select({ jobKey: jobMarks.jobKey, mark: jobMarks.mark }).from(jobMarks).where(eq(jobMarks.userId, userId)),
     db.select({ jobKey: erpApplications.jobKey }).from(erpApplications).where(eq(erpApplications.userId, userId)),
+    db.select({ at: contributorState.jobsLastUploadAt }).from(contributorState).where(eq(contributorState.userId, userId)),
   ]);
+  const lastRead = myState?.at ?? null;
   const sighted = new Set(mySightings.map((s) => s.jobKey));
   const starred = new Set(myStars.map((s) => s.jobKey));
   const marks = new Map(myMarks.map((m) => [m.jobKey, m.mark]));
@@ -86,6 +91,7 @@ export async function listJobs(db: Db, userId: string, now = new Date()): Promis
     sightings: j.sightings,
     sighted: sighted.has(j.jobKey),
     starred: starred.has(j.jobKey),
+    forMe: forMe({ sighted: sighted.has(j.jobKey), starred: starred.has(j.jobKey), firstSeenAt: j.firstSeenAt }, lastRead),
     mark: marks.get(j.jobKey) ?? null,
     applied: applied.has(j.jobKey),
     detail: d ? { formType: d.formType, designation: d.designation, description: d.description, fields: d.fields } : null,

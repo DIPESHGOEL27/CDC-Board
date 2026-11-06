@@ -1,6 +1,7 @@
 import type { Todo } from "@/lib/actions/todos";
 import type { BoardJob } from "@/lib/board";
 import type { JobMark } from "@/lib/db/schema";
+import type { MyJobState } from "@/lib/jobs/my-state";
 import type { JobSummary } from "@/lib/jobs/summary";
 // Job text comes from one contributor's upload, so web addresses in it stay plain text (never links).
 import { unwrapLines } from "@/lib/text/format";
@@ -20,6 +21,9 @@ type Props = {
   myDepartment: string;
   mark: JobMark | null;
   onMark: (mark: JobMark | null) => void;
+  /** Where the job stands for the student (lib/jobs/my-state.ts), and whether they can mark it. */
+  state: MyJobState;
+  markable: boolean;
   forms: FormChecklist;
 };
 
@@ -50,10 +54,15 @@ function Checklist({ items, done, onDone, now }: FormChecklist) {
 }
 type Row = [label: string, key: keyof JobSummary];
 
-type MarkProps = { mark: JobMark | null; onMark: (mark: JobMark | null) => void; appliedOnErp: boolean };
+type MarkProps = { mark: JobMark | null; onMark: (mark: JobMark | null) => void; appliedOnErp: boolean; state: MyJobState; markable: boolean };
+
+const NOTHING_TO_DO: Partial<Record<MyJobState, string>> = {
+  not_for_you: "ERP doesn't show you this job, so there's nothing to apply to. It's here for reference.",
+  not_applied: "CV submission closed without an application from you.",
+};
 
 /** The student's own note on the job, pressed again to clear. Marked jobs send no more reminders. */
-function MarkButtons({ mark, onMark, appliedOnErp }: MarkProps) {
+function MarkButtons({ mark, onMark, appliedOnErp, state, markable }: MarkProps) {
   if (appliedOnErp) {
     return (
       <div className="mark-row">
@@ -61,6 +70,10 @@ function MarkButtons({ mark, onMark, appliedOnErp }: MarkProps) {
         <span className="small muted">No more reminders for this job.</span>
       </div>
     );
+  }
+  if (!markable) {
+    const why = NOTHING_TO_DO[state];
+    return why ? <p className="small muted mark-row">{why}</p> : null;
   }
   const button = (value: JobMark, label: string) => (
     <button type="button" className="btn ghost mark-btn" aria-pressed={mark === value} onClick={() => onMark(mark === value ? null : value)}>
@@ -147,11 +160,11 @@ function Description({ job, summary }: { job: BoardJob; summary: JobSummary }) {
   );
 }
 
-export function JobDetail({ job, summary, myDepartment, mark, onMark, forms }: Props) {
+export function JobDetail({ job, summary, myDepartment, mark, onMark, state, markable, forms }: Props) {
   if (!job.detail && !job.listing) {
     return (
       <div className="detail">
-        <MarkButtons mark={mark} onMark={onMark} appliedOnErp={job.applied} />
+        <MarkButtons mark={mark} onMark={onMark} appliedOnErp={job.applied} state={state} markable={markable} />
         <Checklist {...forms} />
         <Documents job={job} />
         <p className="muted small">Details arrive once an eligible contributor&apos;s extension syncs them.</p>
@@ -164,7 +177,7 @@ export function JobDetail({ job, summary, myDepartment, mark, onMark, forms }: P
   // The JD gets the wide column; the facts students compare across jobs sit beside it.
   return (
     <div className="detail">
-      <MarkButtons mark={mark} onMark={onMark} appliedOnErp={job.applied} />
+      <MarkButtons mark={mark} onMark={onMark} appliedOnErp={job.applied} state={state} markable={markable} />
       <Checklist {...forms} />
       {summary.eligibility && <p className="eligibility">{summary.eligibility}</p>}
 

@@ -18,16 +18,11 @@ function Countdown({ until, now, quiet }: { until: string; now: number; quiet?: 
   return <span className={`badge countdown ${tone}`}>{formatDuration(left)} left</span>;
 }
 
-function Room({ room, confirmed }: { room: string; confirmed: boolean }) {
+function Room({ room }: { room: string }) {
   return (
     <div className="agenda-room">
       <span className="small muted">Your room</span>
       <span className="room-no">{room}</span>
-      {!confirmed && (
-        <span className="small muted" title="Only one student's extension has read this room list so far">
-          not confirmed yet
-        </span>
-      )}
     </div>
   );
 }
@@ -46,7 +41,7 @@ function SessionItem({ item, now }: { item: AgendaSession; now: number }) {
         </span>
         <span className="small muted">{live ? <b className="live">On now</b> : "You applied"}</span>
       </div>
-      {item.room && <Room {...item.room} />}
+      {item.room && <Room room={item.room.room} />}
     </li>
   );
 }
@@ -61,7 +56,7 @@ function RoomItem({ item }: { item: AgendaRoom }) {
         </span>
         {item.where && <span className="small muted">{item.where}</span>}
       </div>
-      <Room room={item.room} confirmed={item.confirmed} />
+      <Room room={item.room} />
     </li>
   );
 }

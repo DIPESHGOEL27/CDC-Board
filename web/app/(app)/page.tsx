@@ -1,12 +1,12 @@
-import { count, eq } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 import { extractActions } from "@/lib/actions/extract";
 import { buildTodos } from "@/lib/actions/todos";
-import { countNewNotices, lastSyncedAt, listActionNotices, listJobs, listNotices, listScheduleNotices } from "@/lib/board";
+import { countNewNotices, lastSyncedAt, listActionNotices, listJobs, listNotices } from "@/lib/board";
 import { getDb } from "@/lib/db/client";
-import { actionDone, apikey } from "@/lib/db/schema";
+import { actionDone, apikey, pushSubscriptions } from "@/lib/db/schema";
 import { buildAgenda } from "@/lib/home/agenda";
 import { roomsForUser } from "@/lib/rooms/store";
-import { mergeSchedules } from "@/lib/schedule/merge";
+import { loadSchedule } from "@/lib/schedule/load";
 import { requireUser } from "@/lib/session";
 import { HomeView } from "./HomeView";
 
@@ -17,19 +17,20 @@ export default async function BoardPage() {
   const user = await requireUser();
   const db = getDb();
   const now = new Date();
-  const [jobs, latest, newNotices, syncedAt, [keys], scheduleNotices, actionNotices, ticked, mine] = await Promise.all([
+  const [jobs, latest, newNotices, syncedAt, [keys], schedule, actionNotices, ticked, mine, [alerts]] = await Promise.all([
     listJobs(db, user.id, now),
     listNotices(db, { pageSize: 8 }),
     countNewNotices(db, new Date(now.getTime() - DAY_MS)),
     lastSyncedAt(db),
     db.select({ n: count() }).from(apikey).where(eq(apikey.referenceId, user.id)),
-    listScheduleNotices(db, now),
+    loadSchedule(db, now),
     listActionNotices(db, now),
     db.select({ key: actionDone.actionKey, at: actionDone.doneAt }).from(actionDone).where(eq(actionDone.userId, user.id)),
     roomsForUser(db, user.id, now),
+    db.select({ n: count() }).from(pushSubscriptions).where(and(eq(pushSubscriptions.userId, user.id), eq(pushSubscriptions.kind, "web"))),
   ]);
   const todos = buildTodos(extractActions(actionNotices), jobs, new Map(ticked.map((t) => [t.key, t.at])), now);
-  const agenda = buildAgenda({ schedule: mergeSchedules(scheduleNotices), jobs, todos, rooms: mine.rooms, now });
+  const agenda = buildAgenda({ schedule: schedule.days, jobs, todos, rooms: mine.rooms, now });
 
   return (
     <HomeView
@@ -40,6 +41,7 @@ export default async function BoardPage() {
       hasRoll={mine.roll !== null}
       syncedAt={syncedAt}
       hasExtension={keys.n > 0}
+      hasAlerts={alerts.n > 0}
       now={now}
     />
   );

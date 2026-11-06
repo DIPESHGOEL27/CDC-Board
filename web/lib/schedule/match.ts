@@ -94,11 +94,18 @@ export function sameProfile(scheduleProfile: string, jobProfile: string): boolea
 }
 
 /** How a schedule session relates to the student's jobs, most relevant first. */
+/** CDC's names for a group of a company's profiles, which say nothing about which job is in it. */
+const PROFILE_GROUP = /^(non[-\s]?)?(tech|technical|core|non-core)$/i;
+
 export function matchSession(session: ScheduleEvent, jobs: MatchJob[]): SessionMatch {
   const atCompany = jobs.filter((j) => j.mark !== "not_interested" && sameCompany(session.company, j.company));
-  // A company's talk (PPT) is for every profile.
+  // A company's talk (PPT) is for every profile; so, as far as anyone can tell, is a group like "Tech Profiles".
   const fits = (j: MatchJob) =>
-    session.kind === "ppt" || session.allProfiles || !session.profile || sameProfile(session.profile, j.profile);
+    session.kind === "ppt" ||
+    session.allProfiles ||
+    !session.profile ||
+    PROFILE_GROUP.test(session.profile) ||
+    sameProfile(session.profile, j.profile);
   const applied = atCompany.filter((j) => j.applied || j.mark === "applied");
   const appliedHere = applied.find(fits);
   if (appliedHere) return { level: "applied", job: appliedHere };

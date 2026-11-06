@@ -20,6 +20,7 @@ const job = (jobKey: string, company: string, over: Partial<BoardJob> = {}) =>
     resumeEnd: iso(30),
     sighted: true,
     starred: false,
+    forMe: true,
     mark: null,
     applied: false,
     ...over,
@@ -94,7 +95,7 @@ describe("buildAgenda", () => {
         job("navi", "Navi Technologies"),
         job("tail", "Tailspin", { mark: "not_interested" }),
         job("far", "Far Away", { resumeEnd: iso(24 * 5) }), // beyond the next three days
-        job("other", "Not Shown", { sighted: false }), // ERP doesn't show it to you
+        job("other", "Not Shown", { sighted: false, forMe: false }), // ERP doesn't show it to you
       ],
       todos: [todo("ticked", "PORTER", 5, { done: true, doneWhen: "6 Nov, 1:00 pm" })],
       rooms: [],
@@ -192,27 +193,21 @@ describe("buildAgenda", () => {
     expect(agenda.others.map((t) => t.key)).toEqual(["theirs"]);
   });
 
-  it("shows every open CV deadline when ERP shows you none of the jobs (no extension yet)", () => {
-    const agenda = buildAgenda({ schedule: [], jobs: [job("a", "A", { sighted: false })], todos: [], rooms: [], now: NOW });
+  it("shows a CV deadline unless ERP is known not to show you the job", () => {
+    // No extension yet, or a job newer than its last read of ERP: it might be yours.
+    const agenda = buildAgenda({ schedule: [], jobs: [job("a", "A", { sighted: false, forMe: null })], todos: [], rooms: [], now: NOW });
     expect(keys(agenda)).toEqual([["Tomorrow, 7 Nov", ["cv:a"]]]);
-  });
-
-  it("goes by open jobs only when deciding whether ERP shows you jobs", () => {
-    // Sightings from closed jobs say nothing about the jobs open now (an extension that hasn't synced lately).
-    const agenda = buildAgenda({
-      schedule: [],
-      jobs: [job("old", "Old", { sighted: true, status: "closed", resumeEnd: iso(-48) }), job("new", "New", { sighted: false })],
-      todos: [],
-      rooms: [],
-      now: NOW,
-    });
-    expect(keys(agenda)).toEqual([["Tomorrow, 7 Nov", ["cv:new"]]]);
   });
 });
 
 describe("cvClosingWithin", () => {
   it("counts what the agenda shows, for the pulse strip", () => {
-    const jobs = [job("soon", "Soon", { resumeEnd: iso(5) }), job("later", "Later", { resumeEnd: iso(30) }), job("done", "Done", { resumeEnd: iso(5), applied: true })];
+    const jobs = [
+      job("soon", "Soon", { resumeEnd: iso(5) }),
+      job("later", "Later", { resumeEnd: iso(30) }),
+      job("done", "Done", { resumeEnd: iso(5), applied: true }),
+      job("theirs", "Theirs", { resumeEnd: iso(5), forMe: false }),
+    ];
     expect(cvClosingWithin(jobs, NOW, 24).map((j) => j.jobKey)).toEqual(["soon"]);
   });
 });

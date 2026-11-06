@@ -57,6 +57,13 @@
       "when": 1793956261047,
       "tag": "0007_room_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1794006817467,
+      "tag": "0008_schedule_removals",
+      "breakpoints": true
     }
   ]
 }

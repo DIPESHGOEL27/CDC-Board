@@ -55,7 +55,7 @@ export function AppNav({ email, isAdmin }: Props) {
   const install = useSyncExternalStore(subscribeInstall, installKind, () => null);
   const closeMenu = () => document.getElementById(MENU_ID)?.hidePopover?.();
   const current = (href: string) => (isCurrent(pathname, href) ? "page" : undefined);
-  const more = [{ href: "/extension", label: "Extension" }, ...(isAdmin ? [{ href: "/admin", label: "Admin" }] : [])];
+  const more = [{ href: "/setup", label: "Get started" }, { href: "/extension", label: "Extension" }, ...(isAdmin ? [{ href: "/admin", label: "Admin" }] : [])];
 
   return (
     <>

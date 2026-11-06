@@ -81,6 +81,32 @@ describe("parseSchedule", () => {
     }
   });
 
+  it("reads CDC's schedule for one day, which has no weekday heading", () => {
+    const day = `All students eligible for placement are advised to take note of the placement schedule for 7th November 2026.
+
+1. [TEST] MATHWORKS (All Profiles) (08:00 AM – 09:30 AM)
+
+2. [PPT] PRODIGAL (06:30 PM – 07:30 PM)
+
+3. [TEST] EXL (Profile: Analytics - Consultant I) (12:00 AM – 01:30 AM) (8th November)`;
+    const sessions = parseSchedule(day);
+    expect(sessions.map((s) => [s.company, s.day, s.start.toISOString()])).toEqual([
+      ["MATHWORKS", "2026-11-07", ist("2026-11-07 08:00").toISOString()],
+      ["PRODIGAL", "2026-11-07", ist("2026-11-07 18:30").toISOString()],
+      ["EXL", "2026-11-07", ist("2026-11-08 00:00").toISOString()],
+    ]);
+  });
+
+  it("reads a group of profiles written as '(Tech Profiles)', keeping a company's two tests apart", () => {
+    const day = `Take note of the updated placement schedule for 4th November 2026.
+1. [TEST] NAVI (Non-Tech Profiles) (6:00 PM – 7:30 PM)
+2. [TEST] NAVI (Tech Profiles) (1:30 AM – 3:00 AM) (5th November)`;
+    expect(parseSchedule(day).map((s) => [s.profile, s.allProfiles])).toEqual([
+      ["Non-Tech", false],
+      ["Tech", false],
+    ]);
+  });
+
   it("finds nothing in a notice that isn't a schedule", () => {
     expect(parseSchedule("The CV submission of Liora Labs for all the roles has been opened till 11:59 PM.")).toEqual([]);
   });

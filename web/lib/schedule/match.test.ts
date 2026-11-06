@@ -84,6 +84,13 @@ describe("matchSession", () => {
     expect(matchSession(ba, [analyst]).level).toBe("applied");
   });
 
+  it("counts a group of profiles ('Tech', 'Non-Tech') for any job the student applied to there", () => {
+    // Which of the company's jobs are "tech" isn't written anywhere; the student is told to check either way.
+    const navi = job("Navi Technologies", "Software Engineer", { applied: true });
+    expect(matchSession(session("NAVI", { profile: "Tech", allProfiles: false }), [navi]).level).toBe("applied");
+    expect(matchSession(session("NAVI", { profile: "Non-Tech", allProfiles: false }), [navi]).level).toBe("applied");
+  });
+
   it("counts a company's talk (PPT) for every profile", () => {
     const analyst = job("Capital One", "Associate - BusinessAnalyst", { applied: true });
     expect(matchSession(session("CAPITAL ONE", { kind: "ppt", allProfiles: false }), [analyst]).level).toBe("applied");

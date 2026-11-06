@@ -27,12 +27,17 @@ const DAY_HEADING = new RegExp(
   `\\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day,?\\s{1,3}(\\d{1,2})(?:st|nd|rd|th)?\\s{1,3}${MONTH},?\\s{1,3}(\\d{4})\\b`,
   "gi",
 );
+// CDC's schedule for a single day names the day in its first sentence instead of a heading:
+// "take note of the (updated) placement schedule for 7th November 2026."
+const DAY_IN_TITLE = new RegExp(`\\bschedule\\s{1,3}for\\s{1,3}(\\d{1,2})(?:st|nd|rd|th)?\\s{1,3}${MONTH},?\\s{1,3}(\\d{4})\\b`, "i");
 /** At the start of a "[" chunk: "PPT]", "TEST]", "PPT : OFFLINE]". */
 const TAG = /^\s{0,5}(PPT|TEST)\b([^[\]]{0,40})\]/i;
 const TIME =
   /\(\s{0,3}(\d{1,2})(?:[:.](\d{2}))?\s{0,3}(AM|PM)?\s{0,3}[–—-]\s{0,3}(\d{1,2})(?:[:.](\d{2}))?\s{0,3}(AM|PM)\s{0,3}\)/i;
 const PROFILE = /\(\s{0,3}Profile\s{0,3}:\s{0,3}([^()]{0,100})\)/i;
 const ALL_PROFILES = /\(\s{0,3}All\s{1,3}Profiles?\s{0,3}\)/i;
+// "(Tech Profiles)", "(Non-Tech Profiles)": a group of the company's profiles.
+const PROFILE_GROUP = /\(\s{0,3}([^():]{1,60}?)\s{1,3}Profiles?\s{0,3}\)/i;
 const DATE_ON_SESSION = new RegExp(`\\(\\s{0,3}(\\d{1,2})(?:st|nd|rd|th)?\\s{1,3}${MONTH}\\s{0,3}\\)`, "i");
 const DAY_MINUTES = 24 * 60;
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
@@ -53,6 +58,10 @@ export function parseSchedule(input: string): ScheduleEvent[] {
     at: m.index ?? 0,
     day: { year: Number(m[3]), month: MONTHS.indexOf(m[2].toLowerCase()), date: Number(m[1]) },
   }));
+  if (!headings.length) {
+    const title = DAY_IN_TITLE.exec(text.slice(0, 600));
+    if (title) headings.push({ at: title.index, day: { year: Number(title[3]), month: MONTHS.indexOf(title[2].toLowerCase()), date: Number(title[1]) } });
+  }
   const events: ScheduleEvent[] = [];
   headings.forEach(({ at, day }, i) => {
     const section = text.slice(at, i + 1 < headings.length ? headings[i + 1].at : text.length);
@@ -84,7 +93,10 @@ function toEvent(chunk: string, heading: Day): ScheduleEvent | null {
   if (!time || time.index > MAX_NAME) return null;
   const name = rest.slice(0, time.index);
 
-  const onSession = DATE_ON_SESSION.exec(name);
+  // The date can come before the time ("KLA (3rd November) (12:30 AM – 2:00 AM)") or right after it
+  // ("EXL (12:00 AM – 01:30 AM) (8th November)").
+  const after = rest.slice(time.index + time[0].length, time.index + time[0].length + 30);
+  const onSession = DATE_ON_SESSION.exec(name) ?? new RegExp(`^\\s{0,3}${DATE_ON_SESSION.source}`, "i").exec(after);
   const month = onSession ? MONTHS.indexOf(onSession[2].toLowerCase()) : heading.month;
   // A date on the session itself ("(3rd November)") wins; January after a December heading is next year.
   const day: Day = onSession
@@ -102,7 +114,7 @@ function toEvent(chunk: string, heading: Day): ScheduleEvent | null {
   return {
     kind: tag[1].toLowerCase() as ScheduleEvent["kind"],
     company,
-    profile: allProfiles ? null : clean(PROFILE.exec(name)?.[1] ?? "") || null,
+    profile: allProfiles ? null : clean(PROFILE.exec(name)?.[1] ?? PROFILE_GROUP.exec(name)?.[1] ?? "") || null,
     allProfiles,
     note: note ? titleCase(note) : null,
     day: dayKey(heading),

@@ -44,6 +44,76 @@ Tuesday, 3rd November 2026
     expect(summary(days)[1]).toEqual(["2026-11-03", ["IBM 2026-11-03T06:30:00.000Z", "NAVI 2026-11-03T16:30:00.000Z"]]);
   });
 
+  it("lets CDC's schedule for one day replace that day, dropping what it no longer lists", () => {
+    // The week's schedule had CARS24 on Saturday; the day's own schedule doesn't, so it isn't happening.
+    const tentative = `Saturday, 7th November 2026
+1. [TEST] CARS 24 (All Profiles) (11:30 AM – 12:00 PM)
+2. [TEST] PORTER (All Profiles) (02:00 PM – 04:00 PM)
+Sunday, 8th November 2026
+1. [PPT] KLA (4:00 PM – 5:00 PM)`;
+    const day = `All students eligible for placement are advised to take note of the placement schedule for 7th November 2026.
+
+1. [TEST] PORTER (All Profiles) (02:00 PM – 04:00 PM)
+
+2. [TEST] INDUS INSIGHTS (Profile: Associate) (08:00 PM – 10:00 PM)`;
+    const days = mergeSchedules([
+      { noticeAt: at("2026-11-01T21:27:00Z"), text: tentative },
+      { noticeAt: at("2026-11-06T18:17:00Z"), text: day },
+    ]);
+    expect(days.map((d) => [d.day, d.sessions.map((s) => s.company)])).toEqual([
+      ["2026-11-07", ["PORTER", "INDUS INSIGHTS"]],
+      ["2026-11-08", ["KLA"]],
+    ]);
+  });
+
+  it("takes a test off its old day when CDC says it was rescheduled to another", () => {
+    const moved = `All students eligible for placement are advised to take note of the updated placement schedule for 4th November 2026.
+
+Please note that the NAVI assessment for all roles has been rescheduled to 4th November, 2026.
+
+1. [TEST] NAVI (Tech Profiles) (6:00 PM – 7:30 PM)`;
+    const days = mergeSchedules([
+      { noticeAt: at("2026-11-01T04:00:00Z"), text: week },
+      { noticeAt: at("2026-11-03T13:08:00Z"), text: moved },
+    ]);
+    expect(days.map((d) => [d.day, d.sessions.map((s) => s.company)])).toEqual([
+      ["2026-11-02", ["ITC"]],
+      ["2026-11-03", ["IBM"]],
+      ["2026-11-04", ["NAVI"]],
+    ]);
+  });
+
+  it("moves only the test that was rescheduled, not the company's other tests", () => {
+    const capitalOne = `Monday, 2nd November 2026
+1. [TEST] CAPITAL ONE (Profile: SDE 1) (6:00 PM – 8:00 PM)
+Tuesday, 3rd November 2026
+1. [TEST] CAPITAL ONE (Profile: Business Analyst) (8:00 PM – 8:30 PM)`;
+    const moved = `Please note that the CAPITAL ONE Business Analyst test has been rescheduled to 4th November 2026.
+Wednesday, 4th November 2026
+1. [TEST] CAPITAL ONE (Profile: Business Analyst) (6:00 PM – 7:00 PM)`;
+    const days = mergeSchedules([
+      { noticeAt: at("2026-11-01T04:00:00Z"), text: capitalOne },
+      { noticeAt: at("2026-11-02T04:00:00Z"), text: moved },
+    ]);
+    expect(days.map((d) => [d.day, d.sessions.map((s) => s.profile)])).toEqual([
+      ["2026-11-02", ["SDE 1"]],
+      ["2026-11-04", ["Business Analyst"]],
+    ]);
+  });
+
+  it("keeps the rest of a day when a day's notice only announces one session moved into it", () => {
+    const day = `Monday, 2nd November 2026
+1. [PPT] ITC (1:00 PM – 2:00 PM)
+2. [TEST] KLA (All Profiles) (6:00 PM – 7:00 PM)`;
+    const moved = `Take note of the updated placement schedule for 2nd November 2026. The NAVI test has been rescheduled to 2nd November.
+1. [TEST] NAVI (All Profiles) (9:00 PM – 10:00 PM)`;
+    const days = mergeSchedules([
+      { noticeAt: at("2026-11-01T04:00:00Z"), text: day },
+      { noticeAt: at("2026-11-02T04:00:00Z"), text: moved },
+    ]);
+    expect(days[0].sessions.map((s) => s.company)).toEqual(["ITC", "KLA", "NAVI"]);
+  });
+
   it("orders each day's sessions by start time", () => {
     const text = `Monday, 2nd November 2026
 1. [TEST] B (6:00 PM – 7:00 PM)

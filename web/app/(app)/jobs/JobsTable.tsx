@@ -5,6 +5,7 @@ import { isToFill, type Todo } from "@/lib/actions/todos";
 import type { BoardJob } from "@/lib/board";
 import type { JobMark } from "@/lib/db/schema";
 import { formatCtc, formatDuration, formatIst, hoursLeft } from "@/lib/format";
+import { canMark, myJobState, STATE_CHIP, type MyJobState } from "@/lib/jobs/my-state";
 import { departmentOptions, summarizeJob, type JobSummary } from "@/lib/jobs/summary";
 import { useDoneMarks } from "../useDoneMarks";
 import { useNow } from "../useNow";
@@ -68,13 +69,13 @@ const SORTERS: Record<Sort, (a: BoardJob, b: BoardJob) => number> = {
   company: (a, b) => a.company.localeCompare(b.company),
 };
 
-function StatusBadge({ job, applied }: { job: BoardJob; applied: boolean }) {
+function StatusBadge({ job, state }: { job: BoardJob; state: MyJobState }) {
   const left = hoursLeft(job.status === "upcoming" ? job.resumeStart : job.resumeEnd);
   if (job.status === "open" && left != null) {
     return (
       <>
-        {/* Nothing is urgent about a job the student already applied to. */}
-        <span className={`badge ${left <= SOON_HOURS && !applied ? "urgent" : "open"}`}>Open</span>
+        {/* Only a job still the student's to apply to is urgent. */}
+        <span className={`badge ${left <= SOON_HOURS && state === "to_act" ? "urgent" : "open"}`}>Open</span>
         <div className="small muted">{formatDuration(left)} left</div>
       </>
     );
@@ -117,6 +118,7 @@ function SelectionLine({ summary }: { summary: JobSummary }) {
 export function JobsTable({ jobs, forms, now: renderedAt, focusKey }: Props) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
+  // Every job shows, labelled "Not open to you" where ERP doesn't show it; hiding those is the student's choice.
   const [mineOnly, setMineOnly] = useState(false);
   const [currency, setCurrency] = useState("");
   const [minLpa, setMinLpa] = useState("");
@@ -128,7 +130,7 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey }: Props) {
   const [marks, setMarks] = useState<Map<string, JobMark>>(
     () => new Map(jobs.flatMap((j) => (j.mark ? [[j.jobKey, j.mark] as const] : []))),
   );
-  const [showNotInterested, setShowNotInterested] = useState(false);
+  const [hideNotInterested, setHideNotInterested] = useState(false);
   const notInterested = [...marks.values()].filter((m) => m === "not_interested").length;
   // Forms are shared by a company's jobs, so one tick shows on all of them.
   const { done: formsDone, toggle: toggleFormDone } = useDoneMarks(
@@ -136,7 +138,7 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey }: Props) {
   );
   const formsAt = useNow(renderedAt);
   const formsOf = (j: BoardJob) => forms[j.jobKey] ?? NO_FORMS;
-  const hasFormToFill = (j: BoardJob) => formsOf(j).some((t) => isToFill(t, formsDone.has(t.key), formsAt));
+  const hasFormToFill = (j: BoardJob) => formsFor(j).some((t) => isToFill(t, formsDone.has(t.key), formsAt));
 
   const currencies = useMemo(() => [...new Set(jobs.map((j) => j.currency).filter(Boolean))].sort(), [jobs]);
   const departments = useMemo(() => departmentOptions(jobs), [jobs]);
@@ -146,6 +148,9 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey }: Props) {
   );
   // Applied on ERP (from the student's extension) or marked applied here.
   const isApplied = (j: BoardJob) => j.applied || marks.get(j.jobKey) === "applied";
+  const stateOf = (j: BoardJob) => ({ applied: j.applied, mark: marks.get(j.jobKey) ?? null, status: j.status, forMe: j.forMe });
+  // Forms matter for jobs the student applied to or can still apply to.
+  const formsFor = (j: BoardJob) => (["applied", "to_act"].includes(myJobState(stateOf(j))) ? formsOf(j) : NO_FORMS);
   const allowedForMe = (j: BoardJob) => summaries.get(j.jobKey)?.eligibility.startsWith("Allowed for") ?? false;
 
   const now = new Date();
@@ -160,10 +165,10 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey }: Props) {
         if (!isApplied(j)) return false;
       } else if (status === "forms") {
         // An open row stays while its last form is ticked, so a slip can be undone where it happened.
-        if (!hasFormToFill(j) && !(expanded.has(j.jobKey) && formsOf(j).length)) return false;
+        if (!hasFormToFill(j) && !(expanded.has(j.jobKey) && formsFor(j).length)) return false;
       } else if (status !== "all" && j.status !== status) return false;
-      if (mineOnly && !j.sighted && !starred.has(j.jobKey)) return false;
-      if (!showNotInterested && marks.get(j.jobKey) === "not_interested") return false;
+      if (mineOnly && j.forMe === false && !starred.has(j.jobKey) && !isApplied(j)) return false;
+      if (hideNotInterested && marks.get(j.jobKey) === "not_interested") return false;
       // Only hide when the department list is known and excludes me; a job still waiting for its list stays visible.
       if (myDepartment && myDepartmentOnly && j.listing && !allowedForMe(j)) return false;
       if (currency && j.currency !== currency) return false;
@@ -275,12 +280,12 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey }: Props) {
           </select>
           <label className="check">
             <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />
-            Shown to me on ERP / starred
+            Hide jobs not open to me
           </label>
           {notInterested > 0 && (
             <label className="check">
-              <input type="checkbox" checked={showNotInterested} onChange={(e) => setShowNotInterested(e.target.checked)} />
-              Show not interested ({notInterested})
+              <input type="checkbox" checked={hideNotInterested} onChange={(e) => setHideNotInterested(e.target.checked)} />
+              Hide not interested ({notInterested})
             </label>
           )}
         </div>
@@ -329,6 +334,8 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey }: Props) {
           <tbody>
             {visible.map((j) => {
               const isOpen = expanded.has(j.jobKey);
+              const state = myJobState(stateOf(j));
+              const chip = STATE_CHIP[state];
               const isStarred = starred.has(j.jobKey);
               const jdPdf = j.documents.find((d) => d.kind === "jd");
               // The whole row opens the details; its own buttons and links keep their meaning.
@@ -350,24 +357,11 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey }: Props) {
                   </td>
                   <td>
                     <div className="company">{j.company}</div>
-                    {isApplied(j) ? (
-                      <span className="badge open">Applied</span>
-                    ) : (
-                      marks.get(j.jobKey) === "not_interested" && <span className="badge closed">Not interested</span>
-                    )}{" "}
-                    <FormsBadge items={formsOf(j)} done={formsDone} now={formsAt} />
-                    <div className="small">
-                      {j.verified ? (
-                        <span className="badge verified">✓ verified</span>
-                      ) : (
-                        <span className="badge source">1 source</span>
-                      )}
-                      {j.sighted && <span className="muted"> · shown to me</span>}
-                      {myDepartment && (
-                        <span
-                          className={`badge ${!j.listing ? "upcoming" : allowedForMe(j) ? "open" : "closed"}`}
-                          style={{ marginLeft: 6 }}
-                        >
+                    <div className="chips">
+                      {chip && <span className={`badge ${chip.tone}`}>{chip.label}</span>}
+                      <FormsBadge items={formsFor(j)} done={formsDone} now={formsAt} />
+                      {myDepartment && state !== "not_for_you" && (
+                        <span className={`badge ${!j.listing ? "upcoming" : allowedForMe(j) ? "open" : "closed"}`}>
                           {!j.listing ? "dept list pending" : allowedForMe(j) ? "my dept" : "not my dept"}
                         </span>
                       )}
@@ -392,7 +386,7 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey }: Props) {
                     <div className="muted">→ {formatIst(j.resumeEnd)}</div>
                   </td>
                   <td>
-                    <StatusBadge job={j} applied={isApplied(j)} />
+                    <StatusBadge job={j} state={state} />
                   </td>
                   <td>
                     <button
@@ -418,7 +412,9 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey }: Props) {
                         myDepartment={myDepartment}
                         mark={marks.get(j.jobKey) ?? null}
                         onMark={(mark) => setMark(j.jobKey, mark)}
-                        forms={{ items: formsOf(j), done: formsDone, onDone: toggleFormDone, now: formsAt }}
+                        state={state}
+                        markable={canMark(stateOf(j))}
+                        forms={{ items: formsFor(j), done: formsDone, onDone: toggleFormDone, now: formsAt }}
                       />
                     </td>
                   </tr>

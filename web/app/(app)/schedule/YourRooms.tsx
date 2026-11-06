@@ -26,12 +26,7 @@ export function YourRooms({ roll, rooms }: { roll: string | null; rooms: MyRoom[
           <li key={r.noticeKey} style={ROW}>
             <span style={ROOM}>{r.room}</span>
             <span>
-              <span className="company">{r.what}</span>{" "}
-              {!r.confirmed && (
-                <span className="badge source" title="Only one student's extension has read this list so far">
-                  Not confirmed yet
-                </span>
-              )}
+              <span className="company">{r.what}</span>
               {r.where && <span className="small muted" style={{ display: "block" }}>{r.where}</span>}
             </span>
           </li>

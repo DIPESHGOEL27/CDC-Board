@@ -422,3 +422,35 @@ td.detail-cell { padding-left: 68px; } /* lines up with the company column */
 .mark-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .mark-btn { min-height: 36px; padding: 6px 12px; font-size: 0.9rem; }
 .mark-btn[aria-pressed="true"] { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+
+/* Admins: take a wrong session off the schedule */
+.session-admin { grid-column: 2; }
+.small-btn { min-height: 30px; padding: 3px 10px; font-size: 0.82rem; }
+.removed-sessions { margin-top: var(--space-4); }
+.removed-sessions summary { cursor: pointer; color: var(--ink-2); }
+.removed-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+@media (max-width: 640px) { .session-admin { grid-column: 1; } }
+
+/* Jobs: one line of chips under the company (state, forms, department) */
+.chips { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; }
+
+/* Home: setting up the extension, alerts and roll number */
+.setup { margin-bottom: var(--space-4); border-left: 3px solid var(--accent); }
+.setup-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); }
+.setup-steps { counter-reset: none; }
+.setup-steps li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: var(--space-2) var(--space-3); align-items: center; }
+.setup-mark { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--rule-strong); display: grid; place-items: center; font-size: 0.8rem; font-weight: 800; }
+.setup-mark.done { background: var(--ok); border-color: var(--ok); color: #fff; }
+.setup-body { display: grid; gap: 2px; min-width: 0; }
+.setup-steps li.is-done .setup-body b { color: var(--muted); }
+@media (max-width: 640px) {
+  .setup-steps li { grid-template-columns: 28px minmax(0, 1fr); }
+  .setup-steps li > .todo-actions { grid-column: 2; flex-wrap: wrap; }
+}
+
+/* Get started: step-by-step guides */
+.guide { display: grid; gap: var(--space-4); max-width: 900px; }
+.guide h2 { margin-bottom: var(--space-2); }
+.guide h3 { font-size: 0.95rem; margin: var(--space-4) 0 var(--space-2); }
+.guide-steps { margin: var(--space-3) 0; padding-left: var(--space-6); display: grid; gap: var(--space-2); }
+.guide-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 var(--space-6); }

@@ -5,6 +5,7 @@ import { cvClosingWithin, type Agenda as AgendaData } from "@/lib/home/agenda";
 import { paragraphs } from "@/lib/text/format";
 import { Agenda } from "./Agenda";
 import { HomeTips } from "./HomeTips";
+import { SetupChecklist } from "./SetupChecklist";
 
 const URGENT_HOURS = 24;
 const STALE_MINUTES = 30;
@@ -19,6 +20,8 @@ type Props = {
   hasRoll: boolean;
   syncedAt: Date | null;
   hasExtension: boolean;
+  /** This student gets push alerts in some browser or the app. */
+  hasAlerts: boolean;
   now: Date;
 };
 
@@ -29,7 +32,7 @@ const snippet = (text: string) => {
 };
 
 /** The board's home: four counts, what's coming up for the student, and the latest notices beside it. */
-export function HomeView({ jobs, notices, newNotices, agenda, hasRoll, syncedAt, hasExtension, now }: Props) {
+export function HomeView({ jobs, notices, newNotices, agenda, hasRoll, syncedAt, hasExtension, hasAlerts, now }: Props) {
   // Applied on ERP (sent by the student's extension) or marked applied on the board.
   const isApplied = (j: BoardJob) => j.applied || j.mark === "applied";
   const open = jobs.filter((j) => j.status === "open");
@@ -47,7 +50,12 @@ export function HomeView({ jobs, notices, newNotices, agenda, hasRoll, syncedAt,
         </span>
       </section>
 
-      <HomeTips hasExtension={hasExtension} />
+      {/* Until the extension, alerts and roll number are set up, the checklist; then this device's tip. */}
+      {hasExtension && hasAlerts && hasRoll ? (
+        <HomeTips hasExtension={hasExtension} />
+      ) : (
+        <SetupChecklist hasExtension={hasExtension} hasAlerts={hasAlerts} hasRoll={hasRoll} />
+      )}
 
       <dl className="pulse">
         <div>
@@ -69,7 +77,8 @@ export function HomeView({ jobs, notices, newNotices, agenda, hasRoll, syncedAt,
       </dl>
 
       <div className="home-grid">
-        <Agenda agenda={agenda} now={now.toISOString()} hasRoll={hasRoll} />
+        {/* While the setup checklist asks for the roll number, the agenda doesn't ask again. */}
+        <Agenda agenda={agenda} now={now.toISOString()} hasRoll={hasRoll || !(hasExtension && hasAlerts)} />
 
         <section className="card" aria-labelledby="latest">
           <div className="card-pad">

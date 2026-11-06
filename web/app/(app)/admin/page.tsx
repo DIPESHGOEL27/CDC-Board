@@ -1,8 +1,8 @@
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db/client";
-import { uploads } from "@/lib/db/schema";
+import { uploads, user as users } from "@/lib/db/schema";
 import { formatIst } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 import { BanButton, DeleteAccountButton, RevertButton } from "./AdminActions";
@@ -13,7 +13,13 @@ export const dynamic = "force-dynamic";
 export default async function AdminPage() {
   const user = await requireUser();
   if (!user.isAdmin) redirect("/");
-  const recent = await getDb().select().from(uploads).orderBy(desc(uploads.receivedAt)).limit(200);
+  // Contributors are fellow students signed in with their institute account: show who, not an internal ID.
+  const recent = await getDb()
+    .select({ upload: uploads, email: users.email, name: users.name })
+    .from(uploads)
+    .leftJoin(users, eq(users.id, uploads.userId))
+    .orderBy(desc(uploads.receivedAt))
+    .limit(200);
 
   return (
     <>
@@ -34,7 +40,7 @@ export default async function AdminPage() {
             </tr>
           </thead>
           <tbody>
-            {recent.map((u) => (
+            {recent.map(({ upload: u, email, name }) => (
               <tr key={u.id}>
                 <td className="mono">{formatIst(u.receivedAt)}</td>
                 <td>{u.kind}</td>
@@ -45,7 +51,18 @@ export default async function AdminPage() {
                 <td className="mono">
                   {u.counts.new} / {u.counts.updated}
                 </td>
-                <td className="mono small">{u.userId.slice(0, 10)}…</td>
+                <td className="small">
+                  {email ? (
+                    <>
+                      <a href={`mailto:${email}`}>{email}</a>
+                      {name && <div className="muted">{name}</div>}
+                    </>
+                  ) : (
+                    <span className="muted" title={u.userId}>
+                      Account deleted
+                    </span>
+                  )}
+                </td>
                 <td>
                   {u.result === "accepted" && <RevertButton uploadId={u.id} />}
                   <DeleteAccountButton userId={u.userId} />

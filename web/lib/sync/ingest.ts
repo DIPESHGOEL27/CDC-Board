@@ -330,7 +330,7 @@ function sameCompany(a: string, b: string): boolean {
     s
       .toLowerCase()
       .replace(/&/g, " and ")
-      .replace(/(?:pvt|private|ltd|limited|inc|llp|llc|india|the|co)/g, " ")
+      .replace(/\b(?:pvt|private|ltd|limited|inc|llp|llc|india|the|co)\b/g, " ")
       .replace(/[^a-z0-9]+/g, "");
   const [x, y] = [key(a), key(b)];
   return Boolean(x) && x === y;

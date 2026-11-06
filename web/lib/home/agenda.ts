@@ -117,17 +117,14 @@ function nextTest(company: string, posted: number, items: AgendaSession[]): Agen
 }
 
 /**
- * Open jobs whose CV submission closes within `hours`, that the student hasn't applied to or set aside, among those
- * ERP shows them. When ERP shows them none of the open jobs (no extension, or it hasn't synced lately), all of them.
+ * Open jobs whose CV submission closes within `hours`, that the student hasn't applied to or set aside, leaving out
+ * those ERP is known not to show them (BoardJob.forMe).
  */
 export function cvClosingWithin(jobs: BoardJob[], now: Date, hours: number): BoardJob[] {
   const until = now.getTime() + hours * HOUR_MS;
-  const open = jobs.filter((j) => j.status === "open");
-  const anySighted = open.some((j) => j.sighted);
-  return open.filter((j) => {
+  return jobs.filter((j) => {
     const end = j.resumeEnd ? new Date(j.resumeEnd).getTime() : NaN;
-    const forMe = !anySighted || j.sighted || j.starred;
-    return end > now.getTime() && end <= until && !isApplied(j) && !j.mark && forMe;
+    return j.status === "open" && end > now.getTime() && end <= until && !isApplied(j) && !j.mark && j.forMe !== false;
   });
 }
 

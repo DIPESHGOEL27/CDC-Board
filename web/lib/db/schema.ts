@@ -234,6 +234,19 @@ export const testRooms = pgTable(
   ],
 );
 
+/**
+ * Schedule sessions an admin took off the board: CDC cancelled them without a notice saying so, or a notice was read
+ * wrongly. Keyed by kind, company, profile and day (lib/schedule/removals.ts), so a later notice listing the same
+ * session again keeps it removed until an admin restores it.
+ */
+export const scheduleRemovals = pgTable("schedule_removals", {
+  sessionKey: text("session_key").primaryKey(),
+  /** What it was, for the admin's list: "TEST CARS 24 · Sat 7 Nov, 11:30 am". */
+  label: text("label").notNull().default(""),
+  removedBy: text("removed_by").notNull(),
+  removedAt: createdNow("removed_at"),
+});
+
 /** Global notices lease (one row, kind = 'notices'). */
 export const syncState = pgTable("sync_state", {
   kind: text("kind").primaryKey(),

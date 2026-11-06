@@ -200,6 +200,11 @@ describe("ingestJobListing", () => {
     expect(await ingest(LISTING, "user-a", accenture)).toMatchObject({ result: "rejected", reason: "company_mismatch" });
   });
 
+  it("accepts a page that writes the company's legal suffix differently", async () => {
+    const spelled = LISTING.replace("Company : Capital One Services India Pvt. Ltd.", "Company : Capital One Services India Private Limited");
+    expect((await ingest(spelled)).result).toBe("accepted");
+  });
+
   it("refuses a page whose company only partly matches the job's", async () => {
     const partial = LISTING.replace("Company : Capital One Services India Pvt. Ltd.", "Company : Capital");
     expect(await ingest(partial)).toMatchObject({ result: "rejected", reason: "company_mismatch" });

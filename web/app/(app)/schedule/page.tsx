@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { listJobs, listScheduleNotices } from "@/lib/board";
+import { listJobs } from "@/lib/board";
 import { getDb } from "@/lib/db/client";
 import { roomsForUser } from "@/lib/rooms/store";
-import { mergeSchedules } from "@/lib/schedule/merge";
+import { loadSchedule } from "@/lib/schedule/load";
 import { requireUser } from "@/lib/session";
+import { RemovedSessions } from "./AdminSessionControls";
 import { ScheduleDays } from "./ScheduleList";
 import { YourRooms } from "./YourRooms";
 
@@ -15,11 +16,7 @@ export default async function SchedulePage({ searchParams }: PageProps<"/schedul
   const user = await requireUser();
   const db = getDb();
   const now = new Date();
-  const [jobs, scheduleNotices, mine] = await Promise.all([
-    listJobs(db, user.id, now),
-    listScheduleNotices(db, now),
-    roomsForUser(db, user.id, now),
-  ]);
+  const [jobs, schedule, mine] = await Promise.all([listJobs(db, user.id, now), loadSchedule(db, now), roomsForUser(db, user.id, now)]);
   const mineOnly = (await searchParams).mine === "1";
 
   return (
@@ -28,7 +25,7 @@ export default async function SchedulePage({ searchParams }: PageProps<"/schedul
         <h1>Placement schedule</h1>
         <p className="muted">
           Tests and company talks from CDC&apos;s schedule notices, in IST. Yours are highlighted: jobs you applied to on
-          ERP or marked applied here.
+          ERP or marked applied here. When CDC posts a day&apos;s schedule again, it replaces that day.
         </p>
         <div className="toolbar">
           <Link className={`btn${mineOnly ? " ghost" : ""}`} href="/schedule" aria-current={mineOnly ? undefined : "page"}>
@@ -40,7 +37,8 @@ export default async function SchedulePage({ searchParams }: PageProps<"/schedul
         </div>
       </section>
       <YourRooms roll={mine.roll} rooms={mine.rooms} />
-      <ScheduleDays days={mergeSchedules(scheduleNotices)} jobs={jobs} now={now} mineOnly={mineOnly} />
+      <ScheduleDays days={schedule.days} jobs={jobs} now={now} mineOnly={mineOnly} isAdmin={user.isAdmin} />
+      {user.isAdmin && <RemovedSessions removals={schedule.removals.map(({ sessionKey, label, removedBy }) => ({ sessionKey, label, removedBy }))} />}
     </>
   );
 }
