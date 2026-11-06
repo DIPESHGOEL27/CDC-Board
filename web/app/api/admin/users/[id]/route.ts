@@ -12,6 +12,7 @@ import {
   jobs,
   pushSubscriptions,
   session,
+  studentRolls,
   user,
   verification,
 } from "@/lib/db/schema";
@@ -41,6 +42,7 @@ export async function DELETE(_req: Request, ctx: Ctx) {
     await tx.delete(jobMarks).where(eq(jobMarks.userId, userId));
     await tx.delete(erpApplications).where(eq(erpApplications.userId, userId));
     await tx.delete(actionDone).where(eq(actionDone.userId, userId));
+    await tx.delete(studentRolls).where(eq(studentRolls.userId, userId));
     await tx.delete(contributorState).where(eq(contributorState.userId, userId));
     await tx.delete(jobSightings).where(eq(jobSightings.userId, userId));
     await tx.delete(user).where(eq(user.id, userId));

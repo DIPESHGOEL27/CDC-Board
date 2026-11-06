@@ -69,6 +69,59 @@
     return { kind: classifyErpResponse(text), text };
   }
 
+  /** A PDF starts with "%PDF-" within its first 1 KB (the board checks the same). */
+  function isPdfBytes(bytes) {
+    let head = "";
+    for (const b of bytes.subarray(0, 1024)) head += String.fromCharCode(b);
+    return head.includes("%PDF-");
+  }
+
+  /** A notice attachment's bytes: { kind: "pdf", bytes }, or why not (ERP's sign-in page means no session). */
+  function classifyErpPdf(bytes, maxBytes) {
+    if (bytes.byteLength > maxBytes) return { kind: "too_large" };
+    if (isPdfBytes(bytes)) return { kind: "pdf", bytes };
+    const text = new TextDecoder("latin1").decode(bytes.subarray(0, 64 * 1024));
+    return { kind: classifyErpResponse(text) === "no_session" ? "no_session" : "not_pdf" };
+  }
+
+  /** The body as bytes, or null once it passes maxBytes (ERP sends files chunked, without a length; the rest isn't read). */
+  async function readCappedBytes(response, maxBytes) {
+    if (!response.body || typeof response.body.getReader !== "function") {
+      const all = new Uint8Array(await response.arrayBuffer());
+      return all.byteLength > maxBytes ? null : all;
+    }
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+    const out = new Uint8Array(total);
+    let at = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, at);
+      at += chunk.byteLength;
+    }
+    return out;
+  }
+
+  /** ERP's answer for AdmFilePDF.htm. Like readErpResponse, a redirect means no session and its body is never read. */
+  async function readErpPdf(response, maxBytes) {
+    const status = Number(response.status) || 0;
+    if (response.type === "opaqueredirect" || (status >= 300 && status < 400)) return { kind: "no_session" };
+    const length = Number(response.headers && response.headers.get("content-length")) || 0;
+    if (length > maxBytes) return { kind: "too_large" };
+    const bytes = await readCappedBytes(response, maxBytes);
+    return bytes ? classifyErpPdf(bytes, maxBytes) : { kind: "too_large" };
+  }
+
   /** True for ERP's SSO sign-in page; judged by host and path only (its query names other ERP pages). */
   function isErpLoginUrl(url) {
     try {
@@ -177,6 +230,8 @@
   return {
     ERP_FETCH_INIT,
     readErpResponse,
+    readErpPdf,
+    classifyErpPdf,
     isErpLoginUrl,
     isErpSignedInPage,
     boardNoticeToLocal,

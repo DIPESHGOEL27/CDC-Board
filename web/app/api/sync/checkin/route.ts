@@ -5,6 +5,7 @@ import { findDueActionReminders } from "@/lib/actions/reminders";
 import { findDueReminders } from "@/lib/alerts/reminders";
 import { getDb } from "@/lib/db/client";
 import { contributorState, jobDetails, jobListingPages, jobSightings, jobs, notices } from "@/lib/db/schema";
+import { roomNoticesWanted } from "@/lib/rooms/store";
 import { requireApiKeyUser } from "@/lib/session";
 import { acquireNoticesLease, getNoticesState } from "@/lib/sync/lease";
 import { consumeRateLimit } from "@/lib/sync/ratelimit";
@@ -95,6 +96,7 @@ export async function POST(req: Request) {
       detailsWanted: [],
       listingsWanted: [],
       noticeBodiesWanted: [],
+      roomListsWanted: [],
     });
   }
 
@@ -137,5 +139,7 @@ export async function POST(req: Request) {
     detailsWanted: detailsWanted.map((d) => d.jobKey),
     listingsWanted: listingsWanted.map((d) => d.jobKey),
     noticeBodiesWanted: await noticeBodiesWanted(db, user.id),
+    // Test room lists are posted shortly before the test: fetched whenever any contributor checks in.
+    roomListsWanted: await roomNoticesWanted(db, user.id, now),
   });
 }

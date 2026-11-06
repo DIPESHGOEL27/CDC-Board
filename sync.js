@@ -16,6 +16,9 @@
   const BOARD_NOTICES_EVERY_MS = 10 * 60 * 1000;
   const LOCAL_JOBS_STALE_MS = 30 * 60 * 1000;
   const APPLIED_RESEND_MS = 24 * 60 * 60 * 1000; // the applied list is sent when it changes, and at least daily
+  const MAX_ROOM_LISTS = 3;
+  const MAX_PDF_BYTES = 4 * 1024 * 1024; // the board's limit too
+  const ROOM_SKIP_MS = 30 * 60 * 1000; // a room list matters for minutes, so one that failed is retried soon
   const VERSION = chrome.runtime.getManifest().version;
 
   const gridUrl = (id) =>
@@ -102,6 +105,62 @@
     return { text: "", kind: "no_session" };
   }
 
+  /**
+   * A notice's PDF attachment, fetched like fetchErp: in the service worker, and if ERP gives it no file there (no
+   * session, or a page instead), inside an open ERP tab. "not_pdf" only when ERP gave a page everywhere it was asked.
+   */
+  async function fetchErpPdf(url) {
+    let answer = { kind: "no_session" };
+    try {
+      answer = await SyncCore.readErpPdf(await fetch(url, SyncCore.ERP_FETCH_INIT), MAX_PDF_BYTES);
+      if (answer.kind === "pdf" || answer.kind === "too_large") return answer;
+    } catch (err) {
+      console.warn("CDC sync: service-worker ERP fetch failed", err);
+    }
+    const tabs = await chrome.tabs.query({ url: "https://erp.iitkgp.ac.in/*" });
+    for (const tab of tabs) {
+      try {
+        const [result] = await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          // Runs in the page, so it can't use SyncCore; never follows ERP's redirect, reads at most `max` bytes, and
+          // sends them back as base64.
+          func: async (u, max) => {
+            const res = await fetch(u, { credentials: "include", redirect: "manual" });
+            if (res.type === "opaqueredirect") return null;
+            const reader = res.body.getReader();
+            const chunks = [];
+            let total = 0;
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              total += value.byteLength;
+              if (total > max) {
+                await reader.cancel();
+                return { tooLarge: true };
+              }
+              chunks.push(value);
+            }
+            let binary = "";
+            for (const chunk of chunks) {
+              for (let i = 0; i < chunk.length; i += 0x8000) binary += String.fromCharCode(...chunk.subarray(i, i + 0x8000));
+            }
+            return { base64: btoa(binary) };
+          },
+          args: [url, MAX_PDF_BYTES],
+        });
+        const out = result?.result;
+        if (out?.tooLarge) return { kind: "too_large" };
+        if (typeof out?.base64 !== "string") continue;
+        const pdf = SyncCore.classifyErpPdf(Uint8Array.from(atob(out.base64), (c) => c.charCodeAt(0)), MAX_PDF_BYTES);
+        if (pdf.kind === "pdf") return pdf;
+        if (pdf.kind === "not_pdf") answer = pdf;
+      } catch (err) {
+        console.warn("CDC sync: in-tab ERP fetch failed", err);
+      }
+    }
+    return answer;
+  }
+
   /** While someone is on ERP's sign-in page, send ERP nothing: requests to lapsed apps make ERP issue new login tokens. */
   async function erpSignInOpen() {
     const tabs = await chrome.tabs.query({ url: "https://erp.iitkgp.ac.in/SSOAdministration/*" });
@@ -173,15 +232,33 @@
     return again.kind === kind ? again : grid;
   }
 
-  /** Pages that failed here recently, per store ("listingSkips", "noticeSkips"): { id: skippedAt }, a day at most. */
-  async function recentSkips(store) {
+  /** Pages that failed here recently, per store ("listingSkips", "noticeSkips", "roomSkips"): { id: skippedAt }. */
+  async function recentSkips(store, ttl = SKIP_MS) {
     const { [store]: skips = {} } = await getState();
-    return Object.fromEntries(Object.entries(skips).filter(([, at]) => Date.now() - at < SKIP_MS));
+    return Object.fromEntries(Object.entries(skips).filter(([, at]) => Date.now() - at < ttl));
   }
 
-  async function skip(store, ids) {
+  async function skip(store, ids, ttl = SKIP_MS) {
     const now = Date.now();
-    await setState({ [store]: { ...(await recentSkips(store)), ...Object.fromEntries(ids.map((id) => [id, now])) } });
+    await setState({ [store]: { ...(await recentSkips(store, ttl)), ...Object.fromEntries(ids.map((id) => [id, now])) } });
+  }
+
+  /**
+   * Room lists the board asked for: valid ids, each once, at most 3, passing over ones ERP didn't give this browser in
+   * the last half hour ("roomSkips") and files the board turned down in the last day ("roomRejects").
+   */
+  async function roomListsToFetch(...lists) {
+    const skips = { ...(await recentSkips("roomSkips", ROOM_SKIP_MS)), ...(await recentSkips("roomRejects")) };
+    const seen = new Set();
+    return lists
+      .flat()
+      .filter((n) => {
+        const key = `${n && n.year}/${n && n.id}`;
+        if (!/^\d{4}-\d{4}$/.test(n && n.year) || !/^\d{1,10}$/.test(n && n.id) || skips[key] || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, MAX_ROOM_LISTS);
   }
 
   /** This browser's own job list, with ERP's applied status, for the popup (and, if allowed, the student's account). */
@@ -310,6 +387,7 @@
       await setState({ nextCheckinAt: Date.now() + (plan.nextCheckinSec || 600) * 1000, noSessionStreak: 0 });
 
       let contributed = 0;
+      let noticeReply = null;
       if (plan.notices?.granted) {
         let notices = await fetchErp(gridUrl(54));
         if (notices.kind === "empty_grid") notices = await fetchGridAfterOpeningPage(54);
@@ -317,9 +395,34 @@
         await setState({ lastNoticeGrid: { at: Date.now(), kind: notices.kind } });
         if (notices.kind === "notices_grid") {
           const text = SyncCore.redactNoticesXml(notices.text);
-          const { ok } = await syncOrUnchanged("notices", text, plan.notices.contentHash, { "X-Lease-Id": plan.notices.leaseId }, plan.notices.leaseId);
-          if (ok) contributed += 1;
+          const { ok, data } = await syncOrUnchanged("notices", text, plan.notices.contentHash, { "X-Lease-Id": plan.notices.leaseId }, plan.notices.leaseId);
+          if (ok) {
+            contributed += 1;
+            noticeReply = data;
+          }
         }
+      }
+
+      // Test room lists: the PDF attached to a room-allocation notice, the same file ERP gives every student. CDC posts
+      // it shortly before the test, so a list the board asks for in reply to this notice upload is fetched now, in this
+      // cycle. The board reads the rows and pushes each student who saved their roll number their room.
+      for (const { year, id } of await roomListsToFetch(noticeReply?.roomListsWanted || [], plan.roomListsWanted || [])) {
+        const key = `${year}/${id}`;
+        const pdf = await fetchErpPdf(`${ERP}/AdmFilePDF.htm?type=NOTICE&year=${year}&id=${id}`);
+        if (pdf.kind === "no_session") break;
+        if (pdf.kind !== "pdf") {
+          await skip("roomSkips", [key], ROOM_SKIP_MS);
+          continue;
+        }
+        const { ok, status } = await api("/api/sync/rooms", {
+          method: "POST",
+          body: pdf.bytes,
+          headers: { "Content-Type": "application/pdf", "X-Year": year, "X-Notice-Id": id },
+        });
+        if (ok) contributed += 1;
+        // The board can't use this file (not a list it can read, or no longer a room notice): not again today.
+        else if (status >= 400 && status < 500 && status !== 429) await skip("roomRejects", [key]);
+        else await skip("roomSkips", [key], ROOM_SKIP_MS);
       }
       let jobsNote = "";
       // ERP fills the job grid only after its job page was opened in the session: open it when the board wants the

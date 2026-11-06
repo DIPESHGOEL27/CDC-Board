@@ -1,10 +1,12 @@
 // Shared tables hold only data that is identical for every student (spec §7).
-// Never add: ERP cookies, passwords, roll numbers, application status, raw upload bodies.
+// Never add: ERP cookies, passwords, application status, raw upload bodies. Roll numbers only where a student typed
+// their own (studentRolls) or CDC published them to everyone (testRooms, read from a notice's room list).
 import {
   bigint,
   bigserial,
   boolean,
   doublePrecision,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -183,6 +185,53 @@ export const actionDone = pgTable(
     doneAt: createdNow("done_at"),
   },
   (t) => [primaryKey({ columns: [t.userId, t.actionKey] })],
+);
+
+/** The roll number a student typed on the Alerts page, so their test room can be pushed to them. Removable there. */
+export const studentRolls = pgTable(
+  "student_rolls",
+  {
+    userId: text("user_id").primaryKey(),
+    rollNo: text("roll_no").notNull(),
+    updatedAt: createdNow("updated_at"),
+  },
+  (t) => [index("student_rolls_roll_no_idx").on(t.rollNo)],
+);
+
+/**
+ * A room list read from a room-allocation notice's PDF. One row per distinct content (fingerprint: hash of the
+ * sorted rows), with the students whose extensions uploaded it; the one most of them saw is used. Kept 2 days.
+ */
+export const roomLists = pgTable(
+  "room_lists",
+  {
+    noticeKey: text("notice_key").notNull(),
+    fingerprint: text("fingerprint").notNull(),
+    fileSha256: text("file_sha256").notNull(),
+    rowCount: integer("row_count").notNull().default(0),
+    contributorIds: text("contributor_ids").array().notNull().default([]),
+    firstSeenAt: createdNow("first_seen_at"),
+    updatedAt: createdNow("updated_at"),
+  },
+  (t) => [primaryKey({ columns: [t.noticeKey, t.fingerprint] }), index("room_lists_first_seen_idx").on(t.firstSeenAt)],
+);
+
+/** The rows of a room list: roll number → room, as CDC published them to every student. */
+export const testRooms = pgTable(
+  "test_rooms",
+  {
+    noticeKey: text("notice_key").notNull(),
+    fingerprint: text("fingerprint").notNull(),
+    rollNo: text("roll_no").notNull(),
+    room: text("room").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.noticeKey, t.fingerprint, t.rollNo] }),
+    foreignKey({ columns: [t.noticeKey, t.fingerprint], foreignColumns: [roomLists.noticeKey, roomLists.fingerprint] }).onDelete(
+      "cascade",
+    ),
+    index("test_rooms_roll_no_idx").on(t.rollNo),
+  ],
 );
 
 /** Global notices lease (one row, kind = 'notices'). */

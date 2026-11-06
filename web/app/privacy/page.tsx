@@ -14,7 +14,11 @@ export default function PrivacyPage() {
       <h2>Never collected</h2>
       <ul>
         <li>Your ERP password, security answers, OTPs or session cookies — the extension fetches ERP in your own browser and never sends them anywhere.</li>
-        <li>Your roll number. The job list the extension shares has your <i>application status</i> removed; that status goes only to your own account (below).</li>
+        <li>
+          Your roll number from ERP: the extension removes it from the pages it shares. You can type it in yourself for test
+          room alerts, and CDC&apos;s own room lists include it like everyone else&apos;s (both below). The job list the
+          extension shares has your <i>application status</i> removed; that status goes only to your own account (below).
+        </li>
         <li>The raw pages your extension uploads — only the parsed notice and job-posting fields are kept.</li>
       </ul>
 
@@ -39,12 +43,20 @@ export default function PrivacyPage() {
           tests in the schedule. Turning the setting off or disconnecting the extension deletes them.
         </li>
         <li>Forms and portals you tick off as done in your To do list, so they stop being reminded.</li>
+        <li>
+          Your roll number, if you save it on the Alerts page, to find your room in CDC&apos;s room lists and push it to you.
+          Only you see it. Turning room alerts off deletes it.
+        </li>
+        <li>
+          Room lists CDC attaches to its room-allocation notices (roll number and room, as CDC publishes them to every
+          student), read from the PDF and deleted within three days. The PDF itself isn&apos;t kept.
+        </li>
       </ul>
 
       <h2>Deleting your data</h2>
       <p>
         Ask an admin to delete your account: your Google sign-in record, sessions, extension keys, sightings, stars,
-        job marks, applications, finished to-dos, alert subscriptions and contribution state are removed. Notices and job postings you helped sync stay on the
+        job marks, applications, finished to-dos, roll number, alert subscriptions and contribution state are removed. Notices and job postings you helped sync stay on the
         board, because they are CDC&apos;s, not yours. You can revoke your extension keys yourself on the Extension page.
       </p>
 
@@ -71,6 +83,10 @@ export default function PrivacyPage() {
           The CDC notice board and job list, job details and job listing pages, and individual notice pages, as ERP shows
           them to every student, with your application status and roll number removed. A notice page that names you is not
           sent.
+        </li>
+        <li>
+          The room list PDF attached to a room-allocation notice, unchanged: the same file ERP gives every student, with
+          every listed student&apos;s roll number and room.
         </li>
         <li>
           Which jobs ERP shows you applied to, to your own account only, unless you turn off &quot;Show my applications

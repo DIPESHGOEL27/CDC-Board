@@ -50,6 +50,13 @@
       "when": 1793930858197,
       "tag": "0006_todo_done",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793956261047,
+      "tag": "0007_room_alerts",
+      "breakpoints": true
     }
   ]
 }

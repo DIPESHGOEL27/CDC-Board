@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { listJobs, listScheduleNotices } from "@/lib/board";
 import { getDb } from "@/lib/db/client";
+import { roomsForUser } from "@/lib/rooms/store";
 import { mergeSchedules } from "@/lib/schedule/merge";
 import { requireUser } from "@/lib/session";
 import { ScheduleDays } from "./ScheduleList";
+import { YourRooms } from "./YourRooms";
 
 export const metadata: Metadata = { title: "Schedule" };
 export const dynamic = "force-dynamic";
@@ -13,7 +15,11 @@ export default async function SchedulePage({ searchParams }: PageProps<"/schedul
   const user = await requireUser();
   const db = getDb();
   const now = new Date();
-  const [jobs, scheduleNotices] = await Promise.all([listJobs(db, user.id, now), listScheduleNotices(db, now)]);
+  const [jobs, scheduleNotices, mine] = await Promise.all([
+    listJobs(db, user.id, now),
+    listScheduleNotices(db, now),
+    roomsForUser(db, user.id, now),
+  ]);
   const mineOnly = (await searchParams).mine === "1";
 
   return (
@@ -33,6 +39,7 @@ export default async function SchedulePage({ searchParams }: PageProps<"/schedul
           </Link>
         </div>
       </section>
+      <YourRooms roll={mine.roll} rooms={mine.rooms} />
       <ScheduleDays days={mergeSchedules(scheduleNotices)} jobs={jobs} now={now} mineOnly={mineOnly} />
     </>
   );

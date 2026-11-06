@@ -1,6 +1,6 @@
 # Chrome Web Store — CDC Board: IIT Kharagpur notices & jobs
 
-> Last Updated: 2026-11-06 · extension version 3.9 · developer account: Dipesh Goel
+> Last Updated: 2026-11-06 · extension version 3.10 · developer account: Dipesh Goel
 >
 > The second extension, EasyERP AutoLogin, has its own guide: `E:\EasyERP AutoLogin\CHROMEWEBSTORE.md`.
 
@@ -54,6 +54,7 @@ WHAT IT DOES
 • Closing soon: the CV submissions that close next, with the ones you have already applied to marked, and deadlines that CDC extended or reopened flagged.
 • Latest notices: new CDC notices as they are posted.
 • No pop-ups: alerts for notices, deadlines and forms to fill come from the CDC Board app on your phone or laptop.
+• Test rooms: when CDC attaches a room allocation list to a notice, the extension passes it to the CDC Board, which sends each student who saved their roll number there their own room.
 • CDC Board website: every notice with its original formatting and attachments, and every job with its full description, CGPA cut-off, selection process, pay and allowed departments, exportable to Excel.
 
 HOW TO USE
@@ -63,8 +64,8 @@ HOW TO USE
 
 PRIVACY
 • Your ERP password, OTPs and session cookies are never read or sent anywhere.
-• Your roll number stays on your computer. Which jobs you applied to goes only to your own CDC Board account, to mark them, skip their reminders and highlight your tests; turn off "Show my applications on the board" to keep it on your computer.
-• Only after you connect does the extension share what CDC shows every student (notices and job postings), with your roll number and application status removed. Turn off "Share what I can see" in Settings to stop sharing.
+• Your roll number as ERP shows it stays on your computer. Which jobs you applied to goes only to your own CDC Board account, to mark them, skip their reminders and highlight your tests; turn off "Show my applications on the board" to keep it on your computer.
+• Only after you connect does the extension share what CDC shows every student: notices and job postings with your roll number and application status removed, and room allocation lists as CDC published them (with every listed student's roll number and room). Turn off "Share what I can see" in Settings to stop sharing.
 • No ads, no analytics, nothing sold.
 Privacy policy: https://cdc-board.vercel.app/privacy
 
@@ -115,8 +116,8 @@ Shows IIT Kharagpur students the CDC notices and job openings from their own ERP
 | `alarms` | `Runs the periodic check of the CDC notice board and job list at the interval the user picks (5 to 60 minutes), and the scheduled sync with the CDC Board.` |
 | `scripting` | `Reads the notice and job tables in the user's open ERP tab (erp.iitkgp.ac.in only) and, when ERP only answers inside that tab, fetches the CDC pages from it.` |
 | `identity` | `Opens the CDC Board sign-in window when the user clicks "Connect to CDC Board"; the board returns a revocable key for the user's account.` |
-| Host `https://erp.iitkgp.ac.in/*` | `Reads the CDC notice board, the job list and job pages from IIT Kharagpur's ERP while the user is signed in, refreshing as soon as an ERP page loads so a new sign-in is picked up without a click. The extension works only on this site.` |
-| Host `https://cdc-board.vercel.app/*` | `The extension's own website: after the user connects, it uploads the notices and job postings CDC shows every student (with the user's roll number and application status removed), sends the list of jobs the user applied to to their own account (unless they turn that off), checks in, and receives alerts.` |
+| Host `https://erp.iitkgp.ac.in/*` | `Reads the CDC notice board, the job list, job pages and the room allocation lists attached to notices from IIT Kharagpur's ERP while the user is signed in, refreshing as soon as an ERP page loads so a new sign-in is picked up without a click. The extension works only on this site.` |
+| Host `https://cdc-board.vercel.app/*` | `The extension's own website: after the user connects, it uploads the notices and job postings CDC shows every student (with the user's roll number and application status removed) and the room allocation lists CDC attaches to notices (unchanged, as every student gets them), sends the list of jobs the user applied to to their own account (unless they turn that off), checks in, and receives alerts.` |
 
 **Remote code**: **No, I am not using remote code.** (Everything is in the package; the packager refuses remote
 scripts, `eval` and obfuscated code.)
@@ -125,7 +126,7 @@ scripts, `eval` and obfuscated code.)
 
 | Type | Tick? | What it is |
 |---|---|---|
-| Personally identifiable information | ✅ | Roll number (kept on the computer, removed from uploads); the user's college Google account, used by the CDC Board website after they connect. |
+| Personally identifiable information | ✅ | The user's own roll number (kept on the computer, removed from uploads); roll numbers in the room allocation lists CDC publishes to every student, shared with the board so each student gets their room; the user's college Google account, used by the CDC Board website after they connect. |
 | Health information | ⬜ | |
 | Financial and payment information | ⬜ | |
 | Authentication information | ✅ | The CDC Board connection key (not ERP passwords, which are never read). |
@@ -133,7 +134,7 @@ scripts, `eval` and obfuscated code.)
 | Location | ⬜ | |
 | Web history | ⬜ | Only ERP's CDC pages are read, never browsing history. |
 | User activity | ✅ | Which jobs the user applied to on ERP, sent to their own CDC Board account only (a setting turns it off); never shown to anyone else. |
-| Website content | ✅ | CDC notices and job postings from ERP, shared with the CDC Board after connecting. |
+| Website content | ✅ | CDC notices, job postings and room allocation lists (PDFs attached to notices) from ERP, shared with the CDC Board after connecting. |
 
 Tick all three certifications: not sold to third parties; not used for unrelated purposes; not used for
 creditworthiness or lending.
@@ -213,6 +214,7 @@ marks without permission.
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 3.10 | 2026-11-06 | Test room alerts: when CDC attaches a room allocation list to a notice (usually half an hour before a test), the extension fetches that PDF from ERP and passes it to the CDC Board in the same sync, so students who saved their roll number get their room on their phone. No new permissions. | Draft |
 | 3.9 | 2026-11-06 | No more notifications from the extension: after a laptop woke up, a backlog of notices arrived as a pile of alerts and dialogs. Alerts come from the CDC Board app on phone or laptop. Drops the "notifications" permission. | Draft |
 | 3.8 | 2026-11-02 | Notices sync again after a new ERP sign-in (ERP's notice list stays empty until its notice page is opened, so the extension now opens it). The popup's refresh button checks ERP and syncs with the CDC Board in one go ("Sync now" is gone), and says when the board's notices are old. New setting, on by default: "Show my applications on the board" sends which jobs ERP shows you applied to, to your own account only. | Draft |
 | 3.7 | 2026-11-01 | Picks up an ERP sign-in on its own and refreshes notices and jobs, with no click (it used to wait up to 6 hours after a signed-out check). Desktop alerts 24, 6 and 1 hour before the CV deadline of each job you haven't applied to, skipping jobs you marked Applied or Not interested on the board, and again when CDC extends a deadline. Once connected, the popup shows the CDC Board's latest notices. | Published |

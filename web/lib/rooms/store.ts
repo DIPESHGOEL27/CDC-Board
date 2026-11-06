@@ -1,0 +1,264 @@
+import { createHash } from "node:crypto";
+import { and, desc, eq, gt, inArray, like, lt, ne, sql } from "drizzle-orm";
+import type { Db } from "@/lib/db/client";
+import { deadlineAlertsSent, notices, pushSubscriptions, roomLists, studentRolls, testRooms } from "@/lib/db/schema";
+import type { PushMessage } from "@/lib/alerts/fanout";
+import { sendPushes } from "@/lib/alerts/push";
+import { describeRoomNotice, isRoomListNotice, ROOM_LIST_SQL, roomAlertText } from "./notice";
+import type { RoomRow } from "./parse";
+
+const HOUR_MS = 60 * 60 * 1000;
+/** Room lists are about a test within a day or so: notices this old are fetched, lists this old are deleted. */
+export const ROOM_WINDOW_MS = 48 * HOUR_MS;
+/** A list that turns up later than this after its notice is shown on the board but not pushed. */
+const ALERT_WINDOW_MS = 12 * HOUR_MS;
+/** Offered per check-in; the extension fetches 3, passing over ones that failed for it recently. */
+const MAX_WANTED = 10;
+const CANDIDATES = 40;
+const SEND_CONCURRENCY = 8;
+const INSERT_CHUNK = 500;
+const CONFIRMED_BY = 2;
+/** deadline_alerts_sent keys of room pushes: "room:<notice key>:<user id>:<room>" (an account, not a roll number). */
+const ROOM_CLAIM = "room:";
+
+type ListRow = typeof roomLists.$inferSelect;
+
+/** The list in use for a notice: the one most students uploaded; then one with rows; then the first. */
+export function leaderOf<T extends Pick<ListRow, "contributorIds" | "rowCount" | "firstSeenAt">>(lists: T[]): T | null {
+  const rank = (l: T) => [l.contributorIds.length, l.rowCount > 0 ? 1 : 0, -l.firstSeenAt.getTime()];
+  return lists.reduce<T | null>((best, l) => {
+    if (!best) return l;
+    const [a, b] = [rank(l), rank(best)];
+    const i = a.findIndex((v, k) => v !== b[k]);
+    return i !== -1 && a[i] > b[i] ? l : best;
+  }, null);
+}
+
+function groupByNotice(lists: ListRow[]): Map<string, ListRow[]> {
+  const map = new Map<string, ListRow[]>();
+  for (const l of lists) map.set(l.noticeKey, [...(map.get(l.noticeKey) ?? []), l]);
+  return map;
+}
+
+const recentRoomNotices = (now: Date) =>
+  and(
+    eq(notices.hasAttachments, true),
+    ne(notices.year, ""),
+    gt(notices.noticeAt, new Date(now.getTime() - ROOM_WINDOW_MS)),
+    sql`${notices.content} ~* ${ROOM_LIST_SQL}`,
+  );
+
+/**
+ * Room lists this student's extension should fetch from ERP: recent room-allocation notices with an attachment that
+ * they haven't sent yet and that two students haven't already agreed on. Newest first; a notice ERP re-dated (two
+ * rows, one attachment) counts once, under its newest row, which is where uploads are stored.
+ */
+export async function roomNoticesWanted(db: Db, userId: string, now: Date): Promise<{ year: string; id: string }[]> {
+  const seen = new Set<string>();
+  const candidates = (
+    await db
+      .select({ noticeKey: notices.noticeKey, year: notices.year, id: notices.noticeId, content: notices.content })
+      .from(notices)
+      .where(recentRoomNotices(now))
+      .orderBy(desc(notices.noticeAt))
+      .limit(CANDIDATES)
+  ).filter((n) => {
+    const attachment = `${n.year}/${n.id}`;
+    if (seen.has(attachment) || !isRoomListNotice(n.content)) return false;
+    seen.add(attachment);
+    return true;
+  });
+  if (!candidates.length) return [];
+
+  const lists = groupByNotice(
+    await db.select().from(roomLists).where(inArray(roomLists.noticeKey, candidates.map((n) => n.noticeKey))),
+  );
+  return candidates
+    .filter((n) => {
+      const mine = lists.get(n.noticeKey) ?? [];
+      if (mine.some((l) => l.contributorIds.includes(userId))) return false;
+      return (leaderOf(mine)?.contributorIds.length ?? 0) < CONFIRMED_BY;
+    })
+    .slice(0, MAX_WANTED)
+    .map(({ year, id }) => ({ year, id }));
+}
+
+/** The notice an upload claims to be the attachment of, if it is a recent room-allocation notice with one. */
+export async function findRoomNotice(db: Db, year: string, id: string, now: Date) {
+  const [n] = await db
+    .select({ noticeKey: notices.noticeKey, content: notices.content })
+    .from(notices)
+    .where(and(eq(notices.year, year), eq(notices.noticeId, id), recentRoomNotices(now)))
+    .orderBy(desc(notices.noticeAt))
+    .limit(1);
+  return n && isRoomListNotice(n.content) ? { noticeKey: n.noticeKey } : null;
+}
+
+/** Whether this student already sent this notice's list (one upload each: checked before reading another). */
+export async function hasSentRoomList(db: Db, noticeKey: string, userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ noticeKey: roomLists.noticeKey })
+    .from(roomLists)
+    .where(and(eq(roomLists.noticeKey, noticeKey), sql`${userId} = any(${roomLists.contributorIds})`))
+    .limit(1);
+  return Boolean(row);
+}
+
+/** Same rows in any order → same fingerprint, so two students' copies of one list match. */
+export function fingerprintOf(rows: RoomRow[]): string {
+  const lines = rows.map((r) => `${r.roll}\t${r.room}`).sort();
+  return createHash("sha256").update(lines.join("\n")).digest("hex");
+}
+
+export type StoreResult = { status: "new" | "confirmed" | "already_sent"; leaderChanged: boolean };
+
+/** Saves a student's upload of a notice's room list (one per student per notice) and says if the list in use changed. */
+export async function storeRoomList(
+  db: Db,
+  args: { userId: string; noticeKey: string; fileSha256: string; rows: RoomRow[]; now: Date },
+): Promise<StoreResult> {
+  const fingerprint = fingerprintOf(args.rows);
+  return db.transaction(async (tx) => {
+    // One upload of a notice's list at a time: two students sending the same new list both count, neither fails.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${args.noticeKey}))`);
+    const existing = await tx.select().from(roomLists).where(eq(roomLists.noticeKey, args.noticeKey));
+    if (existing.some((l) => l.contributorIds.includes(args.userId))) return { status: "already_sent", leaderChanged: false };
+
+    const before = leaderOf(existing)?.fingerprint;
+    const same = existing.find((l) => l.fingerprint === fingerprint);
+    let after: ListRow[];
+    if (same) {
+      await tx
+        .update(roomLists)
+        .set({ contributorIds: sql`array_append(${roomLists.contributorIds}, ${args.userId})`, updatedAt: args.now })
+        .where(and(eq(roomLists.noticeKey, args.noticeKey), eq(roomLists.fingerprint, fingerprint)));
+      after = existing.map((l) => (l === same ? { ...l, contributorIds: [...l.contributorIds, args.userId] } : l));
+    } else {
+      const list = {
+        noticeKey: args.noticeKey,
+        fingerprint,
+        fileSha256: args.fileSha256,
+        rowCount: args.rows.length,
+        contributorIds: [args.userId],
+        firstSeenAt: args.now,
+        updatedAt: args.now,
+      };
+      await tx.insert(roomLists).values(list);
+      for (let i = 0; i < args.rows.length; i += INSERT_CHUNK) {
+        await tx
+          .insert(testRooms)
+          .values(args.rows.slice(i, i + INSERT_CHUNK).map((r) => ({ noticeKey: args.noticeKey, fingerprint, rollNo: r.roll, room: r.room })));
+      }
+      after = [...existing, list];
+    }
+    return { status: same ? "confirmed" : "new", leaderChanged: leaderOf(after)?.fingerprint !== before };
+  });
+}
+
+/**
+ * Pushes for a notice's list in use: each student whose typed roll number is on it gets their room on their CDC Board
+ * app, once per room (a list that changes their room pushes again). Claims the sends; the caller delivers them.
+ */
+export async function planRoomAlerts(db: Db, noticeKey: string, now: Date): Promise<PushMessage[]> {
+  const [notice] = await db
+    .select({ company: notices.company, content: notices.content, noticeAt: notices.noticeAt })
+    .from(notices)
+    .where(eq(notices.noticeKey, noticeKey));
+  if (!notice?.noticeAt || now.getTime() - notice.noticeAt.getTime() > ALERT_WINDOW_MS) return [];
+  const leader = leaderOf(await db.select().from(roomLists).where(eq(roomLists.noticeKey, noticeKey)));
+  if (!leader?.rowCount) return [];
+
+  const matches = await db
+    .select({ userId: studentRolls.userId, roll: testRooms.rollNo, room: testRooms.room })
+    .from(testRooms)
+    .innerJoin(studentRolls, eq(studentRolls.rollNo, testRooms.rollNo))
+    .where(and(eq(testRooms.noticeKey, noticeKey), eq(testRooms.fingerprint, leader.fingerprint)));
+  if (!matches.length) return [];
+
+  const claimKey = (m: { userId: string; room: string }) => `${ROOM_CLAIM}${noticeKey}:${m.userId}:${m.room}`;
+  const claimed = new Set(
+    (
+      await db
+        .insert(deadlineAlertsSent)
+        .values(matches.map((m) => ({ jobKey: claimKey(m), thresholdHours: 0, sentAt: now })))
+        .onConflictDoNothing()
+        .returning({ key: deadlineAlertsSent.jobKey })
+    ).map((r) => r.key),
+  );
+  const roomOf = new Map(matches.filter((m) => claimed.has(claimKey(m))).map((m) => [m.userId, m.room]));
+  if (!roomOf.size) return [];
+
+  const subs = await db
+    .select({ id: pushSubscriptions.id, userId: pushSubscriptions.userId })
+    .from(pushSubscriptions)
+    .where(and(inArray(pushSubscriptions.userId, [...roomOf.keys()]), eq(pushSubscriptions.kind, "web")))
+    .orderBy(pushSubscriptions.id);
+  return subs.map((s) => ({ subId: s.id, ...roomAlertText(notice, roomOf.get(s.userId) ?? ""), url: "/schedule#rooms" }));
+}
+
+/** Plans and sends a notice's room pushes, several at a time: they're urgent and one per device. */
+export async function deliverRoomAlerts(db: Db, noticeKey: string, now: Date): Promise<void> {
+  const messages = await planRoomAlerts(db, noticeKey, now);
+  const size = Math.ceil(messages.length / SEND_CONCURRENCY);
+  if (!size) return;
+  await Promise.all(Array.from({ length: SEND_CONCURRENCY }, (_, i) => sendPushes(db, messages.slice(i * size, (i + 1) * size))));
+}
+
+/** Notices (in the alert window) whose list in use names this roll number: for a student who just saved it. */
+export async function roomNoticesFor(db: Db, roll: string, now: Date): Promise<string[]> {
+  const since = new Date(now.getTime() - ALERT_WINDOW_MS);
+  const rows = await db
+    .select({ noticeKey: testRooms.noticeKey, fingerprint: testRooms.fingerprint })
+    .from(testRooms)
+    .innerJoin(notices, eq(notices.noticeKey, testRooms.noticeKey))
+    .where(and(eq(testRooms.rollNo, roll), gt(notices.noticeAt, since)));
+  if (!rows.length) return [];
+  const lists = groupByNotice(await db.select().from(roomLists).where(inArray(roomLists.noticeKey, rows.map((r) => r.noticeKey))));
+  return rows.filter((r) => leaderOf(lists.get(r.noticeKey) ?? [])?.fingerprint === r.fingerprint).map((r) => r.noticeKey);
+}
+
+export type MyRoom = { noticeKey: string; what: string; where: string; room: string; confirmed: boolean; postedAt: string | null };
+
+/** The student's roll number and their rooms in the room lists in use, newest notice first. */
+export async function roomsForUser(db: Db, userId: string, now: Date): Promise<{ roll: string | null; rooms: MyRoom[] }> {
+  const [mine] = await db.select({ roll: studentRolls.rollNo }).from(studentRolls).where(eq(studentRolls.userId, userId));
+  if (!mine) return { roll: null, rooms: [] };
+
+  const rows = await db.select().from(testRooms).where(eq(testRooms.rollNo, mine.roll));
+  const keys = [...new Set(rows.map((r) => r.noticeKey))];
+  if (!keys.length) return { roll: mine.roll, rooms: [] };
+  const [lists, info] = await Promise.all([
+    db
+      .select()
+      .from(roomLists)
+      .where(and(inArray(roomLists.noticeKey, keys), gt(roomLists.firstSeenAt, new Date(now.getTime() - ROOM_WINDOW_MS)))),
+    db
+      .select({ noticeKey: notices.noticeKey, company: notices.company, content: notices.content, noticeAt: notices.noticeAt })
+      .from(notices)
+      .where(inArray(notices.noticeKey, keys)),
+  ]);
+  const leaders = new Map([...groupByNotice(lists)].map(([key, l]) => [key, leaderOf(l)]));
+  const byKey = new Map(info.map((n) => [n.noticeKey, n]));
+  const rooms: MyRoom[] = rows.flatMap((r) => {
+    const leader = leaders.get(r.noticeKey);
+    const n = byKey.get(r.noticeKey);
+    if (!leader || !n || leader.fingerprint !== r.fingerprint) return [];
+    return [
+      {
+        noticeKey: r.noticeKey,
+        ...describeRoomNotice(n),
+        room: r.room,
+        confirmed: leader.contributorIds.length >= CONFIRMED_BY,
+        postedAt: n.noticeAt?.toISOString() ?? null,
+      },
+    ];
+  });
+  return { roll: mine.roll, rooms: rooms.sort((a, b) => (b.postedAt ?? "").localeCompare(a.postedAt ?? "")) };
+}
+
+/** Room lists are only useful around their test: delete them (and their push records) after two days. */
+export async function cleanupRooms(db: Db, now: Date): Promise<void> {
+  const cutoff = new Date(now.getTime() - ROOM_WINDOW_MS);
+  await db.delete(roomLists).where(lt(roomLists.firstSeenAt, cutoff));
+  await db.delete(deadlineAlertsSent).where(and(like(deadlineAlertsSent.jobKey, `${ROOM_CLAIM}%`), lt(deadlineAlertsSent.sentAt, cutoff)));
+}

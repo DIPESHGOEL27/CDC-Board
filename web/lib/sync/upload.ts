@@ -3,7 +3,8 @@ export const MAX_DECOMPRESSED_BYTES = 8 * 1024 * 1024;
 
 export type UploadBody = { text: string; bytes: number } | { error: "too_large" | "bad_gzip" | "hash_mismatch" };
 
-async function readCapped(stream: ReadableStream<Uint8Array>, cap: number): Promise<Uint8Array<ArrayBuffer> | null> {
+/** Reads a stream into memory, or null once it passes `cap` bytes (the rest is never read). */
+export async function readCapped(stream: ReadableStream<Uint8Array>, cap: number): Promise<Uint8Array<ArrayBuffer> | null> {
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;

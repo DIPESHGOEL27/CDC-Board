@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { deliverEvents } from "@/lib/alerts/deliver";
 import { getDb } from "@/lib/db/client";
+import { roomNoticesWanted } from "@/lib/rooms/store";
 import { requireApiKeyUser } from "@/lib/session";
 import {
   ingestJobDetail,
@@ -62,8 +63,11 @@ export async function POST(req: Request) {
   }
 
   if (result.events.length) after(() => deliverEvents(db, result.events, result.summaryOnly, now));
+  const accepted = result.result === "accepted";
+  // A room list just posted is fetched by this browser in the same cycle, not at the next check-in.
+  const roomListsWanted = accepted && kind === "notices" && result.counts.new ? await roomNoticesWanted(db, user.id, now) : [];
   return Response.json(
-    { accepted: result.result === "accepted", reason: result.reason, counts: result.counts },
-    { status: result.result === "accepted" ? 200 : 422 },
+    { accepted, reason: result.reason, counts: result.counts, roomListsWanted },
+    { status: accepted ? 200 : 422 },
   );
 }
