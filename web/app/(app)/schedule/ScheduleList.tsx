@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { matchSession, type MatchJob, type SessionMatch } from "@/lib/schedule/match";
 import type { ScheduleDay } from "@/lib/schedule/merge";
 import type { ScheduleEvent } from "@/lib/schedule/parse";
@@ -15,7 +14,7 @@ const LABELS: Record<NonNullable<SessionMatch["level"]>, string> = {
   eligible: "Shown to you",
 };
 
-function Session({ session, match, now, showDay }: { session: ScheduleEvent; match: SessionMatch; now: Date; showDay?: boolean }) {
+function Session({ session, match, now }: { session: ScheduleEvent; match: SessionMatch; now: Date }) {
   const past = session.end <= now;
   const live = !past && session.start <= now;
   const nextDay = istDay(session.start) !== session.day;
@@ -23,7 +22,6 @@ function Session({ session, match, now, showDay }: { session: ScheduleEvent; mat
   return (
     <li className={["session", match.level, past && "past"].filter(Boolean).join(" ")}>
       <span className="session-time mono">
-        {showDay && <span className="session-day">{dayTitle(session.day)}</span>}
         {time(session.start)} – {time(session.end)}
         {nextDay && <span className="muted"> (after midnight)</span>}
       </span>
@@ -81,34 +79,5 @@ export function ScheduleDays({ days, jobs, now, mineOnly }: { days: ScheduleDay[
         </section>
       ))}
     </div>
-  );
-}
-
-/** Home page: the student's next tests and talks for the roles they applied to, across days. */
-export function YourSessions({ days, jobs, now, limit = 6 }: { days: ScheduleDay[]; jobs: MatchJob[]; now: Date; limit?: number }) {
-  const upcoming = days
-    .flatMap((d) => d.sessions)
-    .filter((s) => s.end > now)
-    .map((session) => ({ session, match: matchSession(session, jobs) }))
-    .filter(({ match }) => match.level === "applied");
-  if (!days.some((d) => d.sessions.some((s) => s.end > now))) return null; // no schedule posted for the coming days
-  return (
-    <section className="card" aria-labelledby="your-schedule">
-      <div className="card-pad">
-        <h2 id="your-schedule">Your schedule</h2>
-      </div>
-      {upcoming.length ? (
-        <ul className="list sessions">
-          {upcoming.slice(0, limit).map(({ session, match }) => (
-            <Session key={`${session.kind}-${session.company}-${session.start.toISOString()}`} session={session} match={match} now={now} showDay />
-          ))}
-        </ul>
-      ) : (
-        <p className="empty">No tests or talks in the posted schedule for jobs you applied to.</p>
-      )}
-      <div className="card-pad">
-        <Link href="/schedule">Full schedule →</Link>
-      </div>
-    </section>
   );
 }

@@ -7,6 +7,8 @@ export type Todo = {
   company: string;
   kind: NoticeAction["kind"];
   url: string | null;
+  /** A second student confirmed the notice the link came from. */
+  confirmed: boolean;
   host: string;
   deadline: string | null;
   /** "6 Nov, 8:00 pm" in IST, formatted here so the browser shows exactly what the server rendered. */
@@ -40,6 +42,7 @@ function toTodo(a: NoticeAction, relevance: Todo["relevance"], doneAt: Date | un
     company: a.company,
     kind: a.kind,
     url: a.url,
+    confirmed: a.confirmed,
     host: a.host,
     deadline: a.deadline?.toISOString() ?? null,
     due: a.deadline ? istText(a.deadline) : null,

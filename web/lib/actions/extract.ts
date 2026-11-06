@@ -22,8 +22,13 @@ export type NoticeAction = {
   key: string;
   company: string;
   kind: "form" | "portal";
-  /** Only when the notice is confirmed; otherwise the student opens the notice itself. */
+  /**
+   * The link, when a second student confirmed the notice or it goes to a well-known form or hiring site; otherwise
+   * null and the student opens the notice itself.
+   */
   url: string | null;
+  /** A second student's copy of the notice has the same text, so the link is as CDC posted it. */
+  confirmed: boolean;
   host: string;
   deadline: Date | null;
   /** A later notice moved the deadline later. */
@@ -39,6 +44,13 @@ const MEETINGS =
   /(^|\.)(teams\.microsoft\.(com|us)|teams\.live\.com|meet\.google\.com|zoom\.(us|com)|webex\.com|youtube\.com|youtu\.be)$/;
 const FORMS =
   /(^|\.)(forms\.gle|forms\.office\.com|forms\.microsoft\.com|typeform\.com|jotform\.com|qualtrics\.com|surveymonkey\.com)$|^survey\.zoho(public)?\.(com|in|eu)$/;
+// Links offered before a second student confirms the notice (CDC's own links are nearly all on these): the big
+// form services, and hiring platforms where a page belongs to a company's account. Sites where anyone can publish a
+// form or test in minutes (Typeform, Jotform, HackerRank, ...) wait for confirmation. An unconfirmed link is still
+// marked as such: a student could plant a Google Form, so it is never shown as CDC's.
+const EARLY_FORMS = /(^|\.)(forms\.gle|forms\.office\.com|forms\.microsoft\.com|qualtrics\.com)$|^survey\.zoho(public)?\.(com|in|eu)$/;
+const HIRING_SITES =
+  /(^|\.)(joinsuperset\.com|myworkdayjobs\.com|greenhouse\.io|lever\.co|hirepro\.in|successfactors\.com|fa\.oraclecloud\.com|recsolu\.com|icims\.com|taleo\.net)$/;
 // Shared documents, not something to fill (Google Forms are docs.google.com/forms).
 const DOCUMENTS = /^(drive\.google\.com|sheets\.google\.com|docs\.google\.com)$/;
 // What students are asked to do; a link counts only if one of these comes shortly before it.
@@ -127,7 +139,7 @@ export function findDeadline(input: string, posted: Date = new Date()): Date | n
  * Links a notice asks students to open: after an ask ("fill", "apply", "register" …), not meeting links or shared
  * documents (Drive files, Docs, Sheets); trailing punctuation dropped.
  */
-function links(text: string): { url: string; host: string; key: string; kind: NoticeAction["kind"] }[] {
+function links(text: string): { url: string; host: string; key: string; kind: NoticeAction["kind"]; wellKnown: boolean }[] {
   const found = [];
   for (const m of text.matchAll(URL_PATTERN)) {
     const start = m.index ?? 0;
@@ -143,7 +155,13 @@ function links(text: string): { url: string; host: string; key: string; kind: No
     const googleForm = host === "docs.google.com" && parsed.pathname.startsWith("/forms");
     if (MEETINGS.test(host) || host.endsWith("iitkgp.ac.in") || (DOCUMENTS.test(host) && !googleForm)) continue;
     const isForm = FORMS.test(host) || googleForm;
-    found.push({ url, host, key: `${host}${parsed.pathname.replace(/\/+$/, "")}`, kind: isForm ? ("form" as const) : ("portal" as const) });
+    found.push({
+      url,
+      host,
+      key: `${host}${parsed.pathname.replace(/\/+$/, "")}`,
+      kind: isForm ? ("form" as const) : ("portal" as const),
+      wellKnown: googleForm || EARLY_FORMS.test(host) || HIRING_SITES.test(host),
+    });
   }
   return found;
 }
@@ -168,7 +186,9 @@ export function extractActions(notices: ActionNotice[]): NoticeAction[] {
         key,
         company: n.company,
         kind: link.kind,
-        url: n.linkable ? link.url : (before?.url ?? null),
+        // A confirmed link stays: an unconfirmed later notice never replaces it.
+        url: before?.confirmed ? before.url : n.linkable || link.wellKnown ? link.url : (before?.url ?? null),
+        confirmed: Boolean(before?.confirmed || n.linkable),
         host: link.host,
         deadline: next,
         extended: (before?.extended ?? false) || moved(before?.deadline ?? null, next),

@@ -362,7 +362,6 @@ td.detail-cell { padding-left: 68px; } /* lines up with the company column */
 .schedule { display: grid; gap: var(--space-4); }
 .sessions li { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); gap: 2px var(--space-4); align-items: baseline; }
 .session-time { font-size: 0.85rem; color: var(--ink-2); }
-.session-day { display: block; font-family: var(--font-sans); font-weight: 600; color: var(--ink); }
 .session-tag { grid-column: 2; color: var(--ink-2); }
 .session.applied { background: var(--ok-soft); box-shadow: inset 3px 0 0 var(--ok); }
 .session.applied .session-tag { color: var(--ok); font-weight: 600; }
@@ -389,6 +388,35 @@ td.detail-cell { padding-left: 68px; } /* lines up with the company column */
 .checklist .list { border: 1px solid var(--rule); border-radius: 8px; }
 .checklist .list li { padding: var(--space-2) var(--space-3); }
 .checklist p { margin: var(--space-2) 0 0; }
+
+/* Home: "Coming up" beside the latest notices */
+.home-grid { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); align-items: start; }
+@media (max-width: 960px) { .home-grid { grid-template-columns: minmax(0, 1fr); } }
+.agenda-day {
+  margin: 0; padding: var(--space-2) var(--space-4); font-size: 0.82rem; font-weight: 650; color: var(--ink-2);
+  background: var(--paper); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
+}
+.agenda-item { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) auto; gap: var(--space-2) var(--space-4); align-items: center; }
+.agenda-item.mine { box-shadow: inset 3px 0 0 var(--ok); }
+.agenda-time { font-size: 0.9rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.agenda-main { display: grid; gap: 3px; min-width: 0; }
+.agenda-main .company ~ .badge { margin-left: 6px; }
+.agenda-item.is-done .company { text-decoration: line-through; color: var(--muted); }
+.agenda-room { display: grid; justify-items: end; line-height: 1.15; }
+.room-no { font-size: 1.4rem; font-weight: 800; letter-spacing: 0.01em; color: var(--accent); }
+.live { color: var(--accent); }
+.agenda-hint { border-top: 1px solid var(--rule); margin: 0; }
+.agenda-links { display: flex; gap: var(--space-6); border-top: 1px solid var(--rule); }
+.unconfirmed { font-weight: 400; color: var(--muted); }
+/* A form's three buttons take their own row under its details, so the company name keeps its width. */
+@media (min-width: 641px) {
+  .form-item > .todo-actions { grid-column: 2 / -1; flex-wrap: wrap; }
+}
+@media (max-width: 640px) {
+  .agenda-item { grid-template-columns: minmax(0, 1fr) auto; }
+  .agenda-time { grid-column: 1 / -1; }
+  .agenda-item > .todo-actions { grid-column: 1 / -1; flex-wrap: wrap; }
+}
 
 /* The student's own mark on a job (applied / not interested) */
 .mark-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }

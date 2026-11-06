@@ -1,14 +1,11 @@
 import Link from "next/link";
 import type { BoardJob, BoardNotice } from "@/lib/board";
-import { formatCtc, formatDuration, formatIst, hoursLeft, timeAgo } from "@/lib/format";
-import type { Todo } from "@/lib/actions/todos";
-import type { ScheduleDay } from "@/lib/schedule/merge";
+import { formatIst, timeAgo } from "@/lib/format";
+import { cvClosingWithin, type Agenda as AgendaData } from "@/lib/home/agenda";
 import { paragraphs } from "@/lib/text/format";
+import { Agenda } from "./Agenda";
 import { HomeTips } from "./HomeTips";
-import { YourSessions } from "./schedule/ScheduleList";
-import { TodoList } from "./TodoList";
 
-const SOON_HOURS = 48;
 const URGENT_HOURS = 24;
 const STALE_MINUTES = 30;
 
@@ -17,10 +14,9 @@ type Props = {
   notices: BoardNotice[];
   /** Notices posted and first synced in the last 24 hours. */
   newNotices: number;
-  /** CDC's posted placement schedule, by day. */
-  schedule: ScheduleDay[];
-  /** Forms and portals from notices, open now. */
-  todos: Todo[];
+  /** The student's next three days: tests, forms and CV deadlines (lib/home/agenda.ts). */
+  agenda: AgendaData;
+  hasRoll: boolean;
   syncedAt: Date | null;
   hasExtension: boolean;
   now: Date;
@@ -32,18 +28,14 @@ const snippet = (text: string) => {
   return compact.length > 180 ? `${compact.slice(0, 179)}…` : compact;
 };
 
-/** The board's home: four counts, your next tests and talks, forms to fill, the CV deadlines closing next, and the latest notices. */
-export function HomeView({ jobs, notices, newNotices, schedule, todos, syncedAt, hasExtension, now }: Props) {
-  const left = (j: BoardJob) => hoursLeft(j.resumeEnd, now) ?? Infinity;
+/** The board's home: four counts, what's coming up for the student, and the latest notices beside it. */
+export function HomeView({ jobs, notices, newNotices, agenda, hasRoll, syncedAt, hasExtension, now }: Props) {
   // Applied on ERP (sent by the student's extension) or marked applied on the board.
   const isApplied = (j: BoardJob) => j.applied || j.mark === "applied";
   const open = jobs.filter((j) => j.status === "open");
   const applied = jobs.filter(isApplied).length;
-  const closingSoon = open
-    .filter((j) => left(j) <= SOON_HOURS && j.mark !== "not_interested")
-    .sort((a, b) => (a.resumeEnd ?? "").localeCompare(b.resumeEnd ?? ""));
-  // Still to act on: not applied and not marked not interested.
-  const urgent = closingSoon.filter((j) => left(j) <= URGENT_HOURS && !isApplied(j) && !j.mark).length;
+  // Still to act on, by the same rule as "Coming up": open, for me, not applied or set aside, closing within a day.
+  const urgent = cvClosingWithin(jobs, now, URGENT_HOURS).length;
   const stale = !syncedAt || now.getTime() - syncedAt.getTime() > STALE_MINUTES * 60_000;
 
   return (
@@ -76,40 +68,8 @@ export function HomeView({ jobs, notices, newNotices, schedule, todos, syncedAt,
         </div>
       </dl>
 
-      <div className="grid-2">
-        <YourSessions days={schedule} jobs={jobs} now={now} />
-        {todos.length > 0 && <TodoList todos={todos} now={now.toISOString()} />}
-        <section className="card" aria-labelledby="closing">
-          <div className="card-pad">
-            <h2 id="closing">Resume uploads closing soon</h2>
-          </div>
-          {closingSoon.length ? (
-            <ul className="list">
-              {closingSoon.slice(0, 10).map((j) => (
-                <li key={j.jobKey}>
-                  <Link href={`/jobs?job=${encodeURIComponent(j.jobKey)}`} className="row-link">
-                    <span>
-                      <span className="company">{j.company}</span> <span className="muted">· {j.profile}</span>
-                    </span>
-                    <span className="small">
-                      {isApplied(j) ? (
-                        <span className="badge open">Applied</span>
-                      ) : (
-                        <span className={`badge countdown ${left(j) <= 6 ? "urgent" : "open"}`}>
-                          {formatDuration(left(j))} left
-                        </span>
-                      )}{" "}
-                      <span className="mono muted">{formatCtc(j.ctc, j.currency)}</span>
-                      {(j.sighted || j.starred) && <span className="muted"> · for you</span>}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="empty">Nothing closes in the next 48 hours.</p>
-          )}
-        </section>
+      <div className="home-grid">
+        <Agenda agenda={agenda} now={now.toISOString()} hasRoll={hasRoll} />
 
         <section className="card" aria-labelledby="latest">
           <div className="card-pad">

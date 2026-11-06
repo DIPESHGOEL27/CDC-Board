@@ -132,9 +132,31 @@ describe("extractActions", () => {
     expect(extractActions([notice({ text })]).map((a) => a.host)).toEqual(["portal.example"]);
   });
 
-  it("hides the link when no second student has confirmed the notice", () => {
-    const [action] = extractActions([notice({ text: SURVEY, linkable: false })]);
-    expect(action).toMatchObject({ url: null, host: "survey.zohopublic.in", kind: "form" });
+  it("hides a link to an unknown site until a second student confirms the notice", () => {
+    const text = "Students must register on the portal: https://careers.example-company.com/apply by 7th November 2026.";
+    const [action] = extractActions([notice({ text, linkable: false })]);
+    expect(action).toMatchObject({ url: null, confirmed: false, host: "careers.example-company.com", kind: "portal" });
+    expect(extractActions([notice({ text, linkable: true })])[0]).toMatchObject({
+      url: "https://careers.example-company.com/apply",
+      confirmed: true,
+    });
+  });
+
+  it("offers links on well-known form and hiring sites at once, marked unconfirmed", () => {
+    // Most notices point to Google Forms or a hiring platform; waiting for a second student would hide them all.
+    const [form] = extractActions([notice({ text: SURVEY, linkable: false })]);
+    expect(form).toMatchObject({ url: "https://survey.zohopublic.in/zs/ZNB5hZ", confirmed: false });
+    const [portal] = extractActions([notice({ company: "COGNIZANT", text: PORTAL, linkable: false })]);
+    expect(portal).toMatchObject({ host: "app.joinsuperset.com", confirmed: false });
+    expect(portal.url).toMatch(/^https:\/\/app\.joinsuperset\.com\//);
+    // Sites where anyone can publish a form or test wait for a second student.
+    const typeform = "Fill the form: https://acme.typeform.com/to/abc by 7th November 2026.";
+    expect(extractActions([notice({ text: typeform, linkable: false })])[0]).toMatchObject({ kind: "form", url: null });
+    const test = "Register for the test: https://www.hackerrank.com/acme-test by 7th November 2026.";
+    expect(extractActions([notice({ text: test, linkable: false })])[0]).toMatchObject({ url: null });
+    // A look-alike host is not the site it imitates.
+    const fake = "Fill the form: https://forms.gle.example.net/abc by 7th November 2026.";
+    expect(extractActions([notice({ text: fake, linkable: false })])[0]).toMatchObject({ url: null });
   });
 
   it("stays fast on hostile text", () => {

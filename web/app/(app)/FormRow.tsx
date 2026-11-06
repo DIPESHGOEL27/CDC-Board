@@ -4,6 +4,7 @@ import { formatDuration } from "@/lib/format";
 
 const URGENT_HOURS = 6;
 const HOUR_MS = 60 * 60 * 1000;
+const UNCONFIRMED = "Only one student's copy of this notice so far. Check the notice if the link looks wrong.";
 
 const where = (t: Todo) => (t.kind === "form" && (t.host === "forms.gle" || t.host === "docs.google.com") ? "Google Form" : t.host);
 
@@ -37,12 +38,50 @@ function When({ todo, doneWhen, now }: Pick<Props, "todo" | "doneWhen" | "now">)
   );
 }
 
+export const formWhat = (todo: Todo) => (todo.kind === "form" ? "Fill the form" : "Apply on the portal");
+/** What screen readers hear for a row's buttons: a checklist can hold several look-alike rows. */
+export const formLabel = (todo: Todo, withCompany: boolean) =>
+  `${withCompany ? `${todo.company}: ` : ""}${formWhat(todo)}, ${where(todo)}${todo.posted ? `, notice of ${todo.posted}` : ""}`;
+
+/** Open the form or portal (when there's a link), read the notice, and tick it off. */
+export function FormActions({ todo, done, onDone, label }: { todo: Todo; done: boolean; onDone: (done: boolean) => void; label: string }) {
+  return (
+    <div className="todo-actions">
+      {todo.url && (
+        // A link no second student has confirmed yet looks and reads as such: one student could have planted it.
+        <a
+          className={todo.confirmed ? "btn" : "btn ghost"}
+          href={todo.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Open ${todo.kind}${todo.confirmed ? "" : ", unconfirmed link"}: ${label}`}
+          title={todo.confirmed ? undefined : UNCONFIRMED}
+        >
+          Open {todo.kind}
+          {!todo.confirmed && <span className="unconfirmed"> · unconfirmed</span>}
+        </a>
+      )}
+      {/* Without a link (an unknown site, not yet confirmed by a second student) the notice is where it is. */}
+      <Link className="btn ghost" href={`/notices?q=${encodeURIComponent(todo.company)}`} aria-label={`Notice: ${label}`}>
+        Notice
+      </Link>
+      <button type="button" className="btn ghost mark-btn" aria-pressed={done} aria-label={`Done: ${label}`} onClick={() => onDone(!done)}>
+        {done ? "✓ Done" : "Done"}
+      </button>
+    </div>
+  );
+}
+
+/** Where the form is: "Google Form", or the site's name. */
+export function FormWhere({ todo }: { todo: Todo }) {
+  return <>{where(todo)}</>;
+}
+
 /** A form or portal CDC asked students to fill: where it is, its deadline, and a Done tick. */
 export function FormRow({ todo, doneWhen, now, onDone, showCompany = true }: Props) {
   const done = doneWhen !== undefined;
-  const what = todo.kind === "form" ? "Fill the form" : "Apply on the portal";
-  // A checklist can hold several look-alike rows; screen readers hear which form each button is for.
-  const label = `${showCompany ? `${todo.company}: ` : ""}${what}, ${where(todo)}${todo.posted ? `, notice of ${todo.posted}` : ""}`;
+  const what = formWhat(todo);
+  const label = formLabel(todo, showCompany);
   return (
     <li className={`todo${done ? " is-done" : ""}`}>
       <div className="todo-main">
@@ -55,7 +94,7 @@ export function FormRow({ todo, doneWhen, now, onDone, showCompany = true }: Pro
               {todo.relevance === "shown" && <span className="badge upcoming">Shown to you</span>}
             </span>
             <span className="small muted">
-              {what} · {where(todo)}
+              {what} · <FormWhere todo={todo} />
             </span>
           </>
         ) : (
@@ -71,27 +110,7 @@ export function FormRow({ todo, doneWhen, now, onDone, showCompany = true }: Pro
           {!showCompany && todo.posted && <span className="muted"> · notice of {todo.posted}</span>}
         </span>
       </div>
-      <div className="todo-actions">
-        {todo.url ? (
-          <a className="btn ghost" href={todo.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${todo.kind}: ${label}`}>
-            Open {todo.kind}
-          </a>
-        ) : (
-          // The link shows here once a second student's extension confirms the notice.
-          <Link className="btn ghost" href={`/notices?q=${encodeURIComponent(todo.company)}`} aria-label={`See notice: ${label}`}>
-            See notice
-          </Link>
-        )}
-        <button
-          type="button"
-          className="btn ghost mark-btn"
-          aria-pressed={done}
-          aria-label={`Done: ${label}`}
-          onClick={() => onDone(!done)}
-        >
-          {done ? "✓ Done" : "Done"}
-        </button>
-      </div>
+      <FormActions todo={todo} done={done} onDone={onDone} label={label} />
     </li>
   );
 }

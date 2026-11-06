@@ -9,6 +9,7 @@ const action = (key: string, company: string, over: Partial<NoticeAction> = {}):
   company,
   kind: "form",
   url: null,
+  confirmed: false,
   host: "forms.gle",
   deadline: hours(5),
   extended: false,
