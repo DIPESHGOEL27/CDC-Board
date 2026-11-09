@@ -454,3 +454,20 @@ td.detail-cell { padding-left: 68px; } /* lines up with the company column */
 .guide h3 { font-size: 0.95rem; margin: var(--space-4) 0 var(--space-2); }
 .guide-steps { margin: var(--space-3) 0; padding-left: var(--space-6); display: grid; gap: var(--space-2); }
 .guide-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 var(--space-6); }
+
+/* Jobs by company: each company's stage and how it got there */
+.view-switch { margin-top: var(--space-3); }
+.progress-summary h2 { margin-bottom: var(--space-3); }
+.pulse.compact { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.pulse.compact dd { font-size: 1.6rem; }
+.pulse.compact .zero dd { color: var(--muted); }
+.progress-group { margin-top: var(--space-4); }
+.progress-row { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 2fr); gap: var(--space-2) var(--space-4); align-items: start; }
+.progress-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.progress-name .small { flex-basis: 100%; }
+.trail { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: 0.85rem; }
+.trail li { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--rule); background: var(--surface); }
+.trail li.past { color: var(--ink-2); }
+.trail li.next { border-color: var(--info); color: var(--info); }
+@media (max-width: 640px) { .progress-row { grid-template-columns: minmax(0, 1fr); } }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

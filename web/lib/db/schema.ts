@@ -260,6 +260,8 @@ export const syncState = pgTable("sync_state", {
 export const contributorState = pgTable("contributor_state", {
   userId: text("user_id").primaryKey(),
   lastCheckinAt: tstz("last_checkin_at"),
+  /** When this contributor was told to check in next (with an ERP session); online until then plus a grace. */
+  nextCheckinAt: tstz("next_checkin_at"),
   jobsLastHash: text("jobs_last_hash"),
   jobsLastUploadAt: tstz("jobs_last_upload_at"),
 });

@@ -193,7 +193,7 @@ export async function planRoomAlerts(db: Db, noticeKey: string, now: Date): Prom
     .from(pushSubscriptions)
     .where(and(inArray(pushSubscriptions.userId, [...roomOf.keys()]), eq(pushSubscriptions.kind, "web")))
     .orderBy(pushSubscriptions.id);
-  return subs.map((s) => ({ subId: s.id, ...roomAlertText(notice, roomOf.get(s.userId) ?? ""), url: "/schedule#rooms" }));
+  return subs.map((s) => ({ subId: s.id, ...roomAlertText(notice, roomOf.get(s.userId) ?? ""), url: "/schedule#rooms", urgent: true }));
 }
 
 /** Plans and sends a notice's room pushes, several at a time: they're urgent and one per device. */

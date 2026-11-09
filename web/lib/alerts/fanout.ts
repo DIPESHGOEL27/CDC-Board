@@ -2,7 +2,8 @@ import type { PushPrefs } from "@/lib/db/schema";
 import type { IngestEvent } from "@/lib/sync/ingest";
 
 export type Sub = { id: number; userId: string; prefs: PushPrefs; kind: "web" | "extension" };
-export type PushMessage = { subId: number; title: string; body: string; url: string };
+/** urgent: a room or a deadline, sent at high urgency so an idle phone shows it at once. */
+export type PushMessage = { subId: number; title: string; body: string; url: string; urgent?: boolean };
 
 export const MAX_PER_INGEST = 5;
 export const MAX_PER_HOUR = 20;
@@ -87,7 +88,7 @@ export function planFanout(
       continue;
     }
     for (const e of matched) {
-      messages.push({ subId: sub.id, title: e.title, body: e.body, url: urlFor(e) });
+      messages.push({ subId: sub.id, title: e.title, body: e.body, url: urlFor(e), urgent: isDeadline(e.type) });
     }
   }
   return messages;

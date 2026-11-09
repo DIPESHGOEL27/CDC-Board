@@ -10,7 +10,7 @@ export type SessionMatch = { level: "applied" | "other-profile" | "eligible" | n
 
 const LEGAL_WORDS = new Set(["private", "pvt", "ltd", "limited", "llp", "inc", "incorporated", "co", "corp", "corporation", "company", "india", "the"]);
 // Words that name what a company does rather than who it is: "TREDENCE ANALYTICS" is ERP's "Tredence".
-const GENERIC_WORDS = new Set(["analytics", "technologies", "technology", "solutions", "services", "systems", "labs", "consulting", "group", "global", "international"]);
+const GENERIC_WORDS = new Set(["analytics", "technologies", "technology", "tech", "solutions", "services", "systems", "labs", "consulting", "group", "global", "international"]);
 const COMPANY_ALIASES: Record<string, string> = { jpmc: "jpmorgan", jpm: "jpmorgan" };
 const PROFILE_ABBREVIATIONS: Record<string, string[]> = {
   sde: ["software", "development", "engineer"],

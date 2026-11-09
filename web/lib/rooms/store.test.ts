@@ -152,6 +152,7 @@ describe("room alerts", () => {
         title: "AMAZON test: your room is NR 221",
         body: "At Nalanda Classroom Complex, from 9:30 PM on 5 November.",
         url: "/schedule#rooms",
+        urgent: true,
       },
     ]);
     expect(await planRoomAlerts(t.db, KEY, NOW)).toEqual([]);

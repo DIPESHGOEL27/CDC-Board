@@ -1,0 +1,1 @@
+ALTER TABLE "contributor_state" ADD COLUMN "next_checkin_at" timestamp with time zone;

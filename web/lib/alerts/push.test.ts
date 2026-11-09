@@ -40,4 +40,21 @@ describe("sendPushes", () => {
     expect(left.map((s) => s.endpoint)).toEqual(["https://push.example/alive"]);
     expect(left[0].hourCount).toBe(1);
   });
+
+  it("sends room and deadline alerts at high urgency, so an idle phone shows them at once", async () => {
+    const [sub] = await t.db
+      .insert(pushSubscriptions)
+      .values({ userId: "u3", endpoint: "https://push.example/phone", p256dh: "k", auth: "a", kind: "web" })
+      .returning({ id: pushSubscriptions.id });
+    sendNotification.mockReset();
+    sendNotification.mockResolvedValue({ statusCode: 201 });
+
+    const { sendPushes } = await import("./push");
+    await sendPushes(t.db, [
+      { subId: sub.id, title: "room", body: "", url: "/", urgent: true },
+      { subId: sub.id, title: "notice", body: "", url: "/" },
+    ]);
+
+    expect(sendNotification.mock.calls.map((call) => call[2].urgency)).toEqual(["high", "normal"]);
+  });
 });

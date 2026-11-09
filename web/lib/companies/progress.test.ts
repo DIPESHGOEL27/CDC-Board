@@ -1,0 +1,198 @@
+import { describe, expect, it } from "vitest";
+import type { BoardJob } from "@/lib/board";
+import type { ScheduleEvent } from "@/lib/schedule/parse";
+import { companyProgress, type ProgressNotice } from "./progress";
+
+const NOW = new Date("2026-11-09T06:30:00.000Z"); // 12:00 IST, 9 Nov
+const at = (h: number) => new Date(NOW.getTime() + h * 3_600_000);
+const iso = (h: number) => at(h).toISOString();
+
+const job = (jobKey: string, company: string, over: Partial<BoardJob> = {}) =>
+  ({
+    jobKey,
+    company,
+    profile: "Analyst",
+    status: "closed",
+    resumeStart: iso(-24 * 6),
+    resumeEnd: iso(-24 * 3),
+    applied: false,
+    mark: null,
+    forMe: true,
+    sighted: true,
+    starred: false,
+    ...over,
+  }) as BoardJob;
+const notice = (company: string, text: string, hoursAgo: number, category = "Urgent"): ProgressNotice => ({
+  noticeKey: `${company}-${hoursAgo}`,
+  company,
+  category,
+  text,
+  noticeAt: at(-hoursAgo),
+});
+const test = (company: string, startH: number): ScheduleEvent => ({
+  kind: "test",
+  company,
+  profile: null,
+  allProfiles: true,
+  note: null,
+  day: "2026-11-09",
+  start: at(startH),
+  end: at(startH + 2),
+});
+const phases = (list: ReturnType<typeof companyProgress>) => Object.fromEntries(list.map((c) => [c.name, c.phase]));
+
+describe("companyProgress", () => {
+  it("places each company at the furthest stage CDC's notices show", () => {
+    const list = companyProgress({
+      jobs: [
+        job("open", "IQVIA", { status: "open", resumeEnd: iso(20) }),
+        job("closed", "Paytm"),
+        job("testSoon", "Porter Technologies"),
+        job("tested", "Navi Technologies"),
+        job("interview", "JSW Group"),
+        job("offers", "Walmart Global Tech"),
+      ],
+      notices: [
+        notice("NAVI", "PFA the test shortlist for the Assessment of NAVI for the Tech Profiles is scheduled from 1:30 AM.", 60, "Shortlist"),
+        notice("JSW GROUP", "PFB the test shortlist for the Online Assessment of JSW Group.", 90, "Shortlist"),
+        notice("JSW GROUP", "PFB the shortlist for the Interview round of JSW Group. Further details would be shared.", 20),
+        notice("WALMART", "Walmart has extended the offer to the following students:", 5, "Result"),
+      ],
+      sessions: [test("PORTER", 5), test("NAVI", -50)],
+      now: NOW,
+    });
+    expect(phases(list)).toEqual({
+      IQVIA: "cv_open",
+      Paytm: "cv_closed",
+      "Porter Technologies": "test_upcoming",
+      "Navi Technologies": "test_done",
+      "JSW Group": "interviews",
+      "Walmart Global Tech": "offers",
+    });
+  });
+
+  it("doesn't take a PPO offer (an internship conversion) for this season's results", () => {
+    const list = companyProgress({
+      jobs: [job("ibm", "IBM India Pvt Ltd")],
+      notices: [notice("IBM", "IBM has extended the offer to the following students:", 10, "PPO")],
+      sessions: [],
+      now: NOW,
+    });
+    expect(list[0].phase).toBe("cv_closed");
+  });
+
+  it("ignores an earlier process: notices from before the company's current CV window opened", () => {
+    // IBM's interview shortlist of 15 Oct was for other roles; its CV window opened on 2 Nov.
+    const list = companyProgress({
+      jobs: [job("ibm", "IBM India Pvt Ltd", { resumeStart: iso(-24 * 7), resumeEnd: iso(-24 * 4) })],
+      notices: [notice("IBM", "PFB the shortlist for the Interview round of IBM.", 24 * 25, "Shortlist")],
+      sessions: [],
+      now: NOW,
+    });
+    expect(list[0].phase).toBe("cv_closed");
+    expect(list[0].steps.map((s) => s.stage)).toEqual(["cv"]);
+  });
+
+  it("goes by the company's latest CV window when it has jobs from earlier ones", () => {
+    const list = companyProgress({
+      jobs: [
+        job("oct", "IBM India Pvt Ltd", { resumeStart: iso(-24 * 30), resumeEnd: iso(-24 * 27) }),
+        job("nov", "IBM India Pvt Ltd", { resumeStart: iso(-24 * 7), resumeEnd: iso(-24 * 4) }),
+      ],
+      notices: [notice("IBM", "PFB the shortlist for the Interview round of IBM.", 24 * 25, "Shortlist")],
+      sessions: [],
+      now: NOW,
+    });
+    expect(list[0].phase).toBe("cv_closed");
+  });
+
+  it("doesn't count an interview shortlist or offers posted before the CV window closed", () => {
+    // Mastercard's interview shortlist of 16 Oct came before its CV deadline of 22 Oct: another process.
+    const list = companyProgress({
+      jobs: [job("mc", "Mastercard", { resumeStart: iso(-24 * 26), resumeEnd: iso(-24 * 18) })],
+      notices: [notice("MASTERCARD", "PFB the shortlist for the Interview round of Mastercard.", 24 * 24, "Shortlist")],
+      sessions: [],
+      now: NOW,
+    });
+    expect(list[0].phase).toBe("cv_closed");
+  });
+
+  it("reads CDC's other ways of saying results, and plural shortlists", () => {
+    const list = companyProgress({
+      jobs: [job("a", "Tiger Analytics"), job("b", "Qualcomm India")],
+      notices: [
+        notice("Tiger Analytics", "Following candidate has been selected by Tiger Analytics:", 5),
+        notice("QUALCOMM", "PFA the test shortlists for the Assessment of Qualcomm.", 50),
+      ],
+      sessions: [],
+      now: NOW,
+    });
+    expect(phases(list)).toEqual({ "Tiger Analytics": "offers", "Qualcomm India": "test_done" });
+  });
+
+  it("keeps a test known only from its room list upcoming for a few hours after the list", () => {
+    const [porter] = companyProgress({
+      jobs: [job("p", "Porter")],
+      notices: [notice("PORTER", "PFA the test room allocation for the Assessment of PORTER.", 1)],
+      sessions: [],
+      now: NOW,
+    });
+    expect(porter.phase).toBe("test_upcoming");
+  });
+
+  it("doesn't let a notice about one company count for another that shares its first word", () => {
+    // Notices name companies as ERP does: "ITC LIMITED" is not "ITC Infotech India Limited".
+    const list = companyProgress({
+      jobs: [job("inf", "ITC Infotech India Limited")],
+      notices: [notice("ITC LIMITED", "PFB the shortlist for the Interview round of ITC.", 5)],
+      sessions: [],
+      now: NOW,
+    });
+    expect(list[0].phase).toBe("cv_closed");
+  });
+
+  it("lists each stage it saw, oldest first, saying which are past", () => {
+    const [navi] = companyProgress({
+      jobs: [job("navi", "Navi Technologies")],
+      notices: [notice("NAVI", "PFA the test shortlist for the Assessment of NAVI.", 60, "Shortlist")],
+      sessions: [test("NAVI", -50)],
+      now: NOW,
+    });
+    expect(navi.steps.map((s) => [s.stage, s.past])).toEqual([
+      ["cv", true],
+      ["test_shortlist", true],
+      ["test", true],
+    ]);
+  });
+
+  it("says where the student stands at each company", () => {
+    const list = companyProgress({
+      jobs: [
+        job("a", "Applied Co", { applied: true }),
+        job("b", "Open Co", { status: "open", resumeEnd: iso(5) }),
+        job("c", "Not Mine Co", { forMe: false }),
+        job("d", "Skipped Co", { mark: "not_interested" }),
+      ],
+      notices: [],
+      sessions: [],
+      now: NOW,
+    });
+    expect(Object.fromEntries(list.map((c) => [c.name, c.you]))).toEqual({
+      "Applied Co": "applied",
+      "Open Co": "open_to_you",
+      "Not Mine Co": "not_for_you",
+      "Skipped Co": "not_interested",
+    });
+  });
+
+  it("groups a company's jobs and ignores notices about other companies", () => {
+    const list = companyProgress({
+      jobs: [job("1", "ITC Limited"), job("2", "ITC Limited", { profile: "Engineer" })],
+      notices: [notice("ITC INFOTECH", "PFB the shortlist for the Interview round of ITC Infotech.", 5)],
+      sessions: [],
+      now: NOW,
+    });
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ name: "ITC Limited", profiles: ["Analyst", "Engineer"], phase: "cv_closed" });
+  });
+});

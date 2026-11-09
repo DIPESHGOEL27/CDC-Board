@@ -6,18 +6,21 @@ import { findDueReminders } from "@/lib/alerts/reminders";
 import { getDb } from "@/lib/db/client";
 import { contributorState, jobDetails, jobListingPages, jobSightings, jobs, notices } from "@/lib/db/schema";
 import { roomNoticesWanted } from "@/lib/rooms/store";
+import { loadSchedule } from "@/lib/schedule/load";
 import { requireApiKeyUser } from "@/lib/session";
 import { acquireNoticesLease, getNoticesState } from "@/lib/sync/lease";
 import { consumeRateLimit } from "@/lib/sync/ratelimit";
 import {
-  ACTIVE_WINDOW_MIN,
+  capForNextBoost,
+  isOnline,
   computeNextCheckinSec,
   effectiveFreshnessMin,
   freshnessFromEnv,
   isJobsDue,
 } from "@/lib/sync/steering";
 
-const CHECKINS_PER_HOUR = 30;
+// Room for check-ins every two minutes around a test (with jitter), plus ERP page loads.
+const CHECKINS_PER_HOUR = 60;
 const MAX_DETAILS_WANTED = 5;
 const MAX_LISTINGS_WANTED = 15; // the extension fetches 5, skipping pages that failed for it recently
 const MAX_NOTICE_BODIES_WANTED = 10;
@@ -66,21 +69,29 @@ export async function POST(req: Request) {
   }
 
   const body = (await req.json().catch(() => ({}))) as { erpSession?: unknown };
-  const freshness = effectiveFreshnessMin(now, freshnessFromEnv());
+  // Tests in the schedule: around each one the board checks every couple of minutes for its room list. A schedule
+  // that fails to load only means the normal pace.
+  const testStarts = await loadSchedule(db, now)
+    .then(({ days }) => days.flatMap((d) => d.sessions.filter((s) => s.kind === "test").map((s) => s.start)))
+    .catch(() => [] as Date[]);
+  const baseFreshness = effectiveFreshnessMin(now, freshnessFromEnv());
+  const freshness = effectiveFreshnessMin(now, freshnessFromEnv(), testStarts);
 
+  // Only contributors who can actually fetch ERP count toward steering: this one, and others not yet overdue.
   const hasErpSession = body.erpSession === true;
+  const others = await db
+    .select({ nextCheckinAt: contributorState.nextCheckinAt })
+    .from(contributorState)
+    .where(and(ne(contributorState.userId, user.id), gt(contributorState.nextCheckinAt, new Date(now.getTime() - 60 * 60_000))));
+  const online = others.filter((o) => isOnline(o.nextCheckinAt, now)).length + (hasErpSession ? 1 : 0);
+  const nextCheckinSec = capForNextBoost(computeNextCheckinSec(online, freshness, Math.random), now, testStarts, Math.random);
   if (hasErpSession) {
-    // Only contributors who can actually fetch ERP count toward steering.
+    const nextCheckinAt = new Date(now.getTime() + nextCheckinSec * 1000);
     await db
       .insert(contributorState)
-      .values({ userId: user.id, lastCheckinAt: now })
-      .onConflictDoUpdate({ target: contributorState.userId, set: { lastCheckinAt: now } });
+      .values({ userId: user.id, lastCheckinAt: now, nextCheckinAt })
+      .onConflictDoUpdate({ target: contributorState.userId, set: { lastCheckinAt: now, nextCheckinAt } });
   }
-  const active = await db
-    .select({ userId: contributorState.userId })
-    .from(contributorState)
-    .where(gt(contributorState.lastCheckinAt, new Date(now.getTime() - ACTIVE_WINDOW_MIN * 60_000)));
-  const nextCheckinSec = computeNextCheckinSec(active.length, freshness, Math.random);
 
   // Deadline reminders ride on check-in traffic (no frequent cron on Hobby).
   after(async () => {
@@ -135,7 +146,8 @@ export async function POST(req: Request) {
     notices: lease.granted
       ? { granted: true, leaseId: lease.leaseId, leaseExpiresAt: lease.expiresAt, contentHash: state?.contentHash ?? null }
       : { granted: false, contentHash: state?.contentHash ?? null },
-    jobs: { due: isJobsDue(mine ?? null, now, freshness), lastHash: mine?.jobsLastHash ?? null },
+    // A student's own job list keeps its normal pace during a test boost.
+    jobs: { due: isJobsDue(mine ?? null, now, baseFreshness), lastHash: mine?.jobsLastHash ?? null },
     detailsWanted: detailsWanted.map((d) => d.jobKey),
     listingsWanted: listingsWanted.map((d) => d.jobKey),
     noticeBodiesWanted: await noticeBodiesWanted(db, user.id),

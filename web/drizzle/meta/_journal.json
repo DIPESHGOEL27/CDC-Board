@@ -64,6 +64,13 @@
       "when": 1794006817467,
       "tag": "0008_schedule_removals",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794213473278,
+      "tag": "0009_contributor_next_checkin",
+      "breakpoints": true
     }
   ]
 }

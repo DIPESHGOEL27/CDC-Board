@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, ilike, or, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gt, ilike, not, or, type SQL } from "drizzle-orm";
 import type { ActionNotice } from "@/lib/actions/extract";
 import type { Db } from "@/lib/db/client";
 import { contributorState, erpApplications, jobDetails, jobListingPages, jobMarks, jobSightings, jobStars, jobs, notices, syncState, type JobMark } from "@/lib/db/schema";
@@ -170,6 +170,17 @@ export async function countNewNotices(db: Db, since: Date): Promise<number> {
 }
 
 const ACTION_DAYS = 30;
+
+/** Notices of the last 60 days, for each company's stage (lib/companies/progress.ts); schedules come from the schedule. */
+export async function listProgressNotices(db: Db, now = new Date()) {
+  const since = new Date(now.getTime() - PROGRESS_DAYS * 24 * 60 * 60 * 1000);
+  const rows = await db
+    .select({ noticeKey: notices.noticeKey, company: notices.company, category: notices.category, noticeAt: notices.noticeAt, content: notices.content, body: notices.body })
+    .from(notices)
+    .where(and(gt(notices.noticeAt, since), not(ilike(notices.category, "%schedule%"))));
+  return rows.map((r) => ({ noticeKey: r.noticeKey, company: r.company, category: r.category, noticeAt: r.noticeAt, text: r.body || r.content }));
+}
+const PROGRESS_DAYS = 60;
 
 /**
  * Notices from the last month with a link or an extension, for the to-do list: their text as the board shows it, and

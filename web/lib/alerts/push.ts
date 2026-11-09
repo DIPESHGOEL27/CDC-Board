@@ -34,7 +34,8 @@ export async function sendPushes(db: Db, messages: PushMessage[]): Promise<{ sen
       await webpush.sendNotification(
         { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
         JSON.stringify({ title: message.title, body: message.body, url: message.url }),
-        { TTL: PUSH_TTL_SEC },
+        // Android holds back normal-urgency pushes while a phone is idle (in a pocket on the way to a test).
+        { TTL: PUSH_TTL_SEC, urgency: message.urgent ? "high" : "normal" },
       );
       sent += 1;
       const now = new Date();
