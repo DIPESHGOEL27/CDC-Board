@@ -17,8 +17,22 @@ type Props = {
   forms: Record<string, Todo[]>;
   now: string;
   focusKey: string | null;
+  /** Admins also get the Excel downloads. */
+  isAdmin: boolean;
 };
 type Sort = "endDesc" | "endAsc" | "ctc" | "company";
+type Status = "all" | "open" | "soon" | "upcoming" | "applied" | "forms" | "closed";
+
+const PAGE_SIZE = 25;
+const STATUSES: { value: Status; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "open", label: "Open now" },
+  { value: "soon", label: "Closing ≤ 48 h" },
+  { value: "upcoming", label: "Upcoming" },
+  { value: "applied", label: "Applied" },
+  { value: "forms", label: "Forms to fill" },
+  { value: "closed", label: "Closed" },
+];
 
 const SOON_HOURS = 48;
 const FORM_URGENT_HOURS = 6;
@@ -115,16 +129,15 @@ function SelectionLine({ summary }: { summary: JobSummary }) {
   return parts.length ? <>{parts.join(" · ")}</> : <span className="muted">—</span>;
 }
 
-export function JobsTable({ jobs, forms, now: renderedAt, focusKey }: Props) {
+export function JobsTable({ jobs, forms, now: renderedAt, focusKey, isAdmin }: Props) {
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("all");
+  const [status, setStatus] = useState<Status>("all");
   // Every job shows, labelled "Not open to you" where ERP doesn't show it; hiding those is the student's choice.
   const [mineOnly, setMineOnly] = useState(false);
   const [currency, setCurrency] = useState("");
   const [minLpa, setMinLpa] = useState("");
   const [sort, setSort] = useState<Sort>("endDesc");
   const myDepartment = useSyncExternalStore(subscribeDepartment, readDepartment, () => "");
-  const [myDepartmentOnly, setMyDepartmentOnly] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(focusKey ? [focusKey] : []));
   const [starred, setStarred] = useState<Set<string>>(() => new Set(jobs.filter((j) => j.starred).map((j) => j.jobKey)));
   const [marks, setMarks] = useState<Map<string, JobMark>>(
@@ -156,27 +169,57 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey }: Props) {
   const now = new Date();
   const q = query.trim().toLowerCase();
   const min = parseFloat(minLpa);
-  const visible = jobs
-    .filter((j) => {
-      if (status === "soon") {
-        const left = hoursLeft(j.resumeEnd, now);
-        if (j.status !== "open" || left == null || left > SOON_HOURS) return false;
-      } else if (status === "applied") {
-        if (!isApplied(j)) return false;
-      } else if (status === "forms") {
-        // An open row stays while its last form is ticked, so a slip can be undone where it happened.
-        if (!hasFormToFill(j) && !(expanded.has(j.jobKey) && formsFor(j).length)) return false;
-      } else if (status !== "all" && j.status !== status) return false;
-      if (mineOnly && j.forMe === false && !starred.has(j.jobKey) && !isApplied(j)) return false;
-      if (hideNotInterested && marks.get(j.jobKey) === "not_interested") return false;
-      // Only hide when the department list is known and excludes me; a job still waiting for its list stays visible.
-      if (myDepartment && myDepartmentOnly && j.listing && !allowedForMe(j)) return false;
-      if (currency && j.currency !== currency) return false;
-      if (!Number.isNaN(min) && (j.currency !== "INR" || j.ctc == null || j.ctc / INR_PER_LPA < min)) return false;
-      if (!q) return true;
-      return `${j.company} ${j.profile} ${summaries.get(j.jobKey)?.description ?? ""}`.toLowerCase().includes(q);
-    })
-    .sort(SORTERS[sort]);
+  const matchesStatus = (j: BoardJob, s: Status) => {
+    if (s === "all") return true;
+    if (s === "soon") {
+      const left = hoursLeft(j.resumeEnd, now);
+      return j.status === "open" && left != null && left <= SOON_HOURS;
+    }
+    if (s === "applied") return isApplied(j);
+    // An open row stays while its last form is ticked, so a slip can be undone where it happened.
+    if (s === "forms") return hasFormToFill(j) || (expanded.has(j.jobKey) && formsFor(j).length > 0);
+    return j.status === s;
+  };
+  // Every filter but the status: the status chips count what each would show with them.
+  const matchesOthers = (j: BoardJob) => {
+    if (mineOnly && j.forMe === false && !starred.has(j.jobKey) && !isApplied(j)) return false;
+    if (hideNotInterested && marks.get(j.jobKey) === "not_interested") return false;
+    // A job still waiting for its department list stays, marked "dept list pending"; so do jobs applied to or starred.
+    if (myDepartment && j.listing && !allowedForMe(j) && !starred.has(j.jobKey) && !isApplied(j)) return false;
+    if (currency && j.currency !== currency) return false;
+    if (!Number.isNaN(min) && (j.currency !== "INR" || j.ctc == null || j.ctc / INR_PER_LPA < min)) return false;
+    if (!q) return true;
+    return `${j.company} ${j.profile} ${summaries.get(j.jobKey)?.description ?? ""}`.toLowerCase().includes(q);
+  };
+  const base = jobs.filter(matchesOthers);
+  const counts = Object.fromEntries(STATUSES.map(({ value }) => [value, base.filter((j) => matchesStatus(j, value)).length]));
+  const visible = base.filter((j) => matchesStatus(j, status)).sort(SORTERS[sort]);
+
+  // Pages of 25; any change of filters or sort goes back to the first page.
+  const filtersKey = JSON.stringify([q, status, sort, myDepartment, currency, minLpa, mineOnly, hideNotInterested]);
+  // A job linked from elsewhere (a push, the home page) opens on its own page until the student turns a page.
+  const focusIndex = focusKey ? visible.findIndex((j) => j.jobKey === focusKey) : -1;
+  const focusPage = focusIndex > 0 ? Math.floor(focusIndex / PAGE_SIZE) : 0;
+  const [paging, setPaging] = useState<{ key: string; page: number } | null>(null);
+  const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const page = Math.min(paging ? (paging.key === filtersKey ? paging.page : 0) : focusPage, pages - 1);
+  const goTo = (next: number) => {
+    setPaging({ key: filtersKey, page: next });
+    const results = document.getElementById("jobs-results");
+    results?.scrollIntoView({ block: "start" });
+    results?.focus({ preventScroll: true });
+  };
+  const shown = visible.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const filtered = Boolean(q || myDepartment || currency || minLpa || mineOnly || hideNotInterested || status !== "all");
+  const clearFilters = () => {
+    setQuery("");
+    setStatus("all");
+    setCurrency("");
+    setMinLpa("");
+    setMineOnly(false);
+    setHideNotInterested(false);
+    saveDepartment("");
+  };
 
   const toggle = (key: string) =>
     setExpanded((prev) => {
@@ -236,85 +279,101 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey }: Props) {
 
   return (
     <>
-      <div className="toolbar">
-        <input
-          type="search"
-          placeholder="Search company, profile, description…"
-          aria-label="Search jobs"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        {/* On phones: one row that scrolls sideways, under the search box. */}
-        <div className="filters">
-          <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="all">All statuses</option>
-            <option value="open">Open now</option>
-            <option value="soon">Closing ≤ 48 h</option>
-            <option value="upcoming">Upcoming</option>
-            <option value="closed">Closed</option>
-            <option value="applied">Applied</option>
-            <option value="forms">Forms to fill</option>
-          </select>
-          <select aria-label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
-            <option value="">All currencies</option>
-            {currencies.map((c) => (
-              <option key={c} value={c}>
-                {c}
+      <div className="jobs-filters">
+        <div className="jobs-filters-row">
+          <input
+            type="search"
+            placeholder="Search company, profile, description…"
+            aria-label="Search jobs"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <select aria-label="Department" value={myDepartment} onChange={(e) => saveDepartment(e.target.value)}>
+            <option value="">All departments</option>
+            {departments.map((d) => (
+              <option key={d} value={d}>
+                {d}
               </option>
             ))}
           </select>
-          <input
-            type="number"
-            min={0}
-            placeholder="Min LPA (INR)"
-            aria-label="Minimum CTC in lakhs per annum"
-            value={minLpa}
-            onChange={(e) => setMinLpa(e.target.value)}
-            style={{ width: 140 }}
-          />
           <select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
             <option value="endDesc">Deadline: latest first</option>
             <option value="endAsc">Deadline: soonest first</option>
             <option value="ctc">CTC: high to low</option>
             <option value="company">Company A–Z</option>
           </select>
-          <label className="check">
-            <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />
-            Hide jobs not open to me
-          </label>
-          {notInterested > 0 && (
-            <label className="check">
-              <input type="checkbox" checked={hideNotInterested} onChange={(e) => setHideNotInterested(e.target.checked)} />
-              Hide not interested ({notInterested})
-            </label>
-          )}
         </div>
-      </div>
 
-      <div className="toolbar filters">
-        <select aria-label="My department" value={myDepartment} onChange={(e) => saveDepartment(e.target.value)}>
-          <option value="">My department…</option>
-          {departments.map((d) => (
-            <option key={d} value={d}>
-              {d}
-            </option>
+        <div className="status-chips" role="group" aria-label="Status">
+          {STATUSES.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              className="status-chip"
+              aria-pressed={status === value}
+              onClick={() => setStatus(value)}
+            >
+              {label} <span className="chip-count">{counts[value]}</span>
+            </button>
           ))}
-        </select>
-        {myDepartment && (
-          <label className="check">
-            <input type="checkbox" checked={myDepartmentOnly} onChange={(e) => setMyDepartmentOnly(e.target.checked)} />
-            Only jobs open to my department
-          </label>
+        </div>
+
+        <details className="more-filters">
+          <summary>More filters</summary>
+          <div className="filters">
+            <select aria-label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+              <option value="">All currencies</option>
+              {currencies.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+            <input
+              type="number"
+              min={0}
+              placeholder="Min LPA (INR)"
+              aria-label="Minimum CTC in lakhs per annum"
+              value={minLpa}
+              onChange={(e) => setMinLpa(e.target.value)}
+              style={{ width: 140 }}
+            />
+            <label className="check">
+              <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />
+              Hide jobs not open to me
+            </label>
+            {notInterested > 0 && (
+              <label className="check">
+                <input type="checkbox" checked={hideNotInterested} onChange={(e) => setHideNotInterested(e.target.checked)} />
+                Hide not interested ({notInterested})
+              </label>
+            )}
+          </div>
+        </details>
+
+        <p className="results-line" id="jobs-results" aria-live="polite" tabIndex={-1}>
+          {visible.length
+            ? `Showing ${page * PAGE_SIZE + 1}–${page * PAGE_SIZE + shown.length} of ${visible.length} job${visible.length === 1 ? "" : "s"}`
+            : "No jobs match"}
+          {filtered && <span className="muted"> · filtered from {jobs.length}</span>}
+          {filtered && (
+            <button type="button" className="link-btn" onClick={clearFilters}>
+              Clear filters
+            </button>
+          )}
+        </p>
+
+        {isAdmin && (
+          <div className="admin-exports">
+            <span className="small muted">Admin:</span>
+            <a className="btn ghost small-btn" href={`/api/jobs/export?${new URLSearchParams({ scope: "open", dept: myDepartment })}`}>
+              Open listings (Excel)
+            </a>
+            <a className="btn ghost small-btn" href={`/api/jobs/export?${new URLSearchParams({ scope: "all", dept: myDepartment })}`}>
+              All jobs (Excel)
+            </a>
+          </div>
         )}
-        <a className="btn" href={`/api/jobs/export?${new URLSearchParams({ scope: "open", dept: myDepartment })}`}>
-          Open listings (Excel)
-        </a>
-        <a
-          className="btn ghost"
-          href={`/api/jobs/export?${new URLSearchParams({ scope: mineOnly ? "eligible" : "all", dept: myDepartment })}`}
-        >
-          All jobs (Excel)
-        </a>
       </div>
 
       <div className="card table-wrap">
@@ -332,7 +391,7 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey }: Props) {
             </tr>
           </thead>
           <tbody>
-            {visible.map((j) => {
+            {shown.map((j) => {
               const isOpen = expanded.has(j.jobKey);
               const state = myJobState(stateOf(j));
               const chip = STATE_CHIP[state];
@@ -429,6 +488,20 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey }: Props) {
           </p>
         )}
       </div>
+
+      {pages > 1 && (
+        <nav className="pager" aria-label="Pages">
+          <button type="button" className="btn ghost" onClick={() => goTo(page - 1)} disabled={page === 0}>
+            Previous
+          </button>
+          <span className="small">
+            Page {page + 1} of {pages}
+          </span>
+          <button type="button" className="btn ghost" onClick={() => goTo(page + 1)} disabled={page >= pages - 1}>
+            Next
+          </button>
+        </nav>
+      )}
     </>
   );
 }

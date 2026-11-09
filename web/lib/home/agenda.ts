@@ -5,7 +5,7 @@
 import type { Todo } from "@/lib/actions/todos";
 import type { BoardJob } from "@/lib/board";
 import { formatCtc } from "@/lib/format";
-import type { MyRoom } from "@/lib/rooms/store";
+import type { MissingList, MyRoom } from "@/lib/rooms/store";
 import { matchSession, sameCompany, sameCompanyName } from "@/lib/schedule/match";
 import type { ScheduleDay } from "@/lib/schedule/merge";
 
@@ -13,6 +13,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const HORIZON_HOURS = 72;
 const ROOM_FRESH_HOURS = 6; // a room list without its test in the schedule is shown this long
 const ROOM_LEAD_HOURS = 1; // a list posted just after its test began still belongs to it
+const SAME_BATCH_MS = 3 * HOUR_MS; // room lists for a company's roles come out together
 const IST = "Asia/Kolkata";
 
 type Base = { key: string; day: string; sort: string; time: string };
@@ -25,6 +26,8 @@ export type AgendaSession = Base & {
   startsAt: string;
   endsAt: string;
   room: { room: string; confirmed: boolean } | null;
+  /** The test's room list is out and doesn't have the student's roll number: how many it does list. */
+  notListed: number | null;
 };
 export type AgendaRoom = Base & { kind: "room"; what: string; where: string; room: string; confirmed: boolean };
 export type AgendaCv = Base & { kind: "cv"; jobKey: string; company: string; profile: string; ctc: string; closesAt: string };
@@ -45,6 +48,8 @@ type Input = {
   jobs: BoardJob[];
   todos: Todo[];
   rooms: MyRoom[];
+  /** Room lists in use that don't have the student's roll number (lib/rooms/store.ts). */
+  missing?: MissingList[];
   now: Date;
 };
 
@@ -84,6 +89,7 @@ function sessions(schedule: ScheduleDay[], jobs: BoardJob[], now: Date, until: n
       startsAt: s.start.toISOString(),
       endsAt: s.end.toISOString(),
       room: null,
+      notListed: null,
     }));
 }
 
@@ -92,7 +98,7 @@ function sessions(schedule: ScheduleDay[], jobs: BoardJob[], now: Date, until: n
  * before), so two rounds' lists land on their own rounds. Interview lists, and lists whose test isn't in the schedule,
  * stand on their own while fresh.
  */
-function placeRooms(rooms: MyRoom[], items: AgendaSession[], now: Date): AgendaRoom[] {
+function placeRooms(rooms: MyRoom[], missing: MissingList[], items: AgendaSession[], now: Date): AgendaRoom[] {
   const alone: AgendaRoom[] = [];
   for (const r of rooms) {
     const posted = r.postedAt ? new Date(r.postedAt).getTime() : null;
@@ -103,6 +109,15 @@ function placeRooms(rooms: MyRoom[], items: AgendaSession[], now: Date): AgendaR
     }
     if (posted == null || now.getTime() - posted > ROOM_FRESH_HOURS * HOUR_MS) continue;
     alone.push({ kind: "room", key: `${r.noticeKey}|${r.room}`, day: istDay(now), sort: new Date(posted).toISOString(), time: "Now", ...r });
+  }
+  // A test whose room list is out but has none of the student's rooms. A list posted alongside one that does have them
+  // (Porter's SDE and APM lists) is another role's, not a sign the student is missing from their own test.
+  const roomedAt = rooms.map((r) => ({ what: r.what, at: r.postedAt ? new Date(r.postedAt).getTime() : NaN }));
+  for (const m of missing) {
+    const posted = m.postedAt ? new Date(m.postedAt).getTime() : null;
+    if (posted != null && roomedAt.some((r) => r.what === m.what && Math.abs(r.at - posted) <= SAME_BATCH_MS)) continue;
+    const test = / test$/i.test(m.what) && posted != null ? nextTest(m.what.replace(/\s+test$/i, ""), posted, items) : null;
+    if (test && test.notListed === null) test.notListed = m.listed;
   }
   return alone;
 }
@@ -147,10 +162,10 @@ function cvDeadlines(jobs: BoardJob[], now: Date): AgendaCv[] {
     });
 }
 
-export function buildAgenda({ schedule, jobs, todos, rooms, now }: Input): Agenda {
+export function buildAgenda({ schedule, jobs, todos, rooms, missing = [], now }: Input): Agenda {
   const until = now.getTime() + HORIZON_HOURS * HOUR_MS;
   const mine = sessions(schedule, jobs, now, until);
-  const alone = placeRooms(rooms, mine, now);
+  const alone = placeRooms(rooms, missing, mine, now);
 
   const open = todos.filter((t) => !t.done);
   const soon = (t: Todo) => t.deadline != null && new Date(t.deadline).getTime() <= until;

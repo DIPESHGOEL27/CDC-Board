@@ -12,6 +12,8 @@ const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.s
 export async function GET(req: Request) {
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
+  // The whole board as a file is an admin tool; students browse it on the Jobs page.
+  if (!user.isAdmin) return Response.json({ error: "forbidden" }, { status: 403 });
 
   const params = new URL(req.url).searchParams;
   const scope = params.get("scope");

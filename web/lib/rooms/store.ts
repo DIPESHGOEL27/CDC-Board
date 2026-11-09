@@ -218,26 +218,32 @@ export async function roomNoticesFor(db: Db, roll: string, now: Date): Promise<s
 }
 
 export type MyRoom = { noticeKey: string; what: string; where: string; room: string; confirmed: boolean; postedAt: string | null };
+/** A room list in use that doesn't have the student's roll number; listed: how many students it does have. */
+export type MissingList = { noticeKey: string; what: string; where: string; listed: number; postedAt: string | null };
 
-/** The student's roll number and their rooms in the room lists in use, newest notice first. */
-export async function roomsForUser(db: Db, userId: string, now: Date): Promise<{ roll: string | null; rooms: MyRoom[] }> {
+/**
+ * The student's roll number, their rooms in the room lists in use (newest notice first), and the lists in use that
+ * don't name them. A list that came out empty (a PDF that wasn't a room list) is never one they're missing from.
+ */
+export async function roomsForUser(
+  db: Db,
+  userId: string,
+  now: Date,
+): Promise<{ roll: string | null; rooms: MyRoom[]; missing: MissingList[] }> {
   const [mine] = await db.select({ roll: studentRolls.rollNo }).from(studentRolls).where(eq(studentRolls.userId, userId));
-  if (!mine) return { roll: null, rooms: [] };
+  if (!mine) return { roll: null, rooms: [], missing: [] };
 
-  const rows = await db.select().from(testRooms).where(eq(testRooms.rollNo, mine.roll));
-  const keys = [...new Set(rows.map((r) => r.noticeKey))];
-  if (!keys.length) return { roll: mine.roll, rooms: [] };
-  const [lists, info] = await Promise.all([
-    db
-      .select()
-      .from(roomLists)
-      .where(and(inArray(roomLists.noticeKey, keys), gt(roomLists.firstSeenAt, new Date(now.getTime() - ROOM_WINDOW_MS)))),
+  const lists = await db.select().from(roomLists).where(gt(roomLists.firstSeenAt, new Date(now.getTime() - ROOM_WINDOW_MS)));
+  const leaders = new Map([...groupByNotice(lists)].map(([key, l]) => [key, leaderOf(l)]));
+  const keys = [...leaders.keys()];
+  if (!keys.length) return { roll: mine.roll, rooms: [], missing: [] };
+  const [rows, info] = await Promise.all([
+    db.select().from(testRooms).where(and(eq(testRooms.rollNo, mine.roll), inArray(testRooms.noticeKey, keys))),
     db
       .select({ noticeKey: notices.noticeKey, company: notices.company, content: notices.content, noticeAt: notices.noticeAt })
       .from(notices)
       .where(inArray(notices.noticeKey, keys)),
   ]);
-  const leaders = new Map([...groupByNotice(lists)].map(([key, l]) => [key, leaderOf(l)]));
   const byKey = new Map(info.map((n) => [n.noticeKey, n]));
   const rooms: MyRoom[] = rows.flatMap((r) => {
     const leader = leaders.get(r.noticeKey);
@@ -253,7 +259,14 @@ export async function roomsForUser(db: Db, userId: string, now: Date): Promise<{
       },
     ];
   });
-  return { roll: mine.roll, rooms: rooms.sort((a, b) => (b.postedAt ?? "").localeCompare(a.postedAt ?? "")) };
+  const found = new Set(rooms.map((r) => r.noticeKey));
+  const missing: MissingList[] = [...leaders].flatMap(([key, leader]) => {
+    const n = byKey.get(key);
+    if (!leader?.rowCount || !n || found.has(key)) return [];
+    return [{ noticeKey: key, ...describeRoomNotice(n), listed: leader.rowCount, postedAt: n.noticeAt?.toISOString() ?? null }];
+  });
+  const newest = (a: { postedAt: string | null }, b: { postedAt: string | null }) => (b.postedAt ?? "").localeCompare(a.postedAt ?? "");
+  return { roll: mine.roll, rooms: rooms.sort(newest), missing: missing.sort(newest) };
 }
 
 /** Room lists are only useful around their test: delete them (and their push records) after two days. */

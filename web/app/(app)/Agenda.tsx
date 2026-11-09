@@ -42,6 +42,14 @@ function SessionItem({ item, now }: { item: AgendaSession; now: number }) {
         <span className="small muted">{live ? <b className="live">On now</b> : "You applied"}</span>
       </div>
       {item.room && <Room room={item.room.room} />}
+      {!item.room && item.notListed !== null && (
+        <div className="agenda-room not-listed">
+          <span className="room-no">Not on the room list</span>
+          <span className="small muted">
+            CDC&apos;s list has {item.notListed} students. Check the PDF on ERP.
+          </span>
+        </div>
+      )}
     </li>
   );
 }

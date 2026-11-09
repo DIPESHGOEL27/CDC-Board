@@ -30,7 +30,7 @@ export default async function BoardPage() {
     db.select({ n: count() }).from(pushSubscriptions).where(and(eq(pushSubscriptions.userId, user.id), eq(pushSubscriptions.kind, "web"))),
   ]);
   const todos = buildTodos(extractActions(actionNotices), jobs, new Map(ticked.map((t) => [t.key, t.at])), now);
-  const agenda = buildAgenda({ schedule: schedule.days, jobs, todos, rooms: mine.rooms, now });
+  const agenda = buildAgenda({ schedule: schedule.days, jobs, todos, rooms: mine.rooms, missing: mine.missing, now });
 
   return (
     <HomeView

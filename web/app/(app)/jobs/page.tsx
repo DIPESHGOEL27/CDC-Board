@@ -62,7 +62,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   return (
     <>
       {head}
-      <JobsTable jobs={jobs} forms={forms} now={now.toISOString()} focusKey={typeof focus === "string" ? focus : null} />
+      <JobsTable jobs={jobs} forms={forms} now={now.toISOString()} focusKey={typeof focus === "string" ? focus : null} isAdmin={user.isAdmin} />
     </>
   );
 }

@@ -1,11 +1,14 @@
 import Link from "next/link";
-import type { MyRoom } from "@/lib/rooms/store";
+import type { MissingList, MyRoom } from "@/lib/rooms/store";
 
 const ROW = { display: "grid", gridTemplateColumns: "minmax(5.5rem, auto) minmax(0, 1fr)", gap: "2px 16px", alignItems: "baseline" } as const;
 const ROOM = { fontSize: "1.35rem", fontWeight: 700, letterSpacing: "0.01em" } as const;
 
-/** The student's rooms from CDC's room lists of the last two days; without a roll number, where to add one. */
-export function YourRooms({ roll, rooms }: { roll: string | null; rooms: MyRoom[] }) {
+/**
+ * The student's rooms from CDC's room lists of the last two days, and the lists (for companies they applied to) that
+ * don't have their roll number; without a roll number, where to add one.
+ */
+export function YourRooms({ roll, rooms, missing = [] }: { roll: string | null; rooms: MyRoom[]; missing?: MissingList[] }) {
   if (!roll) {
     return (
       <p className="small muted">
@@ -14,7 +17,7 @@ export function YourRooms({ roll, rooms }: { roll: string | null; rooms: MyRoom[
       </p>
     );
   }
-  if (!rooms.length) return null;
+  if (!rooms.length && !missing.length) return null;
   return (
     <section className="card" id="rooms" aria-labelledby="rooms-heading">
       <div className="card-pad">
@@ -32,6 +35,24 @@ export function YourRooms({ roll, rooms }: { roll: string | null; rooms: MyRoom[
           </li>
         ))}
       </ul>
+      {missing.length > 0 && (
+        <div className="card-pad not-listed-block">
+          <h3>Not on these room lists</h3>
+          <p className="small muted card-note">
+            {roll} isn&apos;t in CDC&apos;s room list for these tests. If you&apos;re taking one, check the PDF on ERP.
+          </p>
+          <ul className="list">
+            {missing.map((m) => (
+              <li key={m.noticeKey}>
+                <span className="company">{m.what}</span>{" "}
+                <span className="small muted">
+                  · {m.listed} students listed{m.where ? ` · ${m.where}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

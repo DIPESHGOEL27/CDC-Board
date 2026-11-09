@@ -175,6 +175,45 @@ describe("buildAgenda", () => {
     expect(agenda.days.map((d) => d.label)).toEqual(["Sunday, 8 Nov"]);
   });
 
+  it("says so on a test when its room list doesn't have the student's roll number", () => {
+    const agenda = buildAgenda({
+      schedule: [{ day: "2026-11-06", sessions: [session("PINE LABS", 0.5, { day: "2026-11-06" })] }],
+      jobs: [job("pine", "Pine Labs", { applied: true })],
+      todos: [],
+      rooms: [],
+      missing: [{ noticeKey: "p", what: "PINE LABS test", where: "", listed: 309, postedAt: iso(-0.25) }],
+      now: NOW,
+    });
+    expect(agenda.days[0].items[0]).toMatchObject({ kind: "session", room: null, notListed: 309 });
+  });
+
+  it("shows the room, not 'not listed', when one of a company's lists has the student", () => {
+    // Porter posted one list for SDE and one for APM; the student is on the SDE one.
+    const agenda = buildAgenda({
+      schedule: [{ day: "2026-11-06", sessions: [session("PORTER", 0.5, { day: "2026-11-06" })] }],
+      jobs: [job("porter", "Porter", { applied: true })],
+      todos: [],
+      rooms: [room("PORTER test", { room: "NR 222" })],
+      missing: [{ noticeKey: "apm", what: "PORTER test", where: "", listed: 475, postedAt: iso(-0.25) }],
+      now: NOW,
+    });
+    expect(agenda.days[0].items).toHaveLength(1);
+    expect(agenda.days[0].items[0]).toMatchObject({ room: { room: "NR 222" }, notListed: null });
+  });
+
+  it("doesn't mark a company's later test 'not listed' because of another role's list posted with the student's", () => {
+    const agenda = buildAgenda({
+      schedule: [{ day: "2026-11-06", sessions: [session("PORTER", 0.5, { day: "2026-11-06" }), session("PORTER", 6, { day: "2026-11-06" })] }],
+      jobs: [job("porter", "Porter", { applied: true })],
+      todos: [],
+      rooms: [room("PORTER test", { room: "NR 222" })],
+      missing: [{ noticeKey: "apm", what: "PORTER test", where: "", listed: 475, postedAt: iso(-0.25) }],
+      now: NOW,
+    });
+    const sessions = agenda.days[0].items.filter((i) => i.kind === "session");
+    expect(sessions.map((s) => (s.kind === "session" ? s.notListed : "x"))).toEqual([null, null]);
+  });
+
   it("drops a room once its list is hours old and its test isn't in the schedule", () => {
     const agenda = buildAgenda({ schedule: [], jobs: [], todos: [], rooms: [room("JPMC test", { postedAt: iso(-8) })], now: NOW });
     expect(agenda.days).toEqual([]);

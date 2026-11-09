@@ -185,6 +185,28 @@ describe("room alerts", () => {
   });
 });
 
+describe("room lists a student isn't on", () => {
+  it("names the lists in use that don't have their roll number, so they know to check", async () => {
+    await t.db.insert(studentRolls).values({ userId: "s2", rollNo: "23CS10099" });
+    await storeRoomList(t.db, { userId: "u1", noticeKey: KEY, fileSha256: "f1", rows, now: NOW });
+    expect((await roomsForUser(t.db, "s2", NOW)).missing).toEqual([
+      {
+        noticeKey: KEY,
+        what: "AMAZON test",
+        where: "At Nalanda Classroom Complex, from 9:30 PM on 5 November.",
+        listed: 2,
+        postedAt: ago(1).toISOString(),
+      },
+    ]);
+  });
+
+  it("never says so about a list that came out empty (a PDF that wasn't a room list)", async () => {
+    await t.db.insert(studentRolls).values({ userId: "s2", rollNo: "23CS10099" });
+    await storeRoomList(t.db, { userId: "u1", noticeKey: KEY, fileSha256: "f1", rows: [], now: NOW });
+    expect((await roomsForUser(t.db, "s2", NOW)).missing).toEqual([]);
+  });
+});
+
 describe("roomsForUser and cleanup", () => {
   it("lists the student's rooms, then forgets lists after two days", async () => {
     await t.db.insert(studentRolls).values({ userId: "s1", rollNo: "21CS30018" });
@@ -201,8 +223,9 @@ describe("roomsForUser and cleanup", () => {
           postedAt: ago(1).toISOString(),
         },
       ],
+      missing: [],
     });
-    expect(await roomsForUser(t.db, "nobody", NOW)).toEqual({ roll: null, rooms: [] });
+    expect(await roomsForUser(t.db, "nobody", NOW)).toEqual({ roll: null, rooms: [], missing: [] });
 
     await t.db.insert(deadlineAlertsSent).values({ jobKey: `room:${KEY}:s1:NR 221`, thresholdHours: 0, sentAt: NOW });
     await cleanupRooms(t.db, new Date(NOW.getTime() + 49 * 3_600_000));
