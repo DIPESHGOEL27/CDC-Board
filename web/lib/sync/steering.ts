@@ -8,8 +8,6 @@ export const MAX_CHECKIN_SEC = 21_600;
 export const BOOST_FRESHNESS_MIN = 2;
 const BOOST_BEFORE_MIN = 90;
 const BOOST_AFTER_MIN = 60;
-const NIGHT_MULTIPLIER = 3;
-const IST_OFFSET_MIN = 330;
 
 export function freshnessFromEnv(): number {
   const value = Number(process.env.FRESHNESS_MINUTES ?? "10");
@@ -17,8 +15,8 @@ export function freshnessFromEnv(): number {
 }
 
 /**
- * Base freshness by day; three times longer between 00:00 and 07:00 IST. From 90 minutes before a scheduled test
- * until an hour after it starts, every couple of minutes, night or day: that's when its room list comes out.
+ * Base freshness, day and night. From 90 minutes before a test (in the schedule, or as a shortlist or room notice
+ * announces it) until an hour after it starts, every couple of minutes: that's when its room list comes out.
  */
 export function effectiveFreshnessMin(now: Date, base: number, testStarts: Date[] = []): number {
   const t = now.getTime();
@@ -26,8 +24,8 @@ export function effectiveFreshnessMin(now: Date, base: number, testStarts: Date[
     (start) => start.getTime() - t <= BOOST_BEFORE_MIN * 60_000 && t - start.getTime() <= BOOST_AFTER_MIN * 60_000,
   );
   if (nearTest) return BOOST_FRESHNESS_MIN;
-  const istMinutes = (now.getUTCHours() * 60 + now.getUTCMinutes() + IST_OFFSET_MIN) % 1440;
-  return istMinutes < 7 * 60 ? base * NIGHT_MULTIPLIER : base;
+  // No slowdown at night: in placement season tests, and their room lists, run past midnight.
+  return base;
 }
 
 /** How late a contributor can be for their next check-in and still count as online (alarm and network delays). */

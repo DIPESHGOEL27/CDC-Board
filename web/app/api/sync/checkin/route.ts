@@ -7,6 +7,7 @@ import { getDb } from "@/lib/db/client";
 import { contributorState, jobDetails, jobListingPages, jobSightings, jobs, notices } from "@/lib/db/schema";
 import { roomNoticesWanted } from "@/lib/rooms/store";
 import { loadSchedule } from "@/lib/schedule/load";
+import { announcedTestStarts } from "@/lib/sync/announced";
 import { requireApiKeyUser } from "@/lib/session";
 import { acquireNoticesLease, getNoticesState } from "@/lib/sync/lease";
 import { consumeRateLimit } from "@/lib/sync/ratelimit";
@@ -21,6 +22,8 @@ import {
 
 // Room for check-ins every two minutes around a test (with jitter), plus ERP page loads.
 const CHECKINS_PER_HOUR = 60;
+// Notices announcing a test are posted up to a couple of days before it.
+const ANNOUNCED_WINDOW_MS = 48 * 60 * 60 * 1000;
 const MAX_DETAILS_WANTED = 5;
 const MAX_LISTINGS_WANTED = 15; // the extension fetches 5, skipping pages that failed for it recently
 const MAX_NOTICE_BODIES_WANTED = 10;
@@ -69,11 +72,21 @@ export async function POST(req: Request) {
   }
 
   const body = (await req.json().catch(() => ({}))) as { erpSession?: unknown };
-  // Tests in the schedule: around each one the board checks every couple of minutes for its room list. A schedule
-  // that fails to load only means the normal pace.
-  const testStarts = await loadSchedule(db, now)
-    .then(({ days }) => days.flatMap((d) => d.sessions.filter((s) => s.kind === "test").map((s) => s.start)))
-    .catch(() => [] as Date[]);
+  // Tests in the schedule, and tests CDC's shortlist and room notices announce ("scheduled from 12:15 AM onwards on
+  // 10th November"): around each one the board checks every couple of minutes for its room list. Either failing to
+  // load only means the normal pace.
+  const [scheduled, announced] = await Promise.all([
+    loadSchedule(db, now)
+      .then(({ days }) => days.flatMap((d) => d.sessions.filter((s) => s.kind === "test").map((s) => s.start)))
+      .catch(() => [] as Date[]),
+    db
+      .select({ content: notices.content, noticeAt: notices.noticeAt })
+      .from(notices)
+      .where(and(gt(notices.noticeAt, new Date(now.getTime() - ANNOUNCED_WINDOW_MS)), sql`${notices.content} ~* 'scheduled[[:space:]]+(from|on)'`))
+      .then(announcedTestStarts)
+      .catch(() => [] as Date[]),
+  ]);
+  const testStarts = [...scheduled, ...announced];
   const baseFreshness = effectiveFreshnessMin(now, freshnessFromEnv());
   const freshness = effectiveFreshnessMin(now, freshnessFromEnv(), testStarts);
 

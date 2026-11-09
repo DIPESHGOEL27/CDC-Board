@@ -61,10 +61,9 @@ describe("capForNextBoost", () => {
 });
 
 describe("effectiveFreshnessMin", () => {
-  it("triples freshness between midnight and 07:00 IST", () => {
-    expect(effectiveFreshnessMin(new Date("2026-10-29T20:00:00Z"), 10)).toBe(30); // 01:30 IST
-    expect(effectiveFreshnessMin(new Date("2026-10-30T01:29:00Z"), 10)).toBe(30); // 06:59 IST
-    expect(effectiveFreshnessMin(new Date("2026-10-30T01:30:00Z"), 10)).toBe(10); // 07:00 IST
+  it("keeps the same pace at night: tests and their room lists run past midnight", () => {
+    expect(effectiveFreshnessMin(new Date("2026-10-29T20:00:00Z"), 10)).toBe(10); // 01:30 IST
+    expect(effectiveFreshnessMin(new Date("2026-10-30T06:30:00Z"), 10)).toBe(10); // 12:00 IST
   });
 
   it("checks every couple of minutes from 90 minutes before a test to an hour after it starts, night or day", () => {
