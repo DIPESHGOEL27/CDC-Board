@@ -54,26 +54,34 @@ beforeEach(async () => {
 
 describe("which room lists to fetch", () => {
   it("asks for recent room-allocation notices with an attachment", async () => {
-    expect(await roomNoticesWanted(t.db, "u1", NOW)).toEqual([{ year: "2026-2027", id: "901" }]);
+    expect((await roomNoticesWanted(t.db, "u1", NOW))[0]).toEqual({ year: "2026-2027", id: "901" });
     expect((await findRoomNotice(t.db, "2026-2027", "901", NOW))?.noticeKey).toBe(KEY);
-    expect(await findRoomNotice(t.db, "2026-2027", "902", NOW)).toBeNull();
     expect(await findRoomNotice(t.db, "2026-2027", "904", NOW)).toBeNull();
   });
 
   it("asks once for a notice ERP re-dated, and stops once it has been sent", async () => {
     await t.db.insert(notices).values({ ...notice("901", ago(3), AMAZON), noticeKey: "901-05-11-2026 18:30" });
-    expect(await roomNoticesWanted(t.db, "u1", NOW)).toEqual([{ year: "2026-2027", id: "901" }]);
+    const amazon = async (user: string) => (await roomNoticesWanted(t.db, user, NOW)).filter((n) => n.id === "901");
+    expect(await amazon("u1")).toEqual([{ year: "2026-2027", id: "901" }]);
     await storeRoomList(t.db, { userId: "u1", noticeKey: KEY, fileSha256: "f1", rows, now: NOW });
     await storeRoomList(t.db, { userId: "u2", noticeKey: KEY, fileSha256: "f1", rows, now: NOW });
-    expect(await roomNoticesWanted(t.db, "u1", NOW)).toEqual([]);
-    expect(await roomNoticesWanted(t.db, "u3", NOW)).toEqual([]);
+    expect(await amazon("u1")).toEqual([]);
+    expect(await amazon("u3")).toEqual([]);
   });
 
-  it("isn't crowded out by newer shortlists held in a Classroom Complex", async () => {
+  it("asks for room lists before test shortlists, however many shortlists are newer", async () => {
     await t.db.insert(notices).values(
       Array.from({ length: 40 }, (_, i) => notice(`7${i}`, ago(0.5), "PFA the test shortlist. Venue: Nalanda Classroom Complex")),
     );
-    expect(await roomNoticesWanted(t.db, "u1", NOW)).toEqual([{ year: "2026-2027", id: "901" }]);
+    const wanted = await roomNoticesWanted(t.db, "u1", NOW);
+    expect(wanted[0]).toEqual({ year: "2026-2027", id: "901" });
+    expect(wanted).toHaveLength(10);
+  });
+
+  it("asks for a test shortlist's PDF too, since it often carries the rooms", async () => {
+    // 902 is "PFA the test shortlist for the Assessment of JPMC." with an attachment.
+    expect((await roomNoticesWanted(t.db, "u1", NOW)).map((n) => n.id)).toEqual(["901", "902"]);
+    expect((await findRoomNotice(t.db, "2026-2027", "902", NOW))?.noticeKey).toBe("902-05-11-2026 20:30");
   });
 
   it("offers up to ten, so an extension can pass over ones that failed for it", async () => {
@@ -89,11 +97,12 @@ describe("which room lists to fetch", () => {
   });
 
   it("stops asking a student who sent it, and everyone once two students agree", async () => {
+    const amazon = async (user: string) => (await roomNoticesWanted(t.db, user, NOW)).filter((n) => n.id === "901");
     await storeRoomList(t.db, { userId: "u1", noticeKey: KEY, fileSha256: "f1", rows, now: NOW });
-    expect(await roomNoticesWanted(t.db, "u1", NOW)).toEqual([]);
-    expect(await roomNoticesWanted(t.db, "u2", NOW)).toHaveLength(1);
+    expect(await amazon("u1")).toEqual([]);
+    expect(await amazon("u2")).toHaveLength(1);
     await storeRoomList(t.db, { userId: "u2", noticeKey: KEY, fileSha256: "f2", rows: [...rows].reverse(), now: NOW });
-    expect(await roomNoticesWanted(t.db, "u3", NOW)).toEqual([]);
+    expect(await amazon("u3")).toEqual([]);
   });
 });
 
@@ -182,6 +191,25 @@ describe("room alerts", () => {
   it("sends nothing for a room list that turns up long after its notice", async () => {
     await storeRoomList(t.db, { userId: "u1", noticeKey: KEY, fileSha256: "f1", rows, now: NOW });
     expect(await planRoomAlerts(t.db, KEY, new Date(NOW.getTime() + 13 * 3_600_000))).toEqual([]);
+  });
+});
+
+describe("revised lists", () => {
+  const URBAN = (revised: boolean) =>
+    `PFA the ${revised ? "revised " : ""}test shortlist for the Assessment of Urban Company for the Senior Category Manager role, scheduled from 12:15 AM onwards on 10th November, 2026.`;
+  const urban = (id: string, at: Date, revised: boolean) => ({ ...notice(id, at, URBAN(revised)), noticeKey: `u${id}`, company: "URBAN COMPANY" });
+
+  it("goes by the revised list for the same test, not the earlier one", async () => {
+    await t.db.insert(notices).values([urban("1", ago(3), false), urban("2", ago(1.5), true)]);
+    await t.db.insert(studentRolls).values([{ userId: "moved", rollNo: "21CS30018" }, { userId: "dropped", rollNo: "22AE30002" }]);
+    await storeRoomList(t.db, { userId: "u1", noticeKey: "u1", fileSha256: "a", rows, now: NOW });
+    await storeRoomList(t.db, { userId: "u1", noticeKey: "u2", fileSha256: "b", rows: [{ roll: "21CS30018", room: "NR 222" }], now: NOW });
+    const moved = await roomsForUser(t.db, "moved", NOW);
+    expect(moved.rooms.map((r) => r.room)).toEqual(["NR 222"]);
+    expect(moved.missing).toEqual([]);
+    const dropped = await roomsForUser(t.db, "dropped", NOW);
+    expect(dropped.rooms).toEqual([]);
+    expect(dropped.missing.map((m) => m.noticeKey)).toEqual(["u2"]);
   });
 });
 

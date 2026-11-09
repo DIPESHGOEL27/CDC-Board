@@ -4,7 +4,7 @@ import type { Db } from "@/lib/db/client";
 import { deadlineAlertsSent, notices, pushSubscriptions, roomLists, studentRolls, testRooms } from "@/lib/db/schema";
 import type { PushMessage } from "@/lib/alerts/fanout";
 import { sendPushes } from "@/lib/alerts/push";
-import { describeRoomNotice, isRoomListNotice, ROOM_LIST_SQL, roomAlertText } from "./notice";
+import { describeRoomNotice, mayCarryRooms, ROOM_LIST_SQL, ROOMS_SQL, roomAlertText } from "./notice";
 import type { RoomRow } from "./parse";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -15,6 +15,7 @@ const ALERT_WINDOW_MS = 12 * HOUR_MS;
 /** Offered per check-in; the extension fetches 3, passing over ones that failed for it recently. */
 const MAX_WANTED = 10;
 const CANDIDATES = 40;
+const REVISION_REACH_MS = 24 * HOUR_MS;
 const SEND_CONCURRENCY = 8;
 const INSERT_CHUNK = 500;
 const CONFIRMED_BY = 2;
@@ -45,7 +46,7 @@ const recentRoomNotices = (now: Date) =>
     eq(notices.hasAttachments, true),
     ne(notices.year, ""),
     gt(notices.noticeAt, new Date(now.getTime() - ROOM_WINDOW_MS)),
-    sql`${notices.content} ~* ${ROOM_LIST_SQL}`,
+    sql`${notices.content} ~* ${ROOMS_SQL}`,
   );
 
 /**
@@ -60,11 +61,12 @@ export async function roomNoticesWanted(db: Db, userId: string, now: Date): Prom
       .select({ noticeKey: notices.noticeKey, year: notices.year, id: notices.noticeId, content: notices.content })
       .from(notices)
       .where(recentRoomNotices(now))
-      .orderBy(desc(notices.noticeAt))
+      // Room lists first, then test shortlists (which may carry rooms); newest first within each.
+      .orderBy(sql`(${notices.content} ~* ${ROOM_LIST_SQL}) desc`, desc(notices.noticeAt))
       .limit(CANDIDATES)
   ).filter((n) => {
     const attachment = `${n.year}/${n.id}`;
-    if (seen.has(attachment) || !isRoomListNotice(n.content)) return false;
+    if (seen.has(attachment) || !mayCarryRooms(n.content)) return false;
     seen.add(attachment);
     return true;
   });
@@ -91,7 +93,7 @@ export async function findRoomNotice(db: Db, year: string, id: string, now: Date
     .where(and(eq(notices.year, year), eq(notices.noticeId, id), recentRoomNotices(now)))
     .orderBy(desc(notices.noticeAt))
     .limit(1);
-  return n && isRoomListNotice(n.content) ? { noticeKey: n.noticeKey } : null;
+  return n && mayCarryRooms(n.content) ? { noticeKey: n.noticeKey } : null;
 }
 
 /** Whether this student already sent this notice's list (one upload each: checked before reading another). */
@@ -245,6 +247,15 @@ export async function roomsForUser(
       .where(inArray(notices.noticeKey, keys)),
   ]);
   const byKey = new Map(info.map((n) => [n.noticeKey, n]));
+  // A "revised" list replaces the earlier lists for the same test (posted within a day before it).
+  for (const later of info) {
+    if (!later.noticeAt || !/\brevised\b/i.test(later.content)) continue;
+    const what = describeRoomNotice(later).what;
+    for (const earlier of info) {
+      const gap = earlier.noticeAt ? later.noticeAt.getTime() - earlier.noticeAt.getTime() : -1;
+      if (gap > 0 && gap <= REVISION_REACH_MS && describeRoomNotice(earlier).what === what) leaders.delete(earlier.noticeKey);
+    }
+  }
   const rooms: MyRoom[] = rows.flatMap((r) => {
     const leader = leaders.get(r.noticeKey);
     const n = byKey.get(r.noticeKey);

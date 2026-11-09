@@ -114,6 +114,25 @@ Wednesday, 4th November 2026
     expect(days[0].sessions.map((s) => s.company)).toEqual(["ITC", "KLA", "NAVI"]);
   });
 
+  it("lets a revised day's schedule that names the weekday replace that day", () => {
+    // 9 Nov: the revision dropped AIRBUS and added URBAN COMPANY after midnight.
+    const first = `Take note of the tentative placement schedule for Monday, 9th November 2026 (and early morning of 10th November 2026).
+1.[TEST] ACCENTURE AI (Profile : AI and Data ) (6:00 PM – 7:30 PM)
+2.[TEST] AIRBUS (Profile : All Profiles ) (10:00 PM – 12:00 AM)
+3.[TEST] PRODIGAL (Profile : Applied AI) (2:00 AM – 4:30 AM, 10th November)`;
+    const revised = `Take note of the revised tentative placement schedule for Monday, 9th November 2026 (and early morning of 10th November 2026).
+1.[TEST] ACCENTURE AI (Profile : AI and Data ) (6:00 PM – 7:30 PM)
+2.[TEST] URBAN COMPANY (Profile : Senior Category Manager) (12:30 AM – 1:30 AM, 10th November)
+3.[TEST] PRODIGAL (Profile : Applied AI) (2:00 AM – 4:30 AM, 10th November)`;
+    const days = mergeSchedules([
+      { noticeAt: at("2026-11-08T15:39:00Z"), text: first },
+      { noticeAt: at("2026-11-09T10:47:00Z"), text: revised },
+    ]);
+    expect(days.map((d) => [d.day, d.sessions.map((s) => s.company)])).toEqual([
+      ["2026-11-09", ["ACCENTURE AI", "URBAN COMPANY", "PRODIGAL"]],
+    ]);
+  });
+
   it("orders each day's sessions by start time", () => {
     const text = `Monday, 2nd November 2026
 1. [TEST] B (6:00 PM – 7:00 PM)

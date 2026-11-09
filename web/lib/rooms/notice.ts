@@ -15,6 +15,16 @@ export function isRoomListNotice(content: string): boolean {
   return ROOM_LIST.test(content);
 }
 
+// A test shortlist's PDF often has a room column (Urban Company, 9 Nov, posted no separate room list).
+const TEST_SHORTLIST = /\btest\s{1,3}shortlists?\b/i;
+/** Room lists and test shortlists, for Postgres (`~*`). */
+export const ROOMS_SQL = `${ROOM_LIST_SQL}|test[[:space:]]+shortlists?`;
+
+/** A notice whose attachment may name each student's room: a room list, or a test shortlist. */
+export function mayCarryRooms(content: string): boolean {
+  return ROOM_LIST.test(content) || TEST_SHORTLIST.test(content);
+}
+
 function venueOf(text: string): string {
   const m = VENUE.exec(text);
   if (!m) return "";

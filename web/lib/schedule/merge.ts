@@ -9,7 +9,8 @@ const sessionKey = (s: ScheduleEvent) => `${s.kind}|${s.company.toLowerCase()}|$
 // that day's sessions; a session missing from it isn't happening. One that only announces a test moved into the day,
 // listing a session or two, adds to the day instead.
 const FULL_DAY_MIN_SESSIONS = 3;
-const DAY_SCHEDULE = /\bschedule\s{1,3}for\s{1,3}\d{1,2}(?:st|nd|rd|th)?\s/i;
+// "schedule for 7th November", "revised tentative placement schedule for Monday, 9th November".
+const DAY_SCHEDULE = /\bschedule\s{1,3}for\s{1,3}(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s{1,3})?\d{1,2}(?:st|nd|rd|th)?\s/i;
 const SENTENCES = /[^.\n]{1,400}/g;
 
 /**

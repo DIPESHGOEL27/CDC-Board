@@ -32,8 +32,12 @@ const DAY_HEADING = new RegExp(
 const DAY_IN_TITLE = new RegExp(`\\bschedule\\s{1,3}for\\s{1,3}(\\d{1,2})(?:st|nd|rd|th)?\\s{1,3}${MONTH},?\\s{1,3}(\\d{4})\\b`, "i");
 /** At the start of a "[" chunk: "PPT]", "TEST]", "PPT : OFFLINE]". */
 const TAG = /^\s{0,5}(PPT|TEST)\b([^[\]]{0,40})\]/i;
-const TIME =
-  /\(\s{0,3}(\d{1,2})(?:[:.](\d{2}))?\s{0,3}(AM|PM)?\s{0,3}[–—-]\s{0,3}(\d{1,2})(?:[:.](\d{2}))?\s{0,3}(AM|PM)\s{0,3}\)/i;
+// "(6:00 PM – 7:30 PM)", or with the date inside: "(12:30 AM – 1:30 AM, 10th November)".
+const TIME = new RegExp(
+  `\\(\\s{0,3}(\\d{1,2})(?:[:.](\\d{2}))?\\s{0,3}(AM|PM)?\\s{0,3}[–—-]\\s{0,3}(\\d{1,2})(?:[:.](\\d{2}))?\\s{0,3}(AM|PM)` +
+    `(?:\\s{0,3},\\s{0,3}(\\d{1,2})(?:st|nd|rd|th)?\\s{1,3}${MONTH}(?:,?\\s{0,3}\\d{4})?)?\\s{0,3}\\)`,
+  "i",
+);
 const PROFILE = /\(\s{0,3}Profile\s{0,3}:\s{0,3}([^()]{0,100})\)/i;
 const ALL_PROFILES = /\(\s{0,3}All\s{1,3}Profiles?\s{0,3}\)/i;
 // "(Tech Profiles)", "(Non-Tech Profiles)": a group of the company's profiles.
@@ -95,8 +99,10 @@ function toEvent(chunk: string, heading: Day): ScheduleEvent | null {
 
   // The date can come before the time ("KLA (3rd November) (12:30 AM – 2:00 AM)") or right after it
   // ("EXL (12:00 AM – 01:30 AM) (8th November)").
+  // Or inside the time's brackets ("(12:30 AM – 1:30 AM, 10th November)").
   const after = rest.slice(time.index + time[0].length, time.index + time[0].length + 30);
-  const onSession = DATE_ON_SESSION.exec(name) ?? new RegExp(`^\\s{0,3}${DATE_ON_SESSION.source}`, "i").exec(after);
+  const inTime = time[7] && time[8] ? ([time[0], time[7], time[8]] as unknown as RegExpExecArray) : null;
+  const onSession = DATE_ON_SESSION.exec(name) ?? inTime ?? new RegExp(`^\\s{0,3}${DATE_ON_SESSION.source}`, "i").exec(after);
   const month = onSession ? MONTHS.indexOf(onSession[2].toLowerCase()) : heading.month;
   // A date on the session itself ("(3rd November)") wins; January after a December heading is next year.
   const day: Day = onSession
@@ -107,7 +113,8 @@ function toEvent(chunk: string, heading: Day): ScheduleEvent | null {
   let end = istMoment(day, minutes.end);
   if (end <= start) end = new Date(end.getTime() + DAY_MINUTES * 60_000); // runs past midnight
 
-  const allProfiles = ALL_PROFILES.test(name);
+  // "(All Profiles)", or "(Profile : All Profiles )".
+  const allProfiles = ALL_PROFILES.test(name) || /^all\s{1,3}profiles?$/i.test(clean(PROFILE.exec(name)?.[1] ?? ""));
   const company = clean(name.replace(/\([^()]*\)/g, " ").replace(/[()]/g, " "));
   if (!company) return null;
   const note = clean(tag[2].replace(/^[\s:]+/, ""));

@@ -107,6 +107,22 @@ describe("parseSchedule", () => {
     ]);
   });
 
+  it("reads a date written inside the time's brackets, and 'Profile : All Profiles'", () => {
+    // CDC's revised schedule for 9 Nov (and early morning of 10 Nov), as posted.
+    const day = `All students eligible for placement are advised to take note of the revised tentative placement schedule for Monday, 9th November 2026 (and early morning of 10th November 2026).
+1.[TEST] ACCENTURE AI (Profile : AI and Data ) (6:00 PM – 7:30 PM)
+2.[TEST] AIRBUS (Profile : All Profiles ) (10:00 PM – 12:00 AM)
+3.[TEST] URBAN COMPANY (Profile : Senior Category Manager) (12:30 AM – 1:30 AM, 10th November)
+4.[TEST] PRODIGAL (Profile : Applied AI) (2:00 AM – 4:30 AM, 10th November)`;
+    const sessions = parseSchedule(day);
+    expect(sessions.map((s) => [s.company, s.profile, s.allProfiles, s.day, s.start.toISOString()])).toEqual([
+      ["ACCENTURE AI", "AI and Data", false, "2026-11-09", ist("2026-11-09 18:00").toISOString()],
+      ["AIRBUS", null, true, "2026-11-09", ist("2026-11-09 22:00").toISOString()],
+      ["URBAN COMPANY", "Senior Category Manager", false, "2026-11-09", ist("2026-11-10 00:30").toISOString()],
+      ["PRODIGAL", "Applied AI", false, "2026-11-09", ist("2026-11-10 02:00").toISOString()],
+    ]);
+  });
+
   it("finds nothing in a notice that isn't a schedule", () => {
     expect(parseSchedule("The CV submission of Liora Labs for all the roles has been opened till 11:59 PM.")).toEqual([]);
   });
