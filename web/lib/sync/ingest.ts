@@ -50,6 +50,8 @@ async function reject(db: Db, meta: UploadMeta, reason: string): Promise<IngestR
   return { uploadId: row.id, result: "rejected", reason, counts: { new: 0, updated: 0 }, events: [], summaryOnly: false };
 }
 
+const isPlacementNotice = (n: NoticeRecord) => n.type.trim().toUpperCase() === "PLACEMENT";
+
 function noticeEvent(n: NoticeRecord): IngestEvent {
   return {
     type: "notice.new",
@@ -84,8 +86,12 @@ export async function ingestNotices(
 ): Promise<IngestResult> {
   const meta: UploadMeta = { userId: args.userId, kind: "notices", sha256: args.sha256, bytes: args.bytes };
   if (classifyErpResponse(args.xml) !== "notices_grid") return reject(db, meta, "not_erp_grid");
-  const records = parseNoticesXml(args.xml);
-  if (!records.length) return reject(db, meta, "not_erp_grid");
+  const all = parseNoticesXml(args.xml);
+  if (!all.length) return reject(db, meta, "not_erp_grid");
+  // ERP's notice board carries internship notices (for pre-final-year students) beside placement ones; this board is
+  // for placements only, so the others are never stored, alerted or read for schedules and rooms.
+  const records = all.filter(isPlacementNotice);
+  if (!records.length) return reject(db, meta, "no_placement_notices");
 
   const state = await getNoticesState(db);
   if (state?.lastSuccessAt && args.now < state.lastSuccessAt) return reject(db, meta, "stale");

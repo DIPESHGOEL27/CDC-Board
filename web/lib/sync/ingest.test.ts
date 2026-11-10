@@ -15,6 +15,8 @@ const NOW = new Date("2026-10-30T06:00:00.000Z");
 const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
 
 const rows = (xml: string) => [...xml.matchAll(/<row\b[^>]*>[\s\S]*?<\/row>/g)].map((m) => m[0]);
+// The fixture board has 110 placement and 40 internship notices; only the placement ones are stored.
+const placementRows = (xml: string) => rows(xml).filter((r) => r.includes("CDATA[PLACEMENT]"));
 const grid = (rowXml: string[]) => `<?xml version='1.0' encoding='utf-8'?>\n<rows><page>1</page>${rowXml.join("")}</rows>`;
 const extraNotice = `<row id='x'><cell><![CDATA[99999]]></cell><cell><![CDATA[PLACEMENT]]></cell>
   <cell><![CDATA[Urgent]]></cell><cell><![CDATA[Acme]]></cell>
@@ -39,10 +41,26 @@ describe("ingestNotices", () => {
     expect(await t.db.select().from(notices)).toHaveLength(0);
   });
 
+  it("stores only placement notices: the internship notices on the same ERP board are left out", async () => {
+    const internship = extraNotice.replace("PLACEMENT", "INTERNSHIP").replace(/99999/g, "88888");
+    await ingest(NOTICES);
+    const result = await ingest(grid([...rows(NOTICES), internship]), "user-a", at(1));
+    expect(result.events).toEqual([]);
+    const stored = await t.db.select({ type: notices.type }).from(notices);
+    expect(stored).toHaveLength(110);
+    expect(new Set(stored.map((n) => n.type))).toEqual(new Set(["PLACEMENT"]));
+  });
+
+  it("rejects a board with no placement notices on it", async () => {
+    const internshipOnly = rows(NOTICES).filter((r) => !placementRows(NOTICES).includes(r));
+    expect(await ingest(grid(internshipOnly))).toMatchObject({ result: "rejected", reason: "no_placement_notices" });
+    expect(await t.db.select().from(notices)).toHaveLength(0);
+  });
+
   it("seeds an empty board in summary mode, then sees no change on an identical upload", async () => {
     const first = await ingest(NOTICES);
-    expect(first).toMatchObject({ result: "accepted", summaryOnly: true, counts: { new: 150, updated: 0 } });
-    expect(await t.db.select().from(notices)).toHaveLength(150);
+    expect(first).toMatchObject({ result: "accepted", summaryOnly: true, counts: { new: 110, updated: 0 } });
+    expect(await t.db.select().from(notices)).toHaveLength(110);
 
     const second = await ingest(NOTICES, "user-a", at(1));
     expect(second.counts.new).toBe(0);
@@ -59,11 +77,11 @@ describe("ingestNotices", () => {
 
   it("keeps notices that disappeared from ERP instead of deleting them", async () => {
     await ingest(NOTICES);
-    const kept = rows(NOTICES).slice(5);
+    const kept = placementRows(NOTICES).slice(5);
     const result = await ingest(grid(kept), "user-a", at(5));
     expect(result.result).toBe("accepted");
     const all = await t.db.select().from(notices);
-    expect(all).toHaveLength(150);
+    expect(all).toHaveLength(110);
     const missing = all.filter((n) => n.lastSeenAt.getTime() === NOW.getTime());
     expect(missing).toHaveLength(5);
   });
@@ -75,10 +93,10 @@ describe("ingestNotices", () => {
   });
 
   it("measures coverage against the latest accepted board, so removed notices don't block sync forever", async () => {
-    await ingest(NOTICES); // 150 stored
-    expect((await ingest(grid(rows(NOTICES).slice(10)), "user-a", at(5))).result).toBe("accepted"); // 140
-    // 130 is 93% of the latest board (140) but only 87% of everything ever stored (150).
-    expect((await ingest(grid(rows(NOTICES).slice(20)), "user-a", at(10))).result).toBe("accepted");
+    await ingest(NOTICES); // 110 placement notices stored
+    expect((await ingest(grid(placementRows(NOTICES).slice(8)), "user-a", at(5))).result).toBe("accepted"); // 102
+    // 94 is 92% of the latest board (102) but only 85% of everything ever stored (110).
+    expect((await ingest(grid(placementRows(NOTICES).slice(16)), "user-a", at(10))).result).toBe("accepted");
   });
 
   it("ignores an upload older than the last successful sync", async () => {
