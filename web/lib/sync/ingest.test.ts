@@ -109,6 +109,16 @@ describe("ingestJobs", () => {
   const seedUnrelated = () =>
     t.db.insert(jobs).values({ jobKey: "2026-2027-1-1", year: "2026-2027", comId: "1", jnfId: "1", company: "Seed", firstContributorId: "seed" });
 
+  it("refuses an internship grid: every listing without a role, which a placement grid never has", async () => {
+    // A pre-final-year student's ERP lists internship JNFs (no designation, a monthly stipend) on the same page.
+    const internships = JOBS.replace(
+      /<a title='[^']*'( href='javascript:void\(0\);' onclick='TPJNFView\([^)]*\);')>[^<]*<\/a>/g,
+      "<a title=''$1></a>",
+    );
+    expect(await ingest(internships, "junior")).toMatchObject({ result: "rejected", reason: "not_placement_grid" });
+    expect(await t.db.select().from(jobs)).toEqual([]);
+  });
+
   it("rejects an empty job grid so it can't mark the job list fresh", async () => {
     // ERP returns an empty grid until the CDC job page has been opened in the session.
     const result = await ingest("<?xml version='1.0' encoding='utf-8'?>\n<rows><page>1</page><total>0</total></rows>", "user-a");

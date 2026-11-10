@@ -178,6 +178,9 @@ export async function ingestJobs(
   if (classifyErpResponse(args.xml) !== "jobs_grid") return reject(db, meta, "not_erp_grid");
 
   const listings = parseJobListXml(args.xml);
+  // A pre-final-year student's ERP lists internship JNFs on the same page: no role named, a monthly stipend. A
+  // placement grid always names the role, so a grid with no role anywhere isn't one (9 Nov: 129 rows doubled the board).
+  if (listings.length && listings.every((j) => !j.profile.trim())) return reject(db, meta, "not_placement_grid");
   const keys = listings.map((j) => j.jobKey);
   const existing = keys.length
     ? await db

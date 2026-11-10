@@ -71,6 +71,13 @@
       "when": 1794213473278,
       "tag": "0009_contributor_next_checkin",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794338931487,
+      "tag": "0010_remove_internship_rows",
+      "breakpoints": true
     }
   ]
 }
