@@ -2,10 +2,11 @@ import type { Todo } from "@/lib/actions/todos";
 import type { BoardJob } from "@/lib/board";
 import type { JobMark } from "@/lib/db/schema";
 import type { MyJobState } from "@/lib/jobs/my-state";
-import type { JobSummary } from "@/lib/jobs/summary";
+import { summarizeJob, type JobSummary } from "@/lib/jobs/summary";
 // Job text comes from one contributor's upload, so web addresses in it stay plain text (never links).
 import { unwrapLines } from "@/lib/text/format";
 import { FormRow } from "../FormRow";
+import type { PagesState } from "./useJobPages";
 
 /** The forms CDC's notices asked for at this company, with the student's ticks. */
 export type FormChecklist = {
@@ -16,7 +17,9 @@ export type FormChecklist = {
 };
 
 type Props = {
+  /** The job as the list has it (trimmed: no JD, department names only); `pages` brings the rest. */
   job: BoardJob;
+  pages: PagesState;
   summary: JobSummary;
   myDepartment: string;
   mark: JobMark | null;
@@ -160,7 +163,23 @@ function Description({ job, summary }: { job: BoardJob; summary: JobSummary }) {
   );
 }
 
-export function JobDetail({ job, summary, myDepartment, mark, onMark, state, markable, forms }: Props) {
+export function JobDetail({ job: listed, pages, summary: listedSummary, myDepartment, mark, onMark, state, markable, forms }: Props) {
+  if (pages.status !== "ready") {
+    return (
+      <div className="detail">
+        <MarkButtons mark={mark} onMark={onMark} appliedOnErp={listed.applied} state={state} markable={markable} />
+        <Checklist {...forms} />
+        <Documents job={listed} />
+        <p className="muted small" role="status">
+          {pages.status === "loading"
+            ? "Loading the job description and details…"
+            : "Couldn't load this job's details. Close it and open it again to retry."}
+        </p>
+      </div>
+    );
+  }
+  const job: BoardJob = { ...listed, ...pages.pages, trimmed: false };
+  const summary = listed.trimmed ? summarizeJob(job, myDepartment) : listedSummary;
   if (!job.detail && !job.listing) {
     return (
       <div className="detail">

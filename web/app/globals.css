@@ -498,3 +498,12 @@ td.detail-cell { padding-left: 68px; } /* lines up with the company column */
 .pager { display: flex; justify-content: center; align-items: center; gap: var(--space-4); margin: var(--space-4) 0; }
 .pager .btn[disabled] { opacity: 0.4; cursor: default; }
 .more-filters .filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* Page loading skeleton (app/(app)/loading.tsx) */
+.page-loading { display: grid; gap: 14px; padding-top: 8px; }
+.skeleton { background: var(--rule); border-radius: var(--radius); animation: skeleton-pulse 1.2s ease-in-out infinite alternate; }
+.skeleton-title { height: 28px; width: 40%; }
+.skeleton-line { height: 14px; width: 70%; }
+.skeleton-block { height: 72px; }
+@keyframes skeleton-pulse { from { opacity: 1; } to { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }

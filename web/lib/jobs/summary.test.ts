@@ -32,6 +32,7 @@ const job = (over: Partial<BoardJob> = {}): BoardJob => ({
   starred: false,
   mark: null,
   applied: false,
+  trimmed: false,
   detail,
   listing: listing && {
     cgpaCutoff: listing.cgpaCutoff,

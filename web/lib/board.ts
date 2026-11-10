@@ -4,6 +4,7 @@ import type { Db } from "@/lib/db/client";
 import { contributorState, erpApplications, jobDetails, jobListingPages, jobMarks, jobSightings, jobStars, jobs, notices, syncState, type JobMark } from "@/lib/db/schema";
 import { jobDocuments, noticeAttachmentUrl, type JobDocument } from "@/lib/erp/documents";
 import { forMe } from "@/lib/jobs/my-state";
+import { listFields } from "@/lib/jobs/summary";
 import { noticeDisplayText } from "@/lib/text/format";
 
 export type JobStatus = "upcoming" | "open" | "closed" | "unknown";
@@ -40,6 +41,11 @@ export type BoardJob = {
   mark: JobMark | null;
   /** ERP shows this student applied (sent by their extension; private to them). */
   applied: boolean;
+  /**
+   * A list entry: no job descriptions, department names without their degrees, and only the detail fields the list
+   * shows (all of it is about 2 MB a page load on a phone). The full pages come from getJobPages when a job opens.
+   */
+  trimmed: boolean;
   detail: { formType: string; designation: string; description: string; fields: Record<string, string> } | null;
   /** From ERP's listing page (TPJNFView): CGPA cut-off, bond, full JD and allowed departments. */
   listing: {
@@ -51,8 +57,45 @@ export type BoardJob = {
   } | null;
 };
 
-/** Every job with details, plus whether this user's extension has seen it, they starred it, and their mark on it. */
-export async function listJobs(db: Db, userId: string, now = new Date()): Promise<BoardJob[]> {
+/** A job's details page and listing page, as the board stores them. */
+export type JobPages = Pick<BoardJob, "detail" | "listing">;
+
+type DetailRow = typeof jobDetails.$inferSelect;
+type ListingRow = typeof jobListingPages.$inferSelect;
+
+function jobPages(d: DetailRow | null, l: ListingRow | null, full: boolean): JobPages {
+  return {
+    detail: d
+      ? { formType: d.formType, designation: d.designation, description: full ? d.description : "", fields: full ? d.fields : listFields(d.fields) }
+      : null,
+    listing: l
+      ? {
+          cgpaCutoff: l.cgpaCutoff,
+          bond: l.bond,
+          additionalCriteria: l.additionalCriteria,
+          description: full ? l.description : "",
+          departments: full ? l.departments : l.departments.map((dep) => ({ name: dep.name, programs: [] })),
+        }
+      : null,
+  };
+}
+
+/** One job's full details and listing pages (null when the board has no such job). */
+export async function getJobPages(db: Db, jobKey: string): Promise<JobPages | null> {
+  const [row] = await db
+    .select({ key: jobs.jobKey, d: jobDetails, l: jobListingPages })
+    .from(jobs)
+    .leftJoin(jobDetails, eq(jobDetails.jobKey, jobs.jobKey))
+    .leftJoin(jobListingPages, eq(jobListingPages.jobKey, jobs.jobKey))
+    .where(eq(jobs.jobKey, jobKey));
+  return row ? jobPages(row.d, row.l, true) : null;
+}
+
+/**
+ * Every job with details, plus whether this user's extension has seen it, they starred it, and their mark on it.
+ * Trimmed for the pages' lists unless `full` (the Excel export, and extensions reading the board).
+ */
+export async function listJobs(db: Db, userId: string, now = new Date(), { full = false } = {}): Promise<BoardJob[]> {
   const [rows, mySightings, myStars, myMarks, myApplications, [myState]] = await Promise.all([
     db
       .select()
@@ -94,16 +137,8 @@ export async function listJobs(db: Db, userId: string, now = new Date()): Promis
     forMe: forMe({ sighted: sighted.has(j.jobKey), starred: starred.has(j.jobKey), firstSeenAt: j.firstSeenAt }, lastRead),
     mark: marks.get(j.jobKey) ?? null,
     applied: applied.has(j.jobKey),
-    detail: d ? { formType: d.formType, designation: d.designation, description: d.description, fields: d.fields } : null,
-    listing: l
-      ? {
-          cgpaCutoff: l.cgpaCutoff,
-          bond: l.bond,
-          additionalCriteria: l.additionalCriteria,
-          description: l.description,
-          departments: l.departments,
-        }
-      : null,
+    trimmed: !full,
+    ...jobPages(d, l, full),
   }));
 }
 

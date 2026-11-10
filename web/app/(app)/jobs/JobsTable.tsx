@@ -1,6 +1,6 @@
 "use client";
 
-import { type MouseEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type MouseEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { isToFill, type Todo } from "@/lib/actions/todos";
 import type { BoardJob } from "@/lib/board";
 import type { JobMark } from "@/lib/db/schema";
@@ -10,6 +10,7 @@ import { departmentOptions, summarizeJob, type JobSummary } from "@/lib/jobs/sum
 import { useDoneMarks } from "../useDoneMarks";
 import { useNow } from "../useNow";
 import { JobDetail } from "./JobDetail";
+import { useJobPages } from "./useJobPages";
 
 type Props = {
   jobs: BoardJob[];
@@ -139,6 +140,11 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey, isAdmin }: P
   const [sort, setSort] = useState<Sort>("endDesc");
   const myDepartment = useSyncExternalStore(subscribeDepartment, readDepartment, () => "");
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(focusKey ? [focusKey] : []));
+  // The list is trimmed; an open job's JD, every detail field and the departments' degrees load when it opens.
+  const { load: loadPages, pagesOf } = useJobPages();
+  useEffect(() => {
+    if (focusKey) loadPages(focusKey);
+  }, [focusKey, loadPages]);
   const [starred, setStarred] = useState<Set<string>>(() => new Set(jobs.filter((j) => j.starred).map((j) => j.jobKey)));
   const [marks, setMarks] = useState<Map<string, JobMark>>(
     () => new Map(jobs.flatMap((j) => (j.mark ? [[j.jobKey, j.mark] as const] : []))),
@@ -189,7 +195,7 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey, isAdmin }: P
     if (currency && j.currency !== currency) return false;
     if (!Number.isNaN(min) && (j.currency !== "INR" || j.ctc == null || j.ctc / INR_PER_LPA < min)) return false;
     if (!q) return true;
-    return `${j.company} ${j.profile} ${summaries.get(j.jobKey)?.description ?? ""}`.toLowerCase().includes(q);
+    return `${j.company} ${j.profile} ${j.detail?.designation ?? ""}`.toLowerCase().includes(q);
   };
   const base = jobs.filter(matchesOthers);
   const counts = Object.fromEntries(STATUSES.map(({ value }) => [value, base.filter((j) => matchesStatus(j, value)).length]));
@@ -221,13 +227,15 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey, isAdmin }: P
     saveDepartment("");
   };
 
-  const toggle = (key: string) =>
+  const toggle = (key: string) => {
+    if (!expanded.has(key)) loadPages(key);
     setExpanded((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       return next;
     });
+  };
 
   async function toggleStar(key: string) {
     const isStarred = starred.has(key);
@@ -467,6 +475,7 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey, isAdmin }: P
                       </div>
                       <JobDetail
                         job={j}
+                        pages={pagesOf(j)}
                         summary={summaries.get(j.jobKey)!}
                         myDepartment={myDepartment}
                         mark={marks.get(j.jobKey) ?? null}

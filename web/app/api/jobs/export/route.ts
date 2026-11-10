@@ -18,7 +18,7 @@ export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   const scope = params.get("scope");
   const myDepartment = (params.get("dept") ?? "").slice(0, 120);
-  const all = await listJobs(getDb(), user.id);
+  const all = await listJobs(getDb(), user.id, new Date(), { full: true });
   const rows =
     scope === "eligible"
       ? all.filter((j) => j.sighted || j.starred)

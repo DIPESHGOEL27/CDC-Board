@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { erpApplications, jobMarks, jobs, notices } from "@/lib/db/schema";
+import { erpApplications, jobDetails, jobListingPages, jobMarks, jobs, notices } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/test/db";
-import { countNewNotices, listActionNotices, listJobs, listScheduleNotices } from "./board";
+import { countNewNotices, getJobPages, listActionNotices, listJobs, listScheduleNotices } from "./board";
 
 const NOW = new Date("2026-11-01T09:00:00.000Z");
 const hours = (h: number) => new Date(NOW.getTime() + h * 3_600_000);
@@ -53,6 +53,24 @@ describe("listJobs", () => {
       { userId: "someone-else", jobKey: "2026-2027-2-1" },
     ]);
     await t.db.insert(jobMarks).values({ userId: "me", jobKey: "2026-2027-3-1", mark: "not_interested" });
+    await t.db.insert(jobDetails).values({
+      jobKey: "2026-2027-1-1",
+      formType: "JNF",
+      designation: "SDE",
+      description: "Build things.",
+      fields: { "Written Test": "Yes", "If Yes, Mode": "Online", "CTC Breakup": "Base 20 LPA" },
+      contributorId: "u",
+      contentHash: "h",
+    });
+    await t.db.insert(jobListingPages).values({
+      jobKey: "2026-2027-1-1",
+      cgpaCutoff: "7.5",
+      description: "The full JD.",
+      departments: [{ name: "Computer Science", programs: ["B.Tech", "Dual Degree"] }],
+      fingerprint: "f",
+      contributorId: "u",
+      contentHash: "h",
+    });
   });
   afterAll(async () => {
     await t.close();
@@ -65,6 +83,29 @@ describe("listJobs", () => {
       "2026-2027-2-1": { applied: false, mark: null },
       "2026-2027-3-1": { applied: false, mark: "not_interested" },
     });
+  });
+
+  it("lists jobs without the long text, keeping what the list shows and filters on", async () => {
+    const [job] = (await listJobs(t.db, "me", NOW)).filter((j) => j.jobKey === "2026-2027-1-1");
+    expect(job.trimmed).toBe(true);
+    expect(job.detail).toEqual({ formType: "JNF", designation: "SDE", description: "", fields: { "Written Test": "Yes", "If Yes, Mode": "Online" } });
+    expect(job.listing).toMatchObject({ cgpaCutoff: "7.5", description: "", departments: [{ name: "Computer Science", programs: [] }] });
+  });
+
+  it("lists everything when asked for the full jobs (the Excel export)", async () => {
+    const [job] = (await listJobs(t.db, "me", NOW, { full: true })).filter((j) => j.jobKey === "2026-2027-1-1");
+    expect(job.trimmed).toBe(false);
+    expect(job.detail?.fields["CTC Breakup"]).toBe("Base 20 LPA");
+    expect(job.listing?.departments).toEqual([{ name: "Computer Science", programs: ["B.Tech", "Dual Degree"] }]);
+  });
+
+  it("returns one job's full pages, and null for a job the board doesn't have", async () => {
+    expect(await getJobPages(t.db, "2026-2027-1-1")).toMatchObject({
+      detail: { description: "Build things.", fields: { "CTC Breakup": "Base 20 LPA" } },
+      listing: { description: "The full JD.", departments: [{ name: "Computer Science", programs: ["B.Tech", "Dual Degree"] }] },
+    });
+    expect(await getJobPages(t.db, "2026-2027-2-1")).toEqual({ detail: null, listing: null });
+    expect(await getJobPages(t.db, "nope")).toBeNull();
   });
 });
 

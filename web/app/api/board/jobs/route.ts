@@ -11,6 +11,6 @@ export async function GET(req: Request) {
   if (!(await consumeRateLimit(db, `board:${user.id}`, 60, 3600, new Date()))) {
     return Response.json({ error: "rate_limited" }, { status: 429 });
   }
-  const [items, updatedAt] = await Promise.all([listJobs(db, user.id), lastSyncedAt(db)]);
+  const [items, updatedAt] = await Promise.all([listJobs(db, user.id, new Date(), { full: true }), lastSyncedAt(db)]);
   return Response.json({ updatedAt, items });
 }

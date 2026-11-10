@@ -39,6 +39,19 @@ function field(fields: Record<string, string> | undefined, label: string): strin
   return key ? fields[key].trim() : "";
 }
 
+/** The detail-page fields the jobs list itself shows (the selection line and the CGPA cut-off); the rest load on open. */
+const LIST_FIELD_LABELS = [
+  "Shortlist from resumes",
+  "Written Test",
+  "If Yes, Mode",
+  "Is there a CGPA Criteria?",
+  "If Yes, minimum CGPA required",
+].map(normalize);
+
+export function listFields(fields: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(fields).filter(([k]) => LIST_FIELD_LABELS.includes(normalize(k))));
+}
+
 function cgpaCutoff(job: BoardJob): string {
   const fromListing = job.listing?.cgpaCutoff.trim();
   if (fromListing) return fromListing;
