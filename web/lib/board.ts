@@ -1,5 +1,6 @@
-import { and, count, desc, eq, gt, ilike, not, or, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, getTableColumns, gt, ilike, not, or, sql, type SQL } from "drizzle-orm";
 import type { ActionNotice } from "@/lib/actions/extract";
+import { SHARED, sharedRead } from "@/lib/cache/shared";
 import type { Db } from "@/lib/db/client";
 import { contributorState, erpApplications, jobDetails, jobListingPages, jobMarks, jobSightings, jobStars, jobs, notices, syncState, type JobMark } from "@/lib/db/schema";
 import { jobDocuments, noticeAttachmentUrl, type JobDocument } from "@/lib/erp/documents";
@@ -91,31 +92,15 @@ export async function getJobPages(db: Db, jobKey: string): Promise<JobPages | nu
   return row ? jobPages(row.d, row.l, true) : null;
 }
 
-/**
- * Every job with details, plus whether this user's extension has seen it, they starred it, and their mark on it.
- * Trimmed for the pages' lists unless `full` (the Excel export, and extensions reading the board).
- */
-export async function listJobs(db: Db, userId: string, now = new Date(), { full = false } = {}): Promise<BoardJob[]> {
-  const [rows, mySightings, myStars, myMarks, myApplications, [myState]] = await Promise.all([
-    db
-      .select()
-      .from(jobs)
-      .leftJoin(jobDetails, eq(jobDetails.jobKey, jobs.jobKey))
-      .leftJoin(jobListingPages, eq(jobListingPages.jobKey, jobs.jobKey))
-      .orderBy(desc(jobs.resumeEnd)),
-    db.select({ jobKey: jobSightings.jobKey }).from(jobSightings).where(eq(jobSightings.userId, userId)),
-    db.select({ jobKey: jobStars.jobKey }).from(jobStars).where(eq(jobStars.userId, userId)),
-    db.select({ jobKey: jobMarks.jobKey, mark: jobMarks.mark }).from(jobMarks).where(eq(jobMarks.userId, userId)),
-    db.select({ jobKey: erpApplications.jobKey }).from(erpApplications).where(eq(erpApplications.userId, userId)),
-    db.select({ at: contributorState.jobsLastUploadAt }).from(contributorState).where(eq(contributorState.userId, userId)),
-  ]);
-  const lastRead = myState?.at ?? null;
-  const sighted = new Set(mySightings.map((s) => s.jobKey));
-  const starred = new Set(myStars.map((s) => s.jobKey));
-  const marks = new Map(myMarks.map((m) => [m.jobKey, m.mark]));
-  const applied = new Set(myApplications.map((a) => a.jobKey));
+/** A job as every student sees it, without anyone's own state; JSON-safe so it can sit in the shared cache. */
+type SharedJob = Omit<BoardJob, "status" | "sighted" | "starred" | "forMe" | "mark" | "applied" | "trimmed"> & {
+  firstSeenAt: string;
+};
 
-  return rows.map(({ jobs: j, job_details: d, job_listing_pages: l }) => ({
+type JobRow = typeof jobs.$inferSelect;
+
+function sharedJob(j: JobRow, pages: JobPages): SharedJob {
+  return {
     jobKey: j.jobKey,
     year: j.year,
     comId: j.comId,
@@ -129,22 +114,121 @@ export async function listJobs(db: Db, userId: string, now = new Date(), { full 
     documents: jobDocuments(j),
     resumeStart: j.resumeStart?.toISOString() ?? null,
     resumeEnd: j.resumeEnd?.toISOString() ?? null,
-    status: jobStatus(j.resumeStart, j.resumeEnd, now),
     verified: j.verified,
     sightings: j.sightings,
+    firstSeenAt: j.firstSeenAt.toISOString(),
+    ...pages,
+  };
+}
+
+// Detail fields the list may need (listFields picks the exact labels); the rest stay in the database until a job opens.
+const LIST_FIELD_PATTERNS = ["%shortlist%resume%", "%written test%", "%if yes%mode%", "%cgpa criteria%", "%minimum cgpa%"];
+
+/**
+ * Every job, trimmed in the query itself: no descriptions, department names only, a handful of detail fields
+ * (about 250 KB instead of 2.8 MB from the database).
+ */
+async function readListJobs(db: Db): Promise<SharedJob[]> {
+  const patterns = sql.join(
+    LIST_FIELD_PATTERNS.map((p) => sql`${p}`),
+    sql`, `,
+  );
+  const rows = await db
+    .select({
+      ...getTableColumns(jobs),
+      detailKey: jobDetails.jobKey,
+      formType: jobDetails.formType,
+      designation: jobDetails.designation,
+      fields: sql<Record<string, string> | null>`(select jsonb_object_agg(e.key, e.value) from jsonb_each_text(${jobDetails.fields}) e where e.key ilike any (array[${patterns}]))`,
+      listingKey: jobListingPages.jobKey,
+      cgpaCutoff: jobListingPages.cgpaCutoff,
+      bond: jobListingPages.bond,
+      additionalCriteria: jobListingPages.additionalCriteria,
+      departmentNames: sql<string[] | null>`(select jsonb_agg(d->>'name') from jsonb_array_elements(${jobListingPages.departments}) d)`,
+    })
+    .from(jobs)
+    .leftJoin(jobDetails, eq(jobDetails.jobKey, jobs.jobKey))
+    .leftJoin(jobListingPages, eq(jobListingPages.jobKey, jobs.jobKey))
+    .orderBy(desc(jobs.resumeEnd));
+  return rows.map((r) =>
+    sharedJob(r, {
+      detail: r.detailKey
+        ? { formType: r.formType ?? "", designation: r.designation ?? "", description: "", fields: listFields(r.fields ?? {}) }
+        : null,
+      listing: r.listingKey
+        ? {
+            cgpaCutoff: r.cgpaCutoff ?? "",
+            bond: r.bond ?? "",
+            additionalCriteria: r.additionalCriteria ?? "",
+            description: "",
+            departments: (r.departmentNames ?? []).map((name) => ({ name, programs: [] })),
+          }
+        : null,
+    }),
+  );
+}
+
+async function readFullJobs(db: Db): Promise<SharedJob[]> {
+  const rows = await db
+    .select()
+    .from(jobs)
+    .leftJoin(jobDetails, eq(jobDetails.jobKey, jobs.jobKey))
+    .leftJoin(jobListingPages, eq(jobListingPages.jobKey, jobs.jobKey))
+    .orderBy(desc(jobs.resumeEnd));
+  return rows.map(({ jobs: j, job_details: d, job_listing_pages: l }) => sharedJob(j, jobPages(d, l, true)));
+}
+
+const parseDate = (iso: string | null) => (iso ? new Date(iso) : null);
+
+/**
+ * Every job with details, plus whether this user's extension has seen it, they starred it, and their mark on it.
+ * Trimmed for the pages' lists (and shared between students through the cache) unless `full` (the Excel export,
+ * and extensions reading the board).
+ */
+export async function listJobs(db: Db, userId: string, now = new Date(), { full = false } = {}): Promise<BoardJob[]> {
+  const [rows, mySightings, myStars, myMarks, myApplications, [myState]] = await Promise.all([
+    full ? readFullJobs(db) : sharedRead(db, "jobs:list:v1", SHARED.jobs, readListJobs),
+    db.select({ jobKey: jobSightings.jobKey }).from(jobSightings).where(eq(jobSightings.userId, userId)),
+    db.select({ jobKey: jobStars.jobKey }).from(jobStars).where(eq(jobStars.userId, userId)),
+    db.select({ jobKey: jobMarks.jobKey, mark: jobMarks.mark }).from(jobMarks).where(eq(jobMarks.userId, userId)),
+    db.select({ jobKey: erpApplications.jobKey }).from(erpApplications).where(eq(erpApplications.userId, userId)),
+    db.select({ at: contributorState.jobsLastUploadAt }).from(contributorState).where(eq(contributorState.userId, userId)),
+  ]);
+  const lastRead = myState?.at ?? null;
+  const sighted = new Set(mySightings.map((s) => s.jobKey));
+  const starred = new Set(myStars.map((s) => s.jobKey));
+  const marks = new Map(myMarks.map((m) => [m.jobKey, m.mark]));
+  const applied = new Set(myApplications.map((a) => a.jobKey));
+
+  return rows.map(({ firstSeenAt, ...j }) => ({
+    ...j,
+    status: jobStatus(parseDate(j.resumeStart), parseDate(j.resumeEnd), now),
     sighted: sighted.has(j.jobKey),
     starred: starred.has(j.jobKey),
-    forMe: forMe({ sighted: sighted.has(j.jobKey), starred: starred.has(j.jobKey), firstSeenAt: j.firstSeenAt }, lastRead),
+    forMe: forMe({ sighted: sighted.has(j.jobKey), starred: starred.has(j.jobKey), firstSeenAt: new Date(firstSeenAt) }, lastRead),
     mark: marks.get(j.jobKey) ?? null,
     applied: applied.has(j.jobKey),
     trimmed: !full,
-    ...jobPages(d, l, full),
   }));
 }
 
 export type NoticeQuery = { q?: string; type?: string; category?: string; page?: number; pageSize?: number; since?: Date };
 
+/**
+ * Notices, newest first. The unfiltered pages (the home page's latest, the Notices page, extensions' popups) are the
+ * same for every student, so they come from the shared cache; a search or filter reads the database.
+ */
 export async function listNotices(db: Db, query: NoticeQuery) {
+  if (query.q || query.type || query.category || query.since) return readNotices(db, query);
+  const key = `notices:latest:v1:${query.pageSize ?? ""}:${query.page ?? 1}`;
+  const cached = await sharedRead(db, key, SHARED.notices, async (d) => {
+    const result = await readNotices(d, query);
+    return { ...result, items: result.items.map((n) => ({ ...n, noticeAt: n.noticeAt?.toISOString() ?? null })) };
+  });
+  return { ...cached, items: cached.items.map((n) => ({ ...n, noticeAt: n.noticeAt ? new Date(n.noticeAt) : null })) };
+}
+
+async function readNotices(db: Db, query: NoticeQuery) {
   const pageSize = Math.min(Math.max(query.pageSize ?? 50, 1), 500);
   const page = Math.max(query.page ?? 1, 1);
   const filters: SQL[] = [];
@@ -207,7 +291,7 @@ export async function countNewNotices(db: Db, since: Date): Promise<number> {
 const ACTION_DAYS = 30;
 
 /** Notices of the last 60 days, for each company's stage (lib/companies/progress.ts); schedules come from the schedule. */
-export async function listProgressNotices(db: Db, now = new Date()) {
+async function readProgressNotices(db: Db, now: Date) {
   const since = new Date(now.getTime() - PROGRESS_DAYS * 24 * 60 * 60 * 1000);
   const rows = await db
     .select({ noticeKey: notices.noticeKey, company: notices.company, category: notices.category, noticeAt: notices.noticeAt, content: notices.content, body: notices.body })
@@ -221,7 +305,7 @@ const PROGRESS_DAYS = 60;
  * Notices from the last month with a link or an extension, for the to-do list: their text as the board shows it, and
  * whether a second student confirmed them (only then are their links offered as links).
  */
-export async function listActionNotices(db: Db, now = new Date()): Promise<ActionNotice[]> {
+async function readActionNotices(db: Db, now: Date): Promise<ActionNotice[]> {
   const since = new Date(now.getTime() - ACTION_DAYS * 24 * 60 * 60 * 1000);
   const rows = await db
     .select({
@@ -245,7 +329,7 @@ const SCHEDULE_DAYS = 21;
  * Notices from the last three weeks that look like CDC's placement schedule ("[TEST] …", "[PPT] …"), with their
  * text: the notice page's (line breaks kept) when synced, else the grid's one-line copy.
  */
-export async function listScheduleNotices(db: Db, now = new Date()): Promise<{ noticeAt: Date | null; text: string }[]> {
+async function readScheduleNotices(db: Db, now: Date): Promise<{ noticeAt: Date | null; text: string }[]> {
   const since = new Date(now.getTime() - SCHEDULE_DAYS * 24 * 60 * 60 * 1000);
   const looksLikeSchedule = or(
     ilike(notices.category, "%schedule%"),
@@ -259,12 +343,34 @@ export async function listScheduleNotices(db: Db, now = new Date()): Promise<{ n
   return rows.map((r) => ({ noticeAt: r.noticeAt, text: r.body || r.content }));
 }
 
-export async function noticeFilterOptions(db: Db) {
-  const [types, categories] = await Promise.all([
-    db.selectDistinct({ v: notices.type }).from(notices).orderBy(notices.type),
-    db.selectDistinct({ v: notices.category }).from(notices).orderBy(notices.category),
-  ]);
-  return { types: types.map((t) => t.v).filter(Boolean), categories: categories.map((c) => c.v).filter(Boolean) };
+type Dated = { noticeAt: Date | null };
+
+/** Recent notices every student sees alike, from the shared cache (dates pass through it as strings). */
+async function cachedNotices<T extends Dated>(db: Db, key: string, read: (db: Db) => Promise<T[]>): Promise<T[]> {
+  const rows = await sharedRead(db, key, SHARED.notices, async (d) =>
+    (await read(d)).map((r) => ({ ...r, noticeAt: r.noticeAt?.toISOString() ?? null })),
+  );
+  return rows.map((r) => ({ ...r, noticeAt: r.noticeAt ? new Date(r.noticeAt) : null }) as T);
+}
+
+/** Notices of the last 60 days, for each company's stage (lib/companies/progress.ts). */
+export const listProgressNotices = (db: Db, now = new Date()) =>
+  cachedNotices(db, "notices:progress:v1", (d) => readProgressNotices(d, now));
+
+/** Recent notices with a link or an extension, for the to-do list (read on every page view and check-in). */
+export const listActionNotices = (db: Db, now = new Date()) =>
+  cachedNotices(db, "notices:action:v1", (d) => readActionNotices(d, now));
+
+/** Recent schedule notices (read on every page view and check-in). */
+export const listScheduleNotices = (db: Db, now = new Date()) =>
+  cachedNotices(db, "notices:schedule:v1", (d) => readScheduleNotices(d, now));
+
+/** The categories the Notices page filters by (every notice on the board is a placement one). */
+export async function noticeFilterOptions(db: Db): Promise<{ categories: string[] }> {
+  return sharedRead(db, "notices:categories:v1", SHARED.notices, async (d) => {
+    const rows = await d.selectDistinct({ v: notices.category }).from(notices).orderBy(notices.category);
+    return { categories: rows.map((c) => c.v).filter(Boolean) };
+  });
 }
 
 /** When the community last refreshed the notice board. */

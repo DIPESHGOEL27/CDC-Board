@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { refreshShared, SHARED } from "@/lib/cache/shared";
 import { getDb } from "@/lib/db/client";
 import { jobDetails, jobs, notices, uploads } from "@/lib/db/schema";
 import { requireAdmin } from "@/lib/session";
@@ -30,5 +31,7 @@ export async function DELETE(_req: Request, ctx: Ctx) {
     await tx.update(uploads).set({ result: "reverted", reason: `reverted by ${admin.email}` }).where(eq(uploads.id, id));
     return { notices: removedNotices.length, jobs: removedJobs.length, details: removedDetails.length };
   });
+  refreshShared(SHARED.notices);
+  refreshShared(SHARED.jobs);
   return Response.json({ ok: true, removed: result });
 }

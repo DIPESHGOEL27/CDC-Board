@@ -9,7 +9,8 @@ import { LinkedText } from "../LinkedText";
 
 export const metadata: Metadata = { title: "Notices" };
 export const dynamic = "force-dynamic";
-const PAGE_SIZE = 50;
+// The newest 20 a page: most visits are for what came in last; older pages load on request.
+const PAGE_SIZE = 20;
 
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
 
@@ -17,17 +18,16 @@ export default async function NoticesPage({ searchParams }: PageProps<"/notices"
   await requireUser();
   const sp = await searchParams;
   const q = one(sp.q).slice(0, 100);
-  const type = one(sp.type);
   const category = one(sp.category);
   const page = Math.max(1, Number(one(sp.page)) || 1);
 
   const db = getDb();
   const [result, options] = await Promise.all([
-    listNotices(db, { q, type, category, page, pageSize: PAGE_SIZE }),
+    listNotices(db, { q, category, page, pageSize: PAGE_SIZE }),
     noticeFilterOptions(db),
   ]);
   const pages = Math.max(1, Math.ceil(result.total / PAGE_SIZE));
-  const linkTo = (p: number) => `/notices?${new URLSearchParams({ q, type, category, page: String(p) })}`;
+  const linkTo = (p: number) => `/notices?${new URLSearchParams({ q, category, page: String(p) })}`;
 
   return (
     <>
@@ -38,12 +38,6 @@ export default async function NoticesPage({ searchParams }: PageProps<"/notices"
 
       <form className="toolbar" method="get">
         <input type="search" name="q" defaultValue={q} placeholder="Search company or text…" aria-label="Search notices" />
-        <select name="type" defaultValue={type} aria-label="Type">
-          <option value="">All types</option>
-          {options.types.map((t) => (
-            <option key={t}>{t}</option>
-          ))}
-        </select>
         <select name="category" defaultValue={category} aria-label="Category">
           <option value="">All categories</option>
           {options.categories.map((c) => (
@@ -63,7 +57,7 @@ export default async function NoticesPage({ searchParams }: PageProps<"/notices"
                 <div>
                   <span className="company">{n.company || "CDC"}</span>{" "}
                   <span className="muted small">
-                    · {n.type} · {n.category} · <span className="mono">{formatIst(n.noticeAt)}</span>
+                    · {n.category} · <span className="mono">{formatIst(n.noticeAt)}</span>
                   </span>
                 </div>
                 {/* ERP separates nearly every line with a blank one; a small gap per paragraph reads tighter. */}
