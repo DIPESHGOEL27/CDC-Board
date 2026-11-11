@@ -5,7 +5,7 @@ import { findDueActionReminders } from "@/lib/actions/reminders";
 import { findDueReminders } from "@/lib/alerts/reminders";
 import { getDb } from "@/lib/db/client";
 import { contributorState, jobDetails, jobListingPages, jobSightings, jobs, notices } from "@/lib/db/schema";
-import { roomNoticesWanted } from "@/lib/rooms/store";
+import { cleanupRooms, roomNoticesWanted } from "@/lib/rooms/store";
 import { loadSchedule } from "@/lib/schedule/load";
 import { announcedTestStarts } from "@/lib/sync/announced";
 import { requireApiKeyUser } from "@/lib/session";
@@ -106,10 +106,12 @@ export async function POST(req: Request) {
       .onConflictDoUpdate({ target: contributorState.userId, set: { lastCheckinAt: now, nextCheckinAt } });
   }
 
-  // Deadline reminders ride on check-in traffic (no frequent cron on Hobby).
+  // Deadline reminders, and clearing room lists of tests that are over, ride on check-in traffic (no frequent cron on
+  // Hobby).
   after(async () => {
     const reminders = [...(await findDueReminders(db, now)), ...(await findDueActionReminders(db, now))];
     await deliverEvents(db, reminders, false, now);
+    await cleanupRooms(db, now);
   });
 
   if (!hasErpSession) {

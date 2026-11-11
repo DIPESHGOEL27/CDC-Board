@@ -261,4 +261,25 @@ describe("roomsForUser and cleanup", () => {
     expect(await t.db.select().from(testRooms)).toEqual([]);
     expect(await t.db.select().from(deadlineAlertsSent)).toEqual([]);
   });
+
+  it("takes a list off the board, stops fetching it and deletes it once its test is over", async () => {
+    await t.db.insert(studentRolls).values({ userId: "s1", rollNo: "21CS30018" });
+    await storeRoomList(t.db, { userId: "u1", noticeKey: KEY, fileSha256: "f1", rows, now: NOW });
+    const after = new Date(NOW.getTime() + 4 * 3_600_000); // 1:00 AM; the 9:30 PM test ended its three hours at 12:30
+    expect(await roomsForUser(t.db, "s1", after)).toEqual({ roll: "21CS30018", rooms: [], missing: [] });
+    expect((await roomNoticesWanted(t.db, "u9", after)).map((n) => n.id)).not.toContain("901");
+    expect(await findRoomNotice(t.db, "2026-2027", "901", after)).toBeNull();
+    await cleanupRooms(t.db, after);
+    expect(await t.db.select().from(roomLists)).toEqual([]);
+    expect(await t.db.select().from(testRooms)).toEqual([]);
+  });
+
+  it("keeps the list while the test is on", async () => {
+    await t.db.insert(studentRolls).values({ userId: "s1", rollNo: "21CS30018" });
+    await storeRoomList(t.db, { userId: "u1", noticeKey: KEY, fileSha256: "f1", rows, now: NOW });
+    const during = new Date(NOW.getTime() + 2 * 3_600_000);
+    expect((await roomsForUser(t.db, "s1", during)).rooms).toHaveLength(1);
+    await cleanupRooms(t.db, during);
+    expect(await t.db.select().from(roomLists)).toHaveLength(1);
+  });
 });

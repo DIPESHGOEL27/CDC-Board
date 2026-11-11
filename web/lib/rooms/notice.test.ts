@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { isRoomListNotice, mayCarryRooms, roomAlertText } from "./notice";
+import { isRoomListNotice, isTestOver, mayCarryRooms, roomAlertText, testStartOf } from "./notice";
+
+// CDC's notices (11 Nov and 9 Nov), as the grid stores them: line breaks gone.
+const COGNIZANT = {
+  content:
+    "PFA the test room allocation for the assessment of Cognizant, scheduled from 6:00 PM onwards on 11th November, 2026." +
+    "Venue: Nalanda Classroom Complex Students are requested to report 15 minutes prior to the scheduled start time.",
+  noticeAt: new Date("2026-11-11T11:49:00.000Z"), // 5:19 PM IST
+};
+// Posted at 11:51 PM on the 9th for a test "from 12:15 AM on 9th November": the 10th, as its shortlist said.
+const URBAN = {
+  content:
+    "PFA the test room allocation for the Assessment of Urban Company for the Senior Category Manager role, scheduled " +
+    "from 12:15 AM onwards on 9th November, 2026.Venue: Nalanda Classroom Complex",
+  noticeAt: new Date("2026-11-09T18:21:00.000Z"),
+};
+const istHours = (iso: string, h: number) => new Date(new Date(iso).getTime() + h * 3_600_000);
 
 const AMAZON =
   "PFA the test room allocation for the Assessment of AMAZON, scheduled from 9:30 PM onwards on 5th November, 2026." +
@@ -45,10 +61,43 @@ describe("roomAlertText", () => {
     );
   });
 
+  it("ends the venue where the next sentence starts, even with a space between them", () => {
+    expect(roomAlertText({ company: "COGNIZANT", content: COGNIZANT.content }, "NR 121").body).toBe(
+      "At Nalanda Classroom Complex, from 6:00 PM on 11 November.",
+    );
+  });
+
   it("says where the room came from when the notice gives no venue or time", () => {
     expect(roomAlertText({ company: "", content: "PFA the room allocation for the Assessment of Navi." }, "NC 241")).toEqual({
       title: "Navi test: your room is NC 241",
       body: "From CDC's room list on ERP.",
     });
+  });
+});
+
+describe("testStartOf", () => {
+  it("reads the test's start from the notice, in IST", () => {
+    expect(testStartOf(COGNIZANT)?.toISOString()).toBe("2026-11-11T12:30:00.000Z"); // 6:00 PM IST
+  });
+
+  it("takes a start hours before the notice was posted as the next day's (CDC's date slip)", () => {
+    expect(testStartOf(URBAN)?.toISOString()).toBe("2026-11-09T18:45:00.000Z"); // 12:15 AM IST, 10 Nov
+  });
+
+  it("is unknown when the notice gives no time", () => {
+    expect(testStartOf({ content: "PFA the room allocation for the Assessment of Navi.", noticeAt: COGNIZANT.noticeAt })).toBeNull();
+  });
+});
+
+describe("isTestOver", () => {
+  it("keeps a room list until three hours after its test starts", () => {
+    expect(isTestOver(COGNIZANT, istHours("2026-11-11T12:30:00.000Z", 2.9))).toBe(false);
+    expect(isTestOver(COGNIZANT, istHours("2026-11-11T12:30:00.000Z", 3.1))).toBe(true);
+  });
+
+  it("keeps a list whose notice gives no time for a day after it was posted", () => {
+    const navi = { content: "PFA the room allocation for the Assessment of Navi.", noticeAt: COGNIZANT.noticeAt };
+    expect(isTestOver(navi, istHours(COGNIZANT.noticeAt.toISOString(), 23))).toBe(false);
+    expect(isTestOver(navi, istHours(COGNIZANT.noticeAt.toISOString(), 25))).toBe(true);
   });
 });

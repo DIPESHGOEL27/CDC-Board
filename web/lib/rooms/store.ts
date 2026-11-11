@@ -4,7 +4,7 @@ import type { Db } from "@/lib/db/client";
 import { deadlineAlertsSent, notices, pushSubscriptions, roomLists, studentRolls, testRooms } from "@/lib/db/schema";
 import type { PushMessage } from "@/lib/alerts/fanout";
 import { sendPushes } from "@/lib/alerts/push";
-import { describeRoomNotice, mayCarryRooms, ROOM_LIST_SQL, ROOMS_SQL, roomAlertText } from "./notice";
+import { describeRoomNotice, isTestOver, mayCarryRooms, ROOM_LIST_SQL, ROOMS_SQL, roomAlertText } from "./notice";
 import type { RoomRow } from "./parse";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -58,7 +58,7 @@ export async function roomNoticesWanted(db: Db, userId: string, now: Date): Prom
   const seen = new Set<string>();
   const candidates = (
     await db
-      .select({ noticeKey: notices.noticeKey, year: notices.year, id: notices.noticeId, content: notices.content })
+      .select({ noticeKey: notices.noticeKey, year: notices.year, id: notices.noticeId, content: notices.content, noticeAt: notices.noticeAt })
       .from(notices)
       .where(recentRoomNotices(now))
       // Room lists first, then test shortlists (which may carry rooms); newest first within each.
@@ -66,7 +66,7 @@ export async function roomNoticesWanted(db: Db, userId: string, now: Date): Prom
       .limit(CANDIDATES)
   ).filter((n) => {
     const attachment = `${n.year}/${n.id}`;
-    if (seen.has(attachment) || !mayCarryRooms(n.content)) return false;
+    if (seen.has(attachment) || !mayCarryRooms(n.content) || isTestOver(n, now)) return false;
     seen.add(attachment);
     return true;
   });
@@ -88,12 +88,13 @@ export async function roomNoticesWanted(db: Db, userId: string, now: Date): Prom
 /** The notice an upload claims to be the attachment of, if it is a recent room-allocation notice with one. */
 export async function findRoomNotice(db: Db, year: string, id: string, now: Date) {
   const [n] = await db
-    .select({ noticeKey: notices.noticeKey, content: notices.content })
+    .select({ noticeKey: notices.noticeKey, content: notices.content, noticeAt: notices.noticeAt })
     .from(notices)
     .where(and(eq(notices.year, year), eq(notices.noticeId, id), recentRoomNotices(now)))
     .orderBy(desc(notices.noticeAt))
     .limit(1);
-  return n && mayCarryRooms(n.content) ? { noticeKey: n.noticeKey } : null;
+  // A list for a test that's over isn't stored: it would only be deleted again.
+  return n && mayCarryRooms(n.content) && !isTestOver(n, now) ? { noticeKey: n.noticeKey } : null;
 }
 
 /** Whether this student already sent this notice's list (one upload each: checked before reading another). */
@@ -247,6 +248,8 @@ export async function roomsForUser(
       .where(inArray(notices.noticeKey, keys)),
   ]);
   const byKey = new Map(info.map((n) => [n.noticeKey, n]));
+  // Once the test is over its room no longer shows (cleanupRooms deletes the list soon after).
+  for (const n of info) if (isTestOver(n, now)) leaders.delete(n.noticeKey);
   // A "revised" list replaces the earlier lists for the same test (posted within a day before it).
   for (const later of info) {
     if (!later.noticeAt || !/\brevised\b/i.test(later.content)) continue;
@@ -280,9 +283,18 @@ export async function roomsForUser(
   return { roll: mine.roll, rooms: rooms.sort(newest), missing: missing.sort(newest) };
 }
 
-/** Room lists are only useful around their test: delete them (and their push records) after two days. */
+/**
+ * Room lists are only useful around their test: delete them (their rows go with them) once the test is over, and
+ * anything left after two days, with their push records.
+ */
 export async function cleanupRooms(db: Db, now: Date): Promise<void> {
   const cutoff = new Date(now.getTime() - ROOM_WINDOW_MS);
+  const kept = await db
+    .selectDistinct({ noticeKey: roomLists.noticeKey, content: notices.content, noticeAt: notices.noticeAt })
+    .from(roomLists)
+    .innerJoin(notices, eq(notices.noticeKey, roomLists.noticeKey));
+  const over = kept.filter((n) => isTestOver(n, now)).map((n) => n.noticeKey);
+  if (over.length) await db.delete(roomLists).where(inArray(roomLists.noticeKey, over));
   await db.delete(roomLists).where(lt(roomLists.firstSeenAt, cutoff));
   await db.delete(deadlineAlertsSent).where(and(like(deadlineAlertsSent.jobKey, `${ROOM_CLAIM}%`), lt(deadlineAlertsSent.sentAt, cutoff)));
 }

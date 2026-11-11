@@ -1,72 +1,69 @@
-import { desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { listUsers } from "@/lib/admin/users";
 import { getDb } from "@/lib/db/client";
-import { uploads, user as users } from "@/lib/db/schema";
 import { formatIst } from "@/lib/format";
 import { requireUser } from "@/lib/session";
-import { BanButton, DeleteAccountButton, RevertButton } from "./AdminActions";
+import { BanButton, DeleteAccountButton } from "./AdminActions";
 
 export const metadata: Metadata = { title: "Admin" };
 export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
-  const user = await requireUser();
-  if (!user.isAdmin) redirect("/");
-  // Contributors are fellow students signed in with their institute account: show who, not an internal ID.
-  const recent = await getDb()
-    .select({ upload: uploads, email: users.email, name: users.name })
-    .from(uploads)
-    .leftJoin(users, eq(users.id, uploads.userId))
-    .orderBy(desc(uploads.receivedAt))
-    .limit(200);
+  const me = await requireUser();
+  if (!me.isAdmin) redirect("/");
+  const now = new Date();
+  // Fellow students signed in with their institute account: show who they are, not an internal ID.
+  const users = await listUsers(getDb(), now);
+  const online = users.filter((u) => u.extensionOnline).length;
+  const withAlerts = users.filter((u) => u.hasAlerts).length;
 
   return (
     <>
       <section className="page-head">
-        <h1>Uploads</h1>
-        <p className="muted">Last 200 contributions. Reverting removes only rows an upload introduced.</p>
+        <h1>Users</h1>
+        <p className="muted">
+          {users.length} signed up · {online} extension{online === 1 ? "" : "s"} syncing now · {withAlerts} with app alerts on
+        </p>
       </section>
       <div className="card table-wrap">
         <table>
           <thead>
             <tr>
-              <th>When (IST)</th>
-              <th>Kind</th>
-              <th>Result</th>
-              <th>New / updated</th>
-              <th>Contributor</th>
+              <th>Student</th>
+              <th>Last active (IST)</th>
+              <th>Extension</th>
+              <th className="hide-sm">Alerts</th>
+              <th className="hide-sm">Joined</th>
               <th aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
-            {recent.map(({ upload: u, email, name }) => (
+            {users.map((u) => (
               <tr key={u.id}>
-                <td className="mono">{formatIst(u.receivedAt)}</td>
-                <td>{u.kind}</td>
-                <td>
-                  <span className={`badge ${u.result === "accepted" ? "open" : "closed"}`}>{u.result}</span>
-                  {u.reason && <div className="small muted">{u.reason}</div>}
-                </td>
-                <td className="mono">
-                  {u.counts.new} / {u.counts.updated}
-                </td>
                 <td className="small">
-                  {email ? (
-                    <>
-                      <a href={`mailto:${email}`}>{email}</a>
-                      {name && <div className="muted">{name}</div>}
-                    </>
+                  <a href={`mailto:${u.email}`}>{u.email}</a>
+                  {u.name && <div className="muted">{u.name}</div>}
+                </td>
+                <td className="mono">{u.lastSeenAt ? formatIst(u.lastSeenAt) : "—"}</td>
+                <td>
+                  {u.extensionOnline ? (
+                    <span className="badge open">syncing</span>
+                  ) : u.hasExtension ? (
+                    <span className="badge upcoming">connected, idle</span>
                   ) : (
-                    <span className="muted" title={u.userId}>
-                      Account deleted
-                    </span>
+                    <span className="muted small">none</span>
                   )}
                 </td>
+                <td className="hide-sm">{u.hasAlerts ? <span className="badge open">on</span> : <span className="muted small">off</span>}</td>
+                <td className="mono hide-sm">{formatIst(u.joinedAt)}</td>
                 <td>
-                  {u.result === "accepted" && <RevertButton uploadId={u.id} />}
-                  <DeleteAccountButton userId={u.userId} />
-                  <BanButton userId={u.userId} />
+                  {u.id !== me.id && (
+                    <>
+                      <DeleteAccountButton userId={u.id} />
+                      <BanButton userId={u.id} />
+                    </>
+                  )}
                 </td>
               </tr>
             ))}

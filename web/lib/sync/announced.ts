@@ -29,19 +29,17 @@ function moment(p: Parts, noticeAt: Date): Date {
   return new Date(Date.UTC(year, month, Number(p.day)) + minutes * 60_000 - IST_OFFSET_MS);
 }
 
+/** The test start a notice announces, if it gives one. */
+export function announcedStart(n: { content: string; noticeAt: Date | null }): Date | null {
+  if (!n.noticeAt) return null;
+  const text = n.content.slice(0, MAX_TEXT);
+  const a = FROM_TIME_ON_DATE.exec(text);
+  if (a) return moment({ hour: a[1], minute: a[2], meridiem: a[3], day: a[4], month: a[5], year: a[6] }, n.noticeAt);
+  const b = ON_DATE_AT_TIME.exec(text);
+  return b ? moment({ day: b[1], month: b[2], year: b[3], hour: b[4], minute: b[5], meridiem: b[6] }, n.noticeAt) : null;
+}
+
 /** Test start times announced in notices, one per notice that gives one, in the notices' order. */
 export function announcedTestStarts(notices: { content: string; noticeAt: Date | null }[]): Date[] {
-  const starts: Date[] = [];
-  for (const n of notices) {
-    if (!n.noticeAt) continue;
-    const text = n.content.slice(0, MAX_TEXT);
-    const a = FROM_TIME_ON_DATE.exec(text);
-    if (a) {
-      starts.push(moment({ hour: a[1], minute: a[2], meridiem: a[3], day: a[4], month: a[5], year: a[6] }, n.noticeAt));
-      continue;
-    }
-    const b = ON_DATE_AT_TIME.exec(text);
-    if (b) starts.push(moment({ day: b[1], month: b[2], year: b[3], hour: b[4], minute: b[5], meridiem: b[6] }, n.noticeAt));
-  }
-  return starts;
+  return notices.flatMap((n) => announcedStart(n) ?? []);
 }

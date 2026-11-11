@@ -17,20 +17,6 @@ function useAction() {
   return { busy, run };
 }
 
-export function RevertButton({ uploadId }: { uploadId: number }) {
-  const { busy, run } = useAction();
-  return (
-    <button
-      type="button"
-      className="btn ghost"
-      disabled={busy}
-      onClick={() => run(`Remove every row upload #${uploadId} introduced?`, `/api/admin/uploads/${uploadId}`, { method: "DELETE" })}
-    >
-      Revert
-    </button>
-  );
-}
-
 export function DeleteAccountButton({ userId }: { userId: string }) {
   const { busy, run } = useAction();
   return (
