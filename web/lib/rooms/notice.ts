@@ -50,7 +50,7 @@ function whenOf(text: string): string {
 }
 
 /** "Assessment of AMAZON, scheduled…" → "AMAZON", for notices whose company column is empty. */
-function companyFromText(text: string): string {
+export function companyFromText(text: string): string {
   return /\b(?:assessment|test|interview|exam)(?:-\d)?\s+of\s+(.{2,60}?)(?=,|\s+for\b|\s+scheduled\b|\.|$)/i.exec(text)?.[1]?.trim() ?? "";
 }
 

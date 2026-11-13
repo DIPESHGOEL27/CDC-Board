@@ -366,6 +366,21 @@ export const listScheduleNotices = (db: Db, now = new Date()) =>
   cachedNotices(db, "notices:schedule:v1", (d) => readScheduleNotices(d, now));
 
 /** The categories the Notices page filters by (every notice on the board is a placement one). */
+const ANNOUNCED_DAYS = 3; // shortlists name their test up to a couple of days ahead
+
+/** Recent notices that announce a test's time ("scheduled from 11:00 PM onwards on 13th November"). */
+async function readAnnouncedNotices(db: Db, now: Date): Promise<{ company: string; content: string; noticeAt: Date | null }[]> {
+  const since = new Date(now.getTime() - ANNOUNCED_DAYS * 24 * 60 * 60 * 1000);
+  return db
+    .select({ company: notices.company, content: notices.content, noticeAt: notices.noticeAt })
+    .from(notices)
+    .where(and(gt(notices.noticeAt, since), sql`${notices.content} ~* 'scheduled[[:space:]]+(from|on)'`));
+}
+
+/** For tests only a shortlist or room allocation announced (lib/schedule/announced.ts). */
+export const listAnnouncedNotices = (db: Db, now = new Date()) =>
+  cachedNotices(db, "notices:announced:v1", (d) => readAnnouncedNotices(d, now));
+
 export async function noticeFilterOptions(db: Db): Promise<{ categories: string[] }> {
   return sharedRead(db, "notices:categories:v1", SHARED.notices, async (d) => {
     const rows = await d.selectDistinct({ v: notices.category }).from(notices).orderBy(notices.category);
