@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { planNudges, type NudgeKind } from "@/lib/admin/nudges";
 import { listUsers } from "@/lib/admin/users";
 import { getDb } from "@/lib/db/client";
 import { formatIst } from "@/lib/format";
 import { requireUser } from "@/lib/session";
-import { BanButton, DeleteAccountButton } from "./AdminActions";
+import { BanButton, DeleteAccountButton, SendNudgesButton } from "./AdminActions";
 
 export const metadata: Metadata = { title: "Admin" };
 export const dynamic = "force-dynamic";
@@ -14,7 +15,12 @@ export default async function AdminPage() {
   if (!me.isAdmin) redirect("/");
   const now = new Date();
   // Fellow students signed in with their institute account: show who they are, not an internal ID.
-  const users = await listUsers(getDb(), now);
+  const db = getDb();
+  const [users, nudges] = await Promise.all([listUsers(db, now), planNudges(db, now)]);
+  const nudgeKinds = [...new Set(nudges.map((n) => n.kind))].map((kind: NudgeKind) => {
+    const sample = nudges.find((n) => n.kind === kind)!;
+    return { kind, count: nudges.filter((n) => n.kind === kind).length, title: sample.title, body: sample.body };
+  });
   const online = users.filter((u) => u.extensionOnline).length;
   const withAlerts = users.filter((u) => u.hasAlerts).length;
 
@@ -26,6 +32,28 @@ export default async function AdminPage() {
           {users.length} signed up · {online} extension{online === 1 ? "" : "s"} syncing now · {withAlerts} with app alerts on
         </p>
       </section>
+      <section className="card card-pad nudges-card">
+        <h2>Setup nudges</h2>
+        <p className="small muted">
+          A push to each student with app alerts who is missing a step, the most useful one first; each kind goes once. The{" "}
+          {users.length - users.filter((u) => u.hasAlerts).length} without app alerts can&apos;t be pushed: the alerts bar asks
+          them on their phone.
+        </p>
+        {nudgeKinds.length ? (
+          <ul className="list">
+            {nudgeKinds.map((k) => (
+              <li key={k.kind}>
+                <b>{k.count}</b> · {k.title}
+                <div className="small muted">{k.body}</div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="small muted">Everyone with alerts is set up, or has had every nudge already.</p>
+        )}
+        <SendNudgesButton students={nudges.length} />
+      </section>
+
       <div className="card table-wrap">
         <table>
           <thead>

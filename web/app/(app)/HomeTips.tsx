@@ -1,7 +1,6 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { AlertsTip } from "./AlertsTip";
 import { EasyErpTip } from "./EasyErpTip";
 import { ExtensionPrompt } from "./ExtensionPrompt";
 import { installKind, isPhone, subscribeInstall } from "./install";
@@ -12,12 +11,11 @@ const noSubscription = () => () => {};
 // Phones can't run Chrome extensions; there the useful steps are installing the app and turning on alerts.
 const deviceKind = () => (isPhone() ? "phone" : "computer");
 
-/** On a phone: install the app first (on iPhone, alerts need it), then alerts. */
+/** On a phone: install the app (on iPhone, alerts need it). Alerts themselves are the bar on every page. */
 function PhoneTips() {
   const install = useSyncExternalStore(subscribeInstall, installKind, () => null);
   const [installHidden, hideInstall] = useDismissed("cdc.installTipHidden");
-  if (install && !installHidden) return <InstallTip kind={install} onDismiss={hideInstall} />;
-  return <AlertsTip />;
+  return install && !installHidden ? <InstallTip kind={install} onDismiss={hideInstall} /> : null;
 }
 
 /** One tip for this device: on a phone, the app and alerts; on a computer, the extension until it's connected, then EasyERP. */

@@ -1,17 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { turnOnAlerts } from "@/lib/push/client";
 import { DEFAULT_PUSH_PREFS, type PushPrefs } from "@/lib/push-prefs";
 import { isIos, isStandalone } from "../install";
 
 type Props = { vapidPublicKey: string };
 type State = "loading" | "unsupported" | "needs-install" | "denied" | "off" | "on";
-
-function base64UrlToBytes(value: string): Uint8Array<ArrayBuffer> {
-  const pad = "=".repeat((4 - (value.length % 4)) % 4);
-  const raw = atob((value + pad).replace(/-/g, "+").replace(/_/g, "/"));
-  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
-}
 
 export function PushSettings({ vapidPublicKey }: Props) {
   const [state, setState] = useState<State>("loading");
@@ -40,17 +35,7 @@ export function PushSettings({ vapidPublicKey }: Props) {
   async function enable() {
     setMessage("");
     try {
-      const reg = await navigator.serviceWorker.register("/sw.js");
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: base64UrlToBytes(vapidPublicKey),
-      });
-      const res = await fetch("/api/push/subscribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subscription: sub.toJSON(), kind: "web" }),
-      });
-      if (!res.ok) throw new Error("The server didn't accept the subscription");
+      const sub = await turnOnAlerts(vapidPublicKey);
       setEndpoint(sub.endpoint);
       setState("on");
     } catch (err) {

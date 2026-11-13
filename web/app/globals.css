@@ -507,3 +507,5 @@ td.detail-cell { padding-left: 68px; } /* lines up with the company column */
 .skeleton-block { height: 72px; }
 @keyframes skeleton-pulse { from { opacity: 1; } to { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+.alerts-bar { margin-bottom: var(--space-4); }
+.nudges-card { margin-bottom: var(--space-4); display: grid; gap: var(--space-2); justify-items: start; }

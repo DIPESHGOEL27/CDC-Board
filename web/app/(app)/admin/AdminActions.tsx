@@ -54,3 +54,17 @@ export function BanButton({ userId }: { userId: string }) {
     </button>
   );
 }
+
+export function SendNudgesButton({ students }: { students: number }) {
+  const { busy, run } = useAction();
+  return (
+    <button
+      type="button"
+      className="btn"
+      disabled={busy || students === 0}
+      onClick={() => run(`Send these nudges to ${students} students now?`, "/api/admin/nudges", { method: "POST" })}
+    >
+      {busy ? "Sending…" : `Send to ${students} students`}
+    </button>
+  );
+}
