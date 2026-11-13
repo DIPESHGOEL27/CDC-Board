@@ -31,7 +31,6 @@ export async function DELETE(_req: Request, ctx: Ctx) {
     await tx.update(uploads).set({ result: "reverted", reason: `reverted by ${admin.email}` }).where(eq(uploads.id, id));
     return { notices: removedNotices.length, jobs: removedJobs.length, details: removedDetails.length };
   });
-  refreshShared(SHARED.notices);
-  refreshShared(SHARED.jobs);
+  await Promise.all([refreshShared(SHARED.notices), refreshShared(SHARED.jobs)]);
   return Response.json({ ok: true, removed: result });
 }
