@@ -18,6 +18,8 @@ const BACKSTOP_SEC = 3600;
 export async function sharedRead<R>(db: Db, key: string, tag: SharedTag, read: (db: Db) => Promise<R>): Promise<R> {
   let readFailed = false;
   const tracked = async () => {
+    // A miss reads the database; logged so production logs show whether the cache is doing its job.
+    console.info(`[cache] miss ${key}`);
     try {
       return await read(db);
     } catch (err) {
@@ -29,6 +31,8 @@ export async function sharedRead<R>(db: Db, key: string, tag: SharedTag, read: (
     return await unstable_cache(tracked, [key], { tags: [tag], revalidate: BACKSTOP_SEC })();
   } catch (err) {
     if (readFailed) throw err;
+    // Inside the Next server this is a fault (every view would read the database), so it is logged.
+    if (process.env.NEXT_RUNTIME) console.warn(`[cache] unavailable for ${key}: ${err instanceof Error ? err.message : String(err)}`);
     return read(db);
   }
 }

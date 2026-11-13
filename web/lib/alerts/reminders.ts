@@ -1,4 +1,4 @@
-import { and, gt, isNotNull, lte } from "drizzle-orm";
+import { and, gt, inArray, isNotNull, lte } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { deadlineAlertsSent, events, jobs } from "@/lib/db/schema";
 import { eventRow, type IngestEvent } from "@/lib/sync/ingest";
@@ -19,7 +19,11 @@ export async function findDueReminders(db: Db, now: Date): Promise<IngestEvent[]
     .where(and(isNotNull(jobs.resumeEnd), gt(jobs.resumeEnd, now), lte(jobs.resumeEnd, horizon)));
   if (!due.length) return [];
 
-  const sent = await db.select().from(deadlineAlertsSent);
+  // Only the due jobs' records: the table also holds every room, form and nudge record, and this runs per check-in.
+  const sent = await db
+    .select({ jobKey: deadlineAlertsSent.jobKey, thresholdHours: deadlineAlertsSent.thresholdHours })
+    .from(deadlineAlertsSent)
+    .where(inArray(deadlineAlertsSent.jobKey, due.map((j) => j.jobKey)));
   const sentSet = new Set(sent.map((s) => `${s.jobKey}|${s.thresholdHours}`));
   const created: IngestEvent[] = [];
 
