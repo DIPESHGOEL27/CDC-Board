@@ -133,7 +133,7 @@ function SelectionLine({ summary }: { summary: JobSummary }) {
 export function JobsTable({ jobs, forms, now: renderedAt, focusKey, isAdmin }: Props) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<Status>("all");
-  // Every job shows, labelled "Not open to you" where ERP doesn't show it; hiding those is the student's choice.
+  // Every job shows, labelled "Not for you" where ERP doesn't show it; hiding those is the student's choice.
   const [mineOnly, setMineOnly] = useState(false);
   const [currency, setCurrency] = useState("");
   const [minLpa, setMinLpa] = useState("");

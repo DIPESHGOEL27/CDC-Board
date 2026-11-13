@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, desc, eq, gt, inArray, like, lt, ne, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
-import { deadlineAlertsSent, notices, pushSubscriptions, roomLists, studentRolls, testRooms } from "@/lib/db/schema";
+import { deadlineAlertsSent, notices, pushSubscriptions, roomLists, studentRolls, testRooms, user } from "@/lib/db/schema";
 import type { PushMessage } from "@/lib/alerts/fanout";
 import { sendPushes } from "@/lib/alerts/push";
 import { describeRoomNotice, isTestOver, mayCarryRooms, ROOM_LIST_SQL, ROOMS_SQL, roomAlertText } from "./notice";
@@ -168,35 +168,45 @@ export async function planRoomAlerts(db: Db, noticeKey: string, now: Date): Prom
     .from(notices)
     .where(eq(notices.noticeKey, noticeKey));
   if (!notice?.noticeAt || now.getTime() - notice.noticeAt.getTime() > ALERT_WINDOW_MS) return [];
+  // A room is no use once the test is over: not from a late list, a roll number saved late, or alerts turned on late.
+  if (isTestOver(notice, now)) return [];
   const leader = leaderOf(await db.select().from(roomLists).where(eq(roomLists.noticeKey, noticeKey)));
   if (!leader?.rowCount) return [];
 
   const matches = await db
-    .select({ userId: studentRolls.userId, roll: testRooms.rollNo, room: testRooms.room })
+    .select({ userId: studentRolls.userId, roll: testRooms.rollNo, room: testRooms.room, name: user.name })
     .from(testRooms)
     .innerJoin(studentRolls, eq(studentRolls.rollNo, testRooms.rollNo))
+    .leftJoin(user, eq(user.id, studentRolls.userId))
     .where(and(eq(testRooms.noticeKey, noticeKey), eq(testRooms.fingerprint, leader.fingerprint)));
   if (!matches.length) return [];
+
+  // Only students with app alerts on are marked as sent: one who turns them on later still gets their room (the
+  // subscribe route sends it), instead of the room showing in the app with no alert ever.
+  const subs = await db
+    .select({ id: pushSubscriptions.id, userId: pushSubscriptions.userId })
+    .from(pushSubscriptions)
+    .where(and(inArray(pushSubscriptions.userId, [...new Set(matches.map((m) => m.userId))]), eq(pushSubscriptions.kind, "web")))
+    .orderBy(pushSubscriptions.id);
+  const alertable = new Set(subs.map((s) => s.userId));
+  const reachable = matches.filter((m) => alertable.has(m.userId));
+  if (!reachable.length) return [];
 
   const claimKey = (m: { userId: string; room: string }) => `${ROOM_CLAIM}${noticeKey}:${m.userId}:${m.room}`;
   const claimed = new Set(
     (
       await db
         .insert(deadlineAlertsSent)
-        .values(matches.map((m) => ({ jobKey: claimKey(m), thresholdHours: 0, sentAt: now })))
+        .values(reachable.map((m) => ({ jobKey: claimKey(m), thresholdHours: 0, sentAt: now })))
         .onConflictDoNothing()
         .returning({ key: deadlineAlertsSent.jobKey })
     ).map((r) => r.key),
   );
-  const roomOf = new Map(matches.filter((m) => claimed.has(claimKey(m))).map((m) => [m.userId, m.room]));
-  if (!roomOf.size) return [];
-
-  const subs = await db
-    .select({ id: pushSubscriptions.id, userId: pushSubscriptions.userId })
-    .from(pushSubscriptions)
-    .where(and(inArray(pushSubscriptions.userId, [...roomOf.keys()]), eq(pushSubscriptions.kind, "web")))
-    .orderBy(pushSubscriptions.id);
-  return subs.map((s) => ({ subId: s.id, ...roomAlertText(notice, roomOf.get(s.userId) ?? ""), url: "/schedule#rooms", urgent: true }));
+  const matchOf = new Map(reachable.filter((m) => claimed.has(claimKey(m))).map((m) => [m.userId, m]));
+  return subs.flatMap((s) => {
+    const m = matchOf.get(s.userId);
+    return m ? [{ subId: s.id, ...roomAlertText(notice, m.room, m.name ?? ""), url: "/schedule#rooms", urgent: true }] : [];
+  });
 }
 
 /** Plans and sends a notice's room pushes, several at a time: they're urgent and one per device. */
@@ -208,6 +218,12 @@ export async function deliverRoomAlerts(db: Db, noticeKey: string, now: Date): P
 }
 
 /** Notices (in the alert window) whose list in use names this roll number: for a student who just saved it. */
+/** The same for a student by account (when they turn app alerts on): none without a saved roll number. */
+export async function roomNoticesForUser(db: Db, userId: string, now: Date): Promise<string[]> {
+  const [mine] = await db.select({ roll: studentRolls.rollNo }).from(studentRolls).where(eq(studentRolls.userId, userId));
+  return mine ? roomNoticesFor(db, mine.roll, now) : [];
+}
+
 export async function roomNoticesFor(db: Db, roll: string, now: Date): Promise<string[]> {
   const since = new Date(now.getTime() - ALERT_WINDOW_MS);
   const rows = await db

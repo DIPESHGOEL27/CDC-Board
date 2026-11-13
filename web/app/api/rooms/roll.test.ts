@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setDbForTests } from "@/lib/db/client";
-import { deadlineAlertsSent, notices, studentRolls } from "@/lib/db/schema";
+import { deadlineAlertsSent, notices, pushSubscriptions, studentRolls } from "@/lib/db/schema";
 import { storeRoomList } from "@/lib/rooms/store";
 import { createTestDb, type TestDb } from "@/test/db";
 
@@ -65,6 +65,8 @@ describe("roll number for room alerts", () => {
       firstContributorId: "c",
     });
     await storeRoomList(t.db, { userId: "c", noticeKey: "901-x", fileSha256: "f", rows: [{ roll: "21CS30018", room: "NR 221" }], now: new Date() });
+    // Room alerts go to students with app alerts on.
+    await t.db.insert(pushSubscriptions).values({ userId: "u1", endpoint: "https://fcm.googleapis.com/u1", p256dh: "p", auth: "a", kind: "web" });
     await put({ roll: "21CS30018" });
     await Promise.all(afterTasks);
     expect((await t.db.select().from(deadlineAlertsSent)).map((r) => r.jobKey)).toEqual(["room:901-x:u1:NR 221"]);

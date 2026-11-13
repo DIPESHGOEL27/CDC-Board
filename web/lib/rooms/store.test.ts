@@ -7,6 +7,7 @@ import {
   hasSentRoomList,
   planRoomAlerts,
   roomNoticesFor,
+  roomNoticesForUser,
   roomNoticesWanted,
   roomsForUser,
   storeRoomList,
@@ -159,7 +160,7 @@ describe("room alerts", () => {
       {
         subId: 1,
         title: "AMAZON test: your room is NR 221",
-        body: "At Nalanda Classroom Complex, from 9:30 PM on 5 November.",
+        body: "At Nalanda Classroom Complex, from 9:30 PM on 5 November. All the best!",
         url: "/schedule#rooms",
         urgent: true,
       },
@@ -186,6 +187,23 @@ describe("room alerts", () => {
     expect(await roomNoticesFor(t.db, "21CS30018", NOW)).toEqual([KEY]);
     expect(await roomNoticesFor(t.db, "23CS10040", NOW)).toEqual([]);
     expect((await planRoomAlerts(t.db, KEY, NOW)).map((m) => m.subId)).toEqual([1]);
+  });
+
+  it("keeps a room alert for a student whose app alerts are off, and sends it once they turn them on", async () => {
+    await t.db.delete(pushSubscriptions);
+    await storeRoomList(t.db, { userId: "u1", noticeKey: KEY, fileSha256: "f1", rows, now: NOW });
+    expect(await planRoomAlerts(t.db, KEY, NOW)).toEqual([]);
+    expect(await t.db.select().from(deadlineAlertsSent)).toEqual([]);
+    await t.db.insert(pushSubscriptions).values({ id: 9, userId: "s1", endpoint: "https://fcm.googleapis.com/9", p256dh: "p", auth: "a", kind: "web" });
+    expect(await roomNoticesForUser(t.db, "s1", NOW)).toEqual([KEY]);
+    expect((await planRoomAlerts(t.db, KEY, NOW)).map((m) => m.subId)).toEqual([9]);
+  });
+
+  it("sends no room once the test is over, however the alert comes about", async () => {
+    await storeRoomList(t.db, { userId: "u1", noticeKey: KEY, fileSha256: "f1", rows, now: NOW });
+    const after = new Date(NOW.getTime() + 4 * 3_600_000); // the 9:30 PM test started 3.5 hours ago
+    expect(await planRoomAlerts(t.db, KEY, after)).toEqual([]);
+    expect(await t.db.select().from(deadlineAlertsSent)).toEqual([]);
   });
 
   it("sends nothing for a room list that turns up long after its notice", async () => {

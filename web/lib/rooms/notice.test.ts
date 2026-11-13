@@ -50,27 +50,35 @@ describe("roomAlertText", () => {
   it("names the company, the room, the venue and the time", () => {
     expect(roomAlertText({ company: "AMAZON", content: AMAZON }, "NR 221")).toEqual({
       title: "AMAZON test: your room is NR 221",
-      body: "At Nalanda Classroom Complex, from 9:30 PM on 5 November.",
+      body: "At Nalanda Classroom Complex, from 9:30 PM on 5 November. All the best!",
     });
   });
 
   it("reads the venue up to the end of its line or sentence", () => {
     const text = "PFA the room allocation for the Interview of Sedemac, scheduled at 10.00 AM.\nVenue: NR 221, Nalanda Classroom Complex.\nPOC: Khush";
     expect(roomAlertText({ company: "Sedemac", content: text }, "NR 121").body).toBe(
-      "At NR 221, Nalanda Classroom Complex, from 10.00 AM.",
+      "At NR 221, Nalanda Classroom Complex, from 10.00 AM. All the best!",
     );
   });
 
   it("ends the venue where the next sentence starts, even with a space between them", () => {
     expect(roomAlertText({ company: "COGNIZANT", content: COGNIZANT.content }, "NR 121").body).toBe(
-      "At Nalanda Classroom Complex, from 6:00 PM on 11 November.",
+      "At Nalanda Classroom Complex, from 6:00 PM on 11 November. All the best!",
     );
+  });
+
+  it("wishes the student luck by their first name", () => {
+    expect(roomAlertText({ company: "AMAZON", content: AMAZON }, "NR 221", "DIPESH GOEL").body).toBe(
+      "At Nalanda Classroom Complex, from 9:30 PM on 5 November. All the best, Dipesh!",
+    );
+    // An account name that isn't a name (a roll number) gets no name.
+    expect(roomAlertText({ company: "AMAZON", content: AMAZON }, "NR 221", "22NA30011").body).toMatch(/All the best!$/);
   });
 
   it("says where the room came from when the notice gives no venue or time", () => {
     expect(roomAlertText({ company: "", content: "PFA the room allocation for the Assessment of Navi." }, "NC 241")).toEqual({
       title: "Navi test: your room is NC 241",
-      body: "From CDC's room list on ERP.",
+      body: "From CDC's room list on ERP. All the best!",
     });
   });
 });

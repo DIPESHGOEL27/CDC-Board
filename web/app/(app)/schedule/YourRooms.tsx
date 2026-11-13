@@ -37,9 +37,10 @@ export function YourRooms({ roll, rooms, missing = [] }: { roll: string | null; 
       </ul>
       {missing.length > 0 && (
         <div className="card-pad not-listed-block">
-          <h3>Not on these room lists</h3>
+          <h3>Not on these lists. Their loss.</h3>
           <p className="small muted card-note">
-            {roll} isn&apos;t in CDC&apos;s room list for these tests. If you&apos;re taking one, check the PDF on ERP.
+            {roll} isn&apos;t on CDC&apos;s list for these tests, so not this time. No worries, plenty more are coming. Expected
+            to be on one? Check the PDF on ERP.
           </p>
           <ul className="list">
             {missing.map((m) => (

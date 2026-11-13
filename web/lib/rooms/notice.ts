@@ -98,7 +98,18 @@ export function describeRoomNotice(notice: RoomNotice): { what: string; where: s
 }
 
 /** The push a student gets with their room. */
-export function roomAlertText(notice: RoomNotice, room: string): { title: string; body: string } {
+export function roomAlertText(notice: RoomNotice, room: string, name = ""): { title: string; body: string } {
   const { what, where } = describeRoomNotice(notice);
-  return { title: `${what}: your room is ${room}`, body: where || "From CDC's room list on ERP." };
+  const first = firstName(name);
+  return {
+    title: `${what}: your room is ${room}`,
+    body: `${where || "From CDC's room list on ERP."} ${first ? `All the best, ${first}!` : "All the best!"}`,
+  };
+}
+
+/** "DIPESH GOEL" → "Dipesh"; '' for an account name that isn't a name (a roll number, an email). */
+export function firstName(name: string): string {
+  const word = name.trim().split(/\s+/)[0] ?? "";
+  if (!/^[A-Za-z][A-Za-z'-]{1,30}$/.test(word)) return "";
+  return word[0].toUpperCase() + word.slice(1).toLowerCase();
 }

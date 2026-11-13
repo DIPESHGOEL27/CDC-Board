@@ -40,7 +40,7 @@ export const canMark = (job: JobLike) => !job.applied && (job.mark !== null || m
 export const STATE_CHIP: Record<MyJobState, { label: string; tone: string } | null> = {
   applied: { label: "Applied", tone: "open" },
   not_interested: { label: "Not interested", tone: "closed" },
-  not_for_you: { label: "Not open to you", tone: "closed" },
+  not_for_you: { label: "Not for you", tone: "closed" },
   not_applied: { label: "Not applied", tone: "closed" },
   to_act: null,
 };

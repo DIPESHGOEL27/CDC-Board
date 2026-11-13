@@ -23,7 +23,7 @@ const YOU_CHIP: Record<NonNullable<You>, { label: string; tone: string }> = {
   applied: { label: "Applied", tone: "open" },
   not_interested: { label: "Not interested", tone: "closed" },
   open_to_you: { label: "Open to you", tone: "upcoming" },
-  not_for_you: { label: "Not open to you", tone: "closed" },
+  not_for_you: { label: "Not for you", tone: "closed" },
   not_applied: { label: "Not applied", tone: "closed" },
 };
 
