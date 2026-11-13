@@ -15,6 +15,9 @@ const CONTENT_SECURITY_POLICY = [
 
 export const config: VercelConfig = {
   framework: "nextjs",
+  // Functions run next to the database (Neon, Singapore), so a page's several queries don't each cross the world;
+  // students in India are about as close to Singapore as to Mumbai.
+  regions: ["sin1"],
   // Hobby allows one run per day; 01:30 UTC = 07:00 IST. Backstop only (deadline reminders, pruning).
   crons: [{ path: "/api/cron/daily", schedule: "30 1 * * *" }],
   headers: [
