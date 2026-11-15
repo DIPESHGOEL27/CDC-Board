@@ -15,6 +15,11 @@ export default function SupportPage() {
         student-made; they are not affiliated with IIT Kharagpur.
       </p>
 
+      <p>
+        Setting up for the first time? The <Link href="/guide">setup guide</Link> walks through every step, with fixes
+        for the usual problems.
+      </p>
+
       <h2>Contact</h2>
       <p>
         Email <a href={`mailto:${EMAIL}`}>{EMAIL}</a> with the extension&apos;s name and version (shown at

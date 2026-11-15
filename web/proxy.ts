@@ -12,9 +12,10 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Everything except public pages (sign-in, privacy, support: the Chrome Web Store links to the last two),
+    // Everything except public pages (sign-in, privacy, support: the Chrome Web Store links to the last two; guide:
+    // the setup guide shared in WhatsApp groups),
     // API routes (they authenticate themselves), the auth callback, the extension connect flow, PWA files and
     // static assets.
-    "/((?!sign-in|privacy|support|api/|extension/connect|sw\\.js|manifest\\.webmanifest|icons/|_next/|favicon\\.ico).*)",
+    "/((?!sign-in|privacy|support|guide|api/|extension/connect|sw\\.js|manifest\\.webmanifest|icons/|_next/|favicon\\.ico).*)",
   ],
 };
