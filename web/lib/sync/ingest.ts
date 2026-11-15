@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, count, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, count, eq, gt, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { contributorState, deadlineAlertsSent, events, jobDetails, jobListingPages, jobSightings, jobs, notices, uploads } from "@/lib/db/schema";
 import { classifyErpResponse } from "@/lib/erp/classify";
@@ -33,6 +33,10 @@ export type IngestResult = {
 type UploadMeta = { userId: string; kind: string; sha256: string; bytes?: number };
 
 const SUMMARY_GAP_MS = 6 * 60 * 60 * 1000;
+// Each sync rewrites only notices from the last two days (or since the last sync, after a longer gap): older ones were
+// stored and confirmed by many syncs already, and rewriting ~700 rows every few minutes only costs the database.
+const RECENT_NOTICES_MS = 48 * 60 * 60 * 1000;
+const GAP_MARGIN_MS = 60 * 60 * 1000;
 const NEW_JOB_WINDOW_MS = 30 * 60 * 1000;
 const WINDOW_CHANGE_MS = 60 * 1000;
 const INSERT_CHUNK = 400;
@@ -96,18 +100,46 @@ export async function ingestNotices(
   const state = await getNoticesState(db);
   if (state?.lastSuccessAt && args.now < state.lastSuccessAt) return reject(db, meta, "stale");
 
-  const stored = await db.select({ key: notices.noticeKey, lastSeenAt: notices.lastSeenAt }).from(notices);
-  const storedKeys = new Set(stored.map((s) => s.key));
-  // Coverage is measured against the latest accepted board only: rows present in an accepted upload all
-  // share its timestamp, so a notice CDC deactivated costs coverage once instead of forever.
+  // The window this sync rewrites: the last two days, or back to just before the last sync after a longer gap, so a
+  // notice posted while nobody synced is still taken. Never synced: everything.
+  const since = state?.lastSuccessAt
+    ? new Date(Math.min(args.now.getTime() - RECENT_NOTICES_MS, state.lastSuccessAt.getTime() - GAP_MARGIN_MS))
+    : null;
+  const inWindow = (at: Date | null) => !since || !at || at >= since;
+  const [anyStored] = await db.select({ key: notices.noticeKey }).from(notices).limit(1);
+  const recent = anyStored ? records.filter((r) => inWindow(r.noticeAt)) : records;
+  const stored = await db
+    .select({
+      key: notices.noticeKey,
+      lastSeenAt: notices.lastSeenAt,
+      type: notices.type,
+      category: notices.category,
+      company: notices.company,
+      content: notices.content,
+      hasAttachments: notices.hasAttachments,
+    })
+    .from(notices)
+    .where(since ? or(gte(notices.noticeAt, since), isNull(notices.noticeAt)) : undefined);
+  const storedByKey = new Map(stored.map((s) => [s.key, s]));
+  // Coverage is measured against the latest accepted board only (within the window): rows present in an accepted
+  // upload all share its timestamp, so a notice CDC deactivated costs coverage once instead of forever.
   const latest = stored.reduce((max, s) => Math.max(max, s.lastSeenAt.getTime()), 0);
   const latestKeys = new Set(stored.filter((s) => s.lastSeenAt.getTime() === latest).map((s) => s.key));
-  if (!checkNoticeCoverage(latestKeys, records).ok) return reject(db, meta, "coverage");
+  if (!checkNoticeCoverage(latestKeys, recent).ok) return reject(db, meta, "coverage");
 
   const summaryOnly =
-    storedKeys.size === 0 ||
-    Boolean(state?.lastSuccessAt && args.now.getTime() - state.lastSuccessAt.getTime() > SUMMARY_GAP_MS);
-  const fresh = records.filter((r) => !storedKeys.has(r.noticeKey));
+    !anyStored || Boolean(state?.lastSuccessAt && args.now.getTime() - state.lastSuccessAt.getTime() > SUMMARY_GAP_MS);
+  const fresh = recent.filter((r) => !storedByKey.has(r.noticeKey));
+  // Updated means CDC changed the notice; a board that only repeats what's stored changes nothing (and so clears no
+  // cache: app/api/sync/upload/route.ts).
+  const changed = recent.filter((r) => {
+    const s = storedByKey.get(r.noticeKey);
+    return (
+      s !== undefined &&
+      (s.type !== r.type || s.category !== r.category || s.company !== r.company || s.content !== r.content || s.hasAttachments !== r.hasAttachments)
+    );
+  });
+  const counts = { new: fresh.length, updated: changed.length };
   const newEvents = fresh.map(noticeEvent);
 
   return db.transaction(async (tx) => {
@@ -117,11 +149,11 @@ export async function ingestNotices(
         ...meta,
         bytes: args.bytes ?? 0,
         result: "accepted",
-        counts: { new: fresh.length, updated: records.length - fresh.length },
+        counts,
       })
       .returning({ id: uploads.id });
 
-    for (const part of chunks(records, INSERT_CHUNK)) {
+    for (const part of chunks(recent, INSERT_CHUNK)) {
       await tx
         .insert(notices)
         .values(
@@ -166,7 +198,7 @@ export async function ingestNotices(
     return {
       uploadId: upload.id,
       result: "accepted" as const,
-      counts: { new: fresh.length, updated: records.length - fresh.length },
+      counts,
       events: newEvents,
       summaryOnly,
     };
@@ -188,13 +220,55 @@ export async function ingestJobs(
   // placement grid always names the role, so a grid with no role anywhere isn't one (9 Nov: 129 rows doubled the board).
   if (listings.length && listings.every((j) => !j.profile.trim())) return reject(db, meta, "not_placement_grid");
   const keys = listings.map((j) => j.jobKey);
-  const existing = keys.length
-    ? await db
-        .select({ key: jobs.jobKey, resumeStart: jobs.resumeStart, resumeEnd: jobs.resumeEnd })
-        .from(jobs)
-        .where(inArray(jobs.jobKey, keys))
-    : [];
+  const [existing, sighted] = keys.length
+    ? await Promise.all([
+        db
+          .select({
+            key: jobs.jobKey,
+            company: jobs.company,
+            profile: jobs.profile,
+            ctc: jobs.ctc,
+            currency: jobs.currency,
+            hasCompanyDetails: jobs.hasCompanyDetails,
+            hasPPT: jobs.hasPPT,
+            hasJD: jobs.hasJD,
+            resumeStart: jobs.resumeStart,
+            resumeEnd: jobs.resumeEnd,
+            interviewDate: jobs.interviewDate,
+            contract: jobs.contract,
+          })
+          .from(jobs)
+          .where(inArray(jobs.jobKey, keys)),
+        db
+          .select({ key: jobSightings.jobKey })
+          .from(jobSightings)
+          .where(and(eq(jobSightings.userId, args.userId), inArray(jobSightings.jobKey, keys))),
+      ])
+    : [[], []];
   const existingByKey = new Map(existing.map((e) => [e.key, e]));
+  // Only jobs that are new or that CDC changed are written: the rest were stored and confirmed by earlier syncs.
+  const sameTime = (a: Date | null, b: Date | null) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
+  const changedJob = (j: (typeof listings)[number]) => {
+    const b = existingByKey.get(j.jobKey);
+    return (
+      b !== undefined &&
+      (b.company !== j.company ||
+        b.profile !== j.profile ||
+        b.ctc !== j.ctc ||
+        b.currency !== j.currency ||
+        b.hasCompanyDetails !== j.hasCompanyDetails ||
+        b.hasPPT !== j.hasPPT ||
+        b.hasJD !== j.hasJD ||
+        b.contract !== j.contract ||
+        !sameTime(b.resumeStart, j.resumeStart) ||
+        !sameTime(b.resumeEnd, j.resumeEnd) ||
+        b.interviewDate !== j.interviewDate)
+    );
+  };
+  // Which jobs this student's ERP shows them is recorded for every listed job, old ones too: a student who joins
+  // late still gets "Not for you" right. Only sightings not recorded before are written.
+  const alreadySighted = new Set(sighted.map((s) => s.key));
+  const newSightings = keys.filter((k) => !alreadySighted.has(k));
   const [{ total }] = await db.select({ total: count() }).from(jobs);
   const [{ recent }] = await db
     .select({ recent: count() })
@@ -224,6 +298,9 @@ export async function ingestJobs(
     }
   }
 
+  const toWrite = listings.filter((j) => !existingByKey.has(j.jobKey) || changedJob(j));
+  const counts = { new: newKeys.length, updated: toWrite.length - newKeys.length };
+
   return db.transaction(async (tx) => {
     const [upload] = await tx
       .insert(uploads)
@@ -231,11 +308,11 @@ export async function ingestJobs(
         ...meta,
         bytes: args.bytes ?? 0,
         result: "accepted",
-        counts: { new: newKeys.length, updated: listings.length - newKeys.length },
+        counts,
       })
       .returning({ id: uploads.id });
 
-    for (const part of chunks(listings, INSERT_CHUNK)) {
+    for (const part of chunks(toWrite, INSERT_CHUNK)) {
       await tx
         .insert(jobs)
         .values(
@@ -264,17 +341,20 @@ export async function ingestJobs(
             lastSeenAt: args.now,
           },
         });
+    }
+    for (const part of chunks(newSightings, INSERT_CHUNK)) {
       await tx
         .insert(jobSightings)
-        .values(part.map((j) => ({ jobKey: j.jobKey, userId: args.userId, firstSeenAt: args.now })))
+        .values(part.map((jobKey) => ({ jobKey, userId: args.userId, firstSeenAt: args.now })))
         .onConflictDoNothing();
     }
 
-    if (keys.length) {
+    // Sighting counts (and "verified") change only for the jobs this student sighted for the first time.
+    if (newSightings.length) {
       await tx.execute(sql`
         update ${jobs} set sightings = s.c, verified = s.c >= 2
         from (select job_key, count(*)::int as c from ${jobSightings}
-              where ${inArray(jobSightings.jobKey, keys)}
+              where ${inArray(jobSightings.jobKey, newSightings)}
               group by job_key) s
         where ${jobs.jobKey} = s.job_key`);
     }
@@ -293,7 +373,7 @@ export async function ingestJobs(
     return {
       uploadId: upload.id,
       result: "accepted" as const,
-      counts: { new: newKeys.length, updated: listings.length - newKeys.length },
+      counts,
       events: newEvents,
       summaryOnly: total === 0,
     };

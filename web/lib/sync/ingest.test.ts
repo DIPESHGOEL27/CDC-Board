@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { contributorState, deadlineAlertsSent, events, jobListingPages, jobs, jobSightings, notices, syncState } from "@/lib/db/schema";
+import { parseNoticesXml } from "@/lib/erp/notices";
 import { createTestDb, type TestDb } from "@/test/db";
 import { ingestJobDetail, ingestJobListing, ingestJobs, ingestNoticeBodies, ingestNotices } from "./ingest";
 
@@ -106,6 +107,31 @@ describe("ingestNotices", () => {
     expect(await t.db.select().from(notices)).toHaveLength(0);
   });
 
+  it("rewrites only the last two days of notices once the board syncs regularly", async () => {
+    await ingest(NOTICES); // January notices, stored at NOW
+    await t.db.insert(syncState).values({ kind: "notices", lastSuccessAt: at(1) });
+    const [first, ...rest] = placementRows(NOTICES);
+    const key = parseNoticesXml(grid([first]))[0].noticeKey;
+    const edited = first.replace(/title='[^']*'/, "title='Edited long after'");
+    // extraNotice is from 30 Oct, 11:00 IST: half an hour before NOW.
+    const result = await ingest(grid([edited, ...rest, extraNotice]), "user-a", at(10));
+    expect(result).toMatchObject({ result: "accepted", counts: { new: 1, updated: 0 } });
+    const [old] = await t.db.select().from(notices).where(eq(notices.noticeKey, key));
+    expect(old.lastSeenAt).toEqual(NOW);
+    expect(old.content).not.toContain("Edited long after");
+    // The same board again: nothing new, nothing changed, so nothing for the cache to refresh.
+    const again = await ingest(grid([edited, ...rest, extraNotice]), "user-a", at(20));
+    expect(again.counts).toEqual({ new: 0, updated: 0 });
+  });
+
+  it("still takes every notice from a gap when the board hasn't synced for days", async () => {
+    await ingest(NOTICES);
+    await t.db.insert(syncState).values({ kind: "notices", lastSuccessAt: at(-4 * 24 * 60) });
+    const threeDaysOld = extraNotice.replace(/99999/g, "77777").replace("30-10-2026 11:00", "27-10-2026 10:00");
+    const result = await ingest(grid([...placementRows(NOTICES), threeDaysOld]), "user-a", at(5));
+    expect(result.counts.new).toBe(1);
+  });
+
   it("marks a notice verified once a second contributor's board contains it", async () => {
     await ingest(NOTICES, "user-a");
     await ingest(NOTICES, "user-b", at(1));
@@ -160,6 +186,29 @@ describe("ingestJobs", () => {
     const b = await ingest(JOBS, "user-b", at(1));
     expect(b.events).toHaveLength(0);
     expect((await t.db.select().from(jobs).where(eq(jobs.verified, true))).length).toBe(62);
+  });
+
+  it("rewrites only jobs that are new or that CDC changed, old ones included", async () => {
+    await seedUnrelated();
+    await ingest(JOBS, "user-a");
+    // The same list again: nothing new, nothing changed, nothing rewritten.
+    const again = await ingest(JOBS, "user-a", at(30));
+    expect(again.counts).toEqual({ new: 0, updated: 0 });
+    const [untouched] = await t.db.select().from(jobs).where(eq(jobs.jobKey, "2026-2027-171-3"));
+    expect(untouched.lastSeenAt).toEqual(NOW);
+    // CDC moves an older job's deadline: that one job is rewritten.
+    const moved = await ingest(JOBS.replace("2026-10-22 14:00", "2026-10-23 14:00"), "user-a", at(60));
+    expect(moved.counts).toEqual({ new: 0, updated: 1 });
+    const [rewritten] = await t.db.select().from(jobs).where(eq(jobs.jobKey, "2026-2027-171-3"));
+    expect(rewritten.lastSeenAt).toEqual(at(60));
+  });
+
+  it("records a new student's sightings of jobs already on the board, however old", async () => {
+    await seedUnrelated();
+    await ingest(JOBS, "user-a");
+    const b = await ingest(JOBS, "user-b", at(30));
+    expect(b.counts).toEqual({ new: 0, updated: 0 });
+    expect(await t.db.select().from(jobSightings).where(eq(jobSightings.userId, "user-b"))).toHaveLength(62);
   });
 
   it("emits job.window_changed when a resume deadline moves", async () => {
