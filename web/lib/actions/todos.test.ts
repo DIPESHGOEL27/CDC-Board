@@ -13,6 +13,7 @@ const action = (key: string, company: string, over: Partial<NoticeAction> = {}):
   host: "forms.gle",
   deadline: hours(5),
   extended: false,
+  onlyIfNoLink: false,
   noticeKey: key,
   postedAt: hours(-2),
   ...over,
@@ -62,6 +63,14 @@ describe("buildTodos", () => {
 });
 
 describe("buildChecklists", () => {
+  it("leaves a form for students whose test link didn't arrive off everyone's list, but on the company's checklist", () => {
+    const missingLink = action("airbus|forms.gle/x", "Airbus", { onlyIfNoLink: true });
+    expect(buildTodos([missingLink], [job("Airbus", { applied: true })], new Map(), NOW)).toEqual([]);
+    const lists = buildChecklists([missingLink], [{ jobKey: "a1", company: "Airbus" }], new Map());
+    expect(lists.a1.map((t) => t.onlyIfNoLink)).toEqual([true]);
+    expect(isToFill(lists.a1[0], false, NOW.getTime())).toBe(false);
+  });
+
   it("gives every job at a company that company's forms, closed ones too, soonest first", () => {
     const lists = buildChecklists(
       [

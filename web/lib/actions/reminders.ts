@@ -18,8 +18,9 @@ const clock = (d: Date) => d.toLocaleTimeString("en-IN", { hour: "numeric", minu
  */
 export async function findDueActionReminders(db: Db, now: Date): Promise<IngestEvent[]> {
   const horizon = now.getTime() + FORM_THRESHOLDS_H[0] * HOUR_MS;
+  // A form for missing test links concerns a few students, so it's never pushed to everyone.
   const due = extractActions(await listActionNotices(db, now)).filter(
-    (a) => a.deadline && a.deadline > now && a.deadline.getTime() <= horizon,
+    (a) => !a.onlyIfNoLink && a.deadline && a.deadline > now && a.deadline.getTime() <= horizon,
   );
   if (!due.length) return [];
 

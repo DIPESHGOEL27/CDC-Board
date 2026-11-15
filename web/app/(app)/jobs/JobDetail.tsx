@@ -33,11 +33,13 @@ type Props = {
 /** Every form and portal for the company, closed ones too, so a forgotten form shows up before it's filled twice. */
 function Checklist({ items, done, onDone, now }: FormChecklist) {
   if (!items.length) return null;
-  const ticked = items.filter((t) => done.has(t.key)).length;
+  // Forms for missing test links concern a few students, so they don't count towards "done".
+  const counted = items.filter((t) => !t.onlyIfNoLink);
+  const ticked = counted.filter((t) => done.has(t.key)).length;
   return (
     <section className="checklist">
       <h3>
-        Forms for this company · {ticked} of {items.length} done
+        Forms for this company{counted.length > 0 && ` · ${ticked} of ${counted.length} done`}
       </h3>
       <ul className="list">
         {items.map((t) => (

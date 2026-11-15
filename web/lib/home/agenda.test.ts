@@ -46,6 +46,7 @@ const todo = (key: string, company: string, deadlineH: number | null, over: Part
   deadline: deadlineH == null ? null : iso(deadlineH),
   due: null,
   extended: false,
+  onlyIfNoLink: false,
   relevance: "applied",
   done: false,
   doneWhen: null,

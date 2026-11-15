@@ -33,6 +33,11 @@ export type NoticeAction = {
   deadline: Date | null;
   /** A later notice moved the deadline later. */
   extended: boolean;
+  /**
+   * Only for students whose test or registration link didn't arrive ("Shortlisted candidates who have not received the
+   * test link are requested to fill out the following form"): not a to-do for everyone.
+   */
+  onlyIfNoLink: boolean;
   /** The latest notice about it. */
   noticeKey: string;
   postedAt: Date | null;
@@ -56,6 +61,8 @@ const DOCUMENTS = /^(drive\.google\.com|sheets\.google\.com|docs\.google\.com)$/
 // What students are asked to do; a link counts only if one of these comes shortly before it.
 const ASK = /\b(fill(?:ing)?|apply|applying|register|registering|registration|complete|submit|sign[ -]?up|enrol(?:l|ling)?)\b/i;
 const ASK_REACH = 300;
+// "who have not received the test link", "if you have applied but have not received the registration link".
+const NO_LINK = /\b(?:not|n't)\s{1,3}(?:yet\s{1,3})?received\s{1,3}(?:the\s{1,3}|their\s{1,3}|any\s{1,3})?(?:test|registration|assessment|exam|interview)?\s{0,3}links?\b/i;
 // What an extension notice without a link moves: forms ("the survey form … extended") or portals ("CV submission …").
 const MOVES_FORMS = /\b(form|forms|link|registration|survey)\b/i;
 const MOVES_PORTALS = /\b(portal|cv|application|apply)\b/i;
@@ -139,11 +146,14 @@ export function findDeadline(input: string, posted: Date = new Date()): Date | n
  * Links a notice asks students to open: after an ask ("fill", "apply", "register" …), not meeting links or shared
  * documents (Drive files, Docs, Sheets); trailing punctuation dropped.
  */
-function links(text: string): { url: string; host: string; key: string; kind: NoticeAction["kind"]; wellKnown: boolean }[] {
-  const found = [];
+type FoundLink = { url: string; host: string; key: string; kind: NoticeAction["kind"]; wellKnown: boolean; onlyIfNoLink: boolean };
+
+function links(text: string): FoundLink[] {
+  const found: FoundLink[] = [];
   for (const m of text.matchAll(URL_PATTERN)) {
     const start = m.index ?? 0;
-    if (!ASK.test(text.slice(Math.max(0, start - ASK_REACH), start))) continue;
+    const before = text.slice(Math.max(0, start - ASK_REACH), start);
+    if (!ASK.test(before)) continue;
     const url = m[0].replace(/[.,;:!?]+$/, "");
     let parsed: URL;
     try {
@@ -161,6 +171,7 @@ function links(text: string): { url: string; host: string; key: string; kind: No
       key: `${host}${parsed.pathname.replace(/\/+$/, "")}`,
       kind: isForm ? ("form" as const) : ("portal" as const),
       wellKnown: googleForm || EARLY_FORMS.test(host) || HIRING_SITES.test(host),
+      onlyIfNoLink: NO_LINK.test(before),
     });
   }
   return found;
@@ -192,6 +203,7 @@ export function extractActions(notices: ActionNotice[]): NoticeAction[] {
         host: link.host,
         deadline: next,
         extended: (before?.extended ?? false) || moved(before?.deadline ?? null, next),
+        onlyIfNoLink: (before?.onlyIfNoLink ?? false) || link.onlyIfNoLink,
         noticeKey: n.noticeKey,
         postedAt: before?.postedAt ?? n.noticeAt,
       });

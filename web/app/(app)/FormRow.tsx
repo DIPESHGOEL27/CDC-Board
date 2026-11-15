@@ -90,6 +90,7 @@ export function FormRow({ todo, doneWhen, now, onDone, showCompany = true }: Pro
             <span>
               <span className="company">{todo.company}</span>
               {todo.extended && <span className="badge source">Extended</span>}
+            {todo.onlyIfNoLink && <span className="badge closed">Only if your link didn&apos;t arrive</span>}
               {todo.relevance === "applied" && <span className="badge open">You applied</span>}
               {todo.relevance === "shown" && <span className="badge upcoming">Shown to you</span>}
             </span>
@@ -103,6 +104,7 @@ export function FormRow({ todo, doneWhen, now, onDone, showCompany = true }: Pro
               {what} · {where(todo)}
             </span>
             {todo.extended && <span className="badge source">Extended</span>}
+            {todo.onlyIfNoLink && <span className="badge closed">Only if your link didn&apos;t arrive</span>}
           </span>
         )}
         <span className="small">

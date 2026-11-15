@@ -24,6 +24,11 @@ describe("form reminders", () => {
     t = await createTestDb();
     // Due at 19:30 IST, five hours from NOW.
     await t.db.insert(notices).values(notice("n1", hours(-2), form("5th November 2026, 7:30 PM")));
+    // Only for students whose registration link didn't arrive: no reminder to everyone.
+    await t.db.insert(notices).values({
+      ...notice("n9", hours(-2), "Please fill the following google form if you have applied but have not received the registration link. Form Link: https://forms.gle/navi Deadline: 5th November 2026, 7:30 PM"),
+      company: "NAVI",
+    });
   });
   afterAll(async () => {
     await t.close();

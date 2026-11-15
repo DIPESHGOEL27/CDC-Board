@@ -159,6 +159,30 @@ describe("extractActions", () => {
     expect(extractActions([notice({ text: fake, linkable: false })])[0]).toMatchObject({ url: null });
   });
 
+  it("marks a form only for students whose test link didn't arrive", () => {
+    // Avathon, 14 Nov, and Navi's registration link, 4 Nov (CDC's wording).
+    const avathon = notice({
+      company: "AVATHON",
+      text:
+        "The test links have been shared with the shortlisted students on their Institute email IDs. Note: Shortlisted " +
+        "candidates who have not received the test link are requested to fill out the following form. Form link: " +
+        "https://forms.gle/x4aCNmtBKTSk2dz79 Venue: Nalanda Classroom Complex",
+    });
+    const navi = notice({
+      company: "NAVI",
+      noticeKey: "2026-2027-101",
+      text:
+        "Please fill the following google form if you have applied but have not received the registration link. Form " +
+        "Link: https://forms.gle/yjbPCZExgA9TZbW16 Deadline: 4th November 2026, 10:00 PM",
+    });
+    const actions = extractActions([avathon, navi, notice({ text: SURVEY })]);
+    expect(Object.fromEntries(actions.map((a) => [a.company, a.onlyIfNoLink]))).toEqual({
+      AVATHON: true,
+      NAVI: true,
+      "ITC LIMITED": false,
+    });
+  });
+
   it("stays fast on hostile text", () => {
     const hostile = `fill by ${"1st November 2026 ".repeat(5000)} https://${"a".repeat(30_000)}`;
     const started = performance.now();

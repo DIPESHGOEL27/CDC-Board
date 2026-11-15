@@ -14,6 +14,8 @@ export type Todo = {
   /** "6 Nov, 8:00 pm" in IST, formatted here so the browser shows exactly what the server rendered. */
   due: string | null;
   extended: boolean;
+  /** Only for students whose test or registration link didn't arrive (lib/actions/extract.ts). */
+  onlyIfNoLink: boolean;
   /** applied: a job they applied to there; shown: ERP shows them one of its jobs. */
   relevance: "applied" | "shown" | null;
   done: boolean;
@@ -47,6 +49,7 @@ function toTodo(a: NoticeAction, relevance: Todo["relevance"], doneAt: Date | un
     deadline: a.deadline?.toISOString() ?? null,
     due: a.deadline ? istText(a.deadline) : null,
     extended: a.extended,
+    onlyIfNoLink: a.onlyIfNoLink,
     relevance,
     done: doneAt !== undefined,
     doneWhen: doneAt ? istText(doneAt) : null,
@@ -64,15 +67,22 @@ export function formState(todo: Pick<Todo, "deadline">, done: boolean, now: numb
   return new Date(todo.deadline).getTime() > now ? "open" : "missed";
 }
 
-/** Still to fill: not ticked, and before its deadline (or, without one, within days of its notice). */
-export function isToFill(todo: Pick<Todo, "deadline" | "postedAt">, done: boolean, now: number): boolean {
+/**
+ * Still to fill: not ticked, and before its deadline (or, without one, within days of its notice). A form for missing
+ * test links is for the few it concerns, so it never counts.
+ */
+export function isToFill(todo: Pick<Todo, "deadline" | "postedAt"> & { onlyIfNoLink?: boolean }, done: boolean, now: number): boolean {
   const time = (iso: string | null) => (iso ? new Date(iso).getTime() : null);
-  return !done && stillOpen(time(todo.deadline), time(todo.postedAt), now);
+  return !todo.onlyIfNoLink && !done && stillOpen(time(todo.deadline), time(todo.postedAt), now);
 }
 
-/** Open to-dos (deadline ahead, or no deadline and recent), soonest first, those without a deadline last. */
+/**
+ * Open to-dos (deadline ahead, or no deadline and recent), soonest first, those without a deadline last. Forms for
+ * missing test links aren't everyone's to-do: the test's "Got your link?" prompt offers them.
+ */
 export function buildTodos(actions: NoticeAction[], jobs: TodoJob[], done: Map<string, Date>, now: Date): Todo[] {
   return actions
+    .filter((a) => !a.onlyIfNoLink)
     .filter((a) => stillOpen(a.deadline?.getTime() ?? null, a.postedAt?.getTime() ?? null, now.getTime()))
     .sort(byDeadline)
     .map((a) => {
