@@ -195,4 +195,67 @@ describe("companyProgress", () => {
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ name: "ITC Limited", profiles: ["Analyst", "Engineer"], phase: "cv_closed" });
   });
+
+  it("reads a round 2 from CDC's notices, on a test the schedule already shows too", () => {
+    const [cba] = companyProgress({
+      jobs: [job("cba", "Commonwealth Bank of Australia")],
+      notices: [
+        notice("Commonwealth Bank of Australia", "PFA the test shortlist for the Assessment of Commonwealth Bank of Australia.", 70, "Shortlist"),
+        notice(
+          "Commonwealth Bank of Australia",
+          "PFA the test room allocation of shortlisted candidates for the Assessment (Round 2) of Commonwealth Bank of Australia, scheduled from 9:00 AM onwards on 9th November, 2026.",
+          5,
+        ),
+      ],
+      sessions: [test("Commonwealth Bank of Australia", -50), test("Commonwealth Bank of Australia", -3)],
+      now: NOW,
+    });
+    expect(cba.steps.map((s) => s.stage)).toEqual(["cv", "test_shortlist", "test", "round2"]);
+    expect(cba.phase).toBe("test_done");
+  });
+
+  it("lays out each company's track: done, open, waiting, skipped, and what comes next", () => {
+    const list = companyProgress({
+      jobs: [
+        job("navi", "Navi Technologies"),
+        job("open", "IQVIA", { status: "open", resumeEnd: iso(20) }),
+        job("jsw", "JSW Group"),
+      ],
+      notices: [
+        notice("NAVI", "PFA the test shortlist for the Assessment of NAVI.", 60, "Shortlist"),
+        notice("JSW GROUP", "PFB the shortlist for the Interview round of JSW Group.", 20),
+      ],
+      sessions: [test("NAVI", -50)],
+      now: NOW,
+    });
+    const track = (name: string) => list.find((c) => c.name === name)!.track.map((t) => `${t.stage}:${t.state}`);
+    expect(track("Navi Technologies")).toEqual([
+      "cv:done",
+      "test_shortlist:done",
+      "test:done",
+      "interview_shortlist:waiting",
+      "offers:waiting",
+    ]);
+    expect(list.find((c) => c.name === "Navi Technologies")!.next).toEqual({ stage: "interview_shortlist", state: "waiting", at: null });
+    expect(track("IQVIA")).toEqual(["cv:open", "test:waiting", "interview_shortlist:waiting", "offers:waiting"]);
+    // Straight to interviews: no test this time.
+    expect(track("JSW Group")).toEqual(["cv:done", "test:skipped", "interview_shortlist:done", "offers:waiting"]);
+  });
+
+  it("shows a PPT and a test still to come as upcoming", () => {
+    const [porter] = companyProgress({
+      jobs: [job("p", "Porter Technologies", { status: "open", resumeStart: iso(-30), resumeEnd: iso(10) })],
+      notices: [],
+      sessions: [{ ...test("PORTER", -26), kind: "ppt" }, test("PORTER", 30)],
+      now: NOW,
+    });
+    expect(porter.track.map((t) => `${t.stage}:${t.state}`)).toEqual([
+      "ppt:done",
+      "cv:open",
+      "test:upcoming",
+      "interview_shortlist:waiting",
+      "offers:waiting",
+    ]);
+    expect(porter.next?.stage).toBe("cv");
+  });
 });

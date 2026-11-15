@@ -509,3 +509,17 @@ td.detail-cell { padding-left: 68px; } /* lines up with the company column */
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 .alerts-bar { margin-bottom: var(--space-4); }
 .nudges-card { margin-bottom: var(--space-4); display: grid; gap: var(--space-2); justify-items: start; }
+
+/* Company progress: each company's hiring track (app/(app)/jobs/CompanyProgressView.tsx) */
+.progress-toolbar input[type="search"] { flex: 1 1 220px; }
+.progress-toolbar .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; }
+.progress-group .list > .progress-row { padding: var(--space-3) var(--space-4); }
+.progress-next { flex-basis: 100%; font-size: 0.85rem; font-weight: 600; color: var(--info); }
+.progress-next.waiting { color: var(--muted); font-weight: 500; }
+.track { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; font-size: 0.82rem; }
+.track-step { display: inline-flex; align-items: baseline; gap: 4px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--rule); }
+.track-step.done { background: var(--ok-soft); border-color: transparent; color: var(--ok); }
+.track-step.open, .track-step.upcoming { background: var(--info-soft); border-color: var(--info); color: var(--info); font-weight: 600; }
+.track-step.waiting { border-style: dashed; color: var(--muted); }
+.track-step.skipped { color: var(--muted); text-decoration: line-through; opacity: 0.7; }
+.track-date { font-size: 0.76rem; opacity: 0.8; }

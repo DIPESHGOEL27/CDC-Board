@@ -11,7 +11,7 @@ import type { ScheduleEvent } from "@/lib/schedule/parse";
 
 export type ProgressNotice = { noticeKey: string; company: string; category: string; text: string; noticeAt: Date | null };
 
-export type Stage = "cv" | "ppt" | "test_shortlist" | "test" | "interview_shortlist" | "offers";
+export type Stage = "cv" | "ppt" | "test_shortlist" | "test" | "round2_shortlist" | "round2" | "interview_shortlist" | "offers";
 export type Step = { stage: Stage; at: string; past: boolean; noticeKey: string | null };
 
 /**
@@ -25,6 +25,13 @@ export type Phase = "cv_open" | "cv_closed" | "test_upcoming" | "test_done" | "i
  */
 export type You = "applied" | "not_interested" | "open_to_you" | "not_for_you" | "not_applied" | null;
 
+/**
+ * One stage on a company's track: done, open (CV submission now), upcoming (scheduled), waiting (not yet), or skipped
+ * (a later stage happened without it, e.g. straight to interviews).
+ */
+export type TrackState = "done" | "open" | "upcoming" | "waiting" | "skipped";
+export type TrackStep = { stage: Stage; state: TrackState; at: string | null };
+
 export type CompanyProgress = {
   key: string;
   name: string;
@@ -33,6 +40,10 @@ export type CompanyProgress = {
   phase: Phase;
   you: You;
   steps: Step[];
+  /** Every stage in hiring order, as far as it has got: PPT and round 2 only when the company has them. */
+  track: TrackStep[];
+  /** The first stage not done yet (open, upcoming or waiting); null when results are out. */
+  next: TrackStep | null;
   /** The latest moment anything happened or is set to happen, for sorting. */
   lastAt: string;
 };
@@ -44,6 +55,8 @@ const OFFERS =
 const INTERVIEW_SHORTLIST = /\bshortlist(?:ed)?\b[^.\n]{0,60}\binterview|\binterview\b[^.\n]{0,40}\bshortlist/i;
 const TEST_SHORTLIST = /\btest\s{1,3}shortlists?\b|\bshortlist(?:s|ed)?\b[^.\n]{0,80}\b(?:assessment|test)\b/i;
 const ROOM_LIST = /\broom[\s-]{0,3}(?:allocation|allotment)/i;
+// "the Assessment (Round 2) of Commonwealth Bank of Australia", "Round-II", "second round", "2nd assessment".
+const ROUND2 = /\bround[\s-]{0,3}(?:2|ii|two)\b|\b(?:second|2nd)\s{1,3}(?:round|assessment|test)\b/i;
 const TEST_SESSION_REACH_MS = 24 * 60 * 60 * 1000; // a room notice within a day of a scheduled test is that test
 const SHORTLIST_TO_TEST_MS = 24 * 60 * 60 * 1000; // a test shortlist's test is held within about a day
 const BEFORE_CV_MS = 2 * 24 * 60 * 60 * 1000; // a PPT can come shortly before the CV window opens
@@ -60,20 +73,52 @@ function stageOfNotice(n: ProgressNotice): Stage | null {
   const text = n.text.slice(0, MAX_TEXT);
   if (OFFERS.test(text)) return /\bppo\b/i.test(n.category) ? null : "offers";
   if (INTERVIEW_SHORTLIST.test(text)) return "interview_shortlist";
-  if (TEST_SHORTLIST.test(text)) return "test_shortlist";
-  if (ROOM_LIST.test(text)) return "test";
+  // Whichever the notice is about comes first: "PFA the test room allocation of shortlisted candidates…" is a room list,
+  // "PFA the test shortlist… The room allocation will be released shortly" a shortlist.
+  const shortlistAt = text.search(TEST_SHORTLIST);
+  const roomListAt = text.search(ROOM_LIST);
+  const round2 = ROUND2.test(text);
+  if (roomListAt >= 0 && (shortlistAt < 0 || roomListAt < shortlistAt)) return round2 ? "round2" : "test";
+  if (shortlistAt >= 0) return round2 ? "round2_shortlist" : "test_shortlist";
   return null;
 }
 
+const isTest = (stage: Stage) => stage === "test" || stage === "round2";
+const isShortlist = (stage: Stage) => stage === "test_shortlist" || stage === "round2_shortlist";
+
 function phaseOf(steps: Step[], jobs: BoardJob[], now: number): Phase {
-  const has = (stage: Stage, past?: boolean) => steps.some((s) => s.stage === stage && (past === undefined || s.past === past));
+  const has = (stage: Stage) => steps.some((s) => s.stage === stage);
+  const hasTest = (past: boolean) => steps.some((s) => isTest(s.stage) && s.past === past);
   if (has("offers")) return "offers";
   if (has("interview_shortlist")) return "interviews";
-  if (has("test", false)) return "test_upcoming";
-  if (has("test", true)) return "test_done";
-  const shortlist = steps.filter((s) => s.stage === "test_shortlist").at(-1);
+  if (hasTest(false)) return "test_upcoming";
+  if (hasTest(true)) return "test_done";
+  const shortlist = steps.filter((s) => isShortlist(s.stage)).at(-1);
   if (shortlist) return now - new Date(shortlist.at).getTime() > SHORTLIST_TO_TEST_MS ? "test_done" : "test_upcoming";
   return jobs.some((j) => j.status === "open" || j.status === "upcoming") ? "cv_open" : "cv_closed";
+}
+
+// Hiring order. PPT, a separate test shortlist and round 2 show only when the company has them; the rest always do.
+const ORDER: Stage[] = ["ppt", "cv", "test_shortlist", "test", "round2_shortlist", "round2", "interview_shortlist", "offers"];
+const ALWAYS = new Set<Stage>(["cv", "test", "interview_shortlist", "offers"]);
+
+function trackOf(steps: Step[], jobs: BoardJob[]): TrackStep[] {
+  const cvOpen = jobs.some((j) => j.status === "open" || j.status === "upcoming");
+  const seen = ORDER.map((stage): TrackStep | null => {
+    const mine = steps.filter((s) => s.stage === stage);
+    const done = mine.filter((s) => s.past).at(-1);
+    const coming = mine.find((s) => !s.past);
+    if (stage === "cv" && cvOpen) return { stage, state: "open", at: coming?.at ?? done?.at ?? null };
+    if (coming) return { stage, state: "upcoming", at: coming.at };
+    if (done) return { stage, state: "done", at: done.at };
+    return null;
+  });
+  const furthest = seen.reduce((last, step, i) => (step ? i : last), -1);
+  return seen.flatMap((step, i): TrackStep[] => {
+    if (step) return [step];
+    if (!ALWAYS.has(ORDER[i])) return [];
+    return [{ stage: ORDER[i], state: i < furthest ? "skipped" : "waiting", at: null }];
+  });
 }
 
 function youAt(jobs: BoardJob[]): You {
@@ -117,10 +162,13 @@ export function companyProgress({
     if (cvEnd) steps.push({ stage: "cv", at: cvEnd, past: new Date(cvEnd).getTime() <= t, noticeKey: null });
 
     const mine = sessions.filter((s) => s.start.getTime() >= since && sameFirmInSchedule(s.company, name));
+    const scheduledTests: { step: Step; start: number }[] = [];
     for (const s of mine) {
-      steps.push({ stage: s.kind === "ppt" ? "ppt" : "test", at: s.start.toISOString(), past: s.end.getTime() <= t, noticeKey: null });
+      const stage: Stage = s.kind === "ppt" ? "ppt" : ROUND2.test(`${s.profile ?? ""} ${s.note ?? ""}`) ? "round2" : "test";
+      const step: Step = { stage, at: s.start.toISOString(), past: s.end.getTime() <= t, noticeKey: null };
+      steps.push(step);
+      if (s.kind === "test") scheduledTests.push({ step, start: s.start.getTime() });
     }
-    const testTimes = mine.filter((s) => s.kind === "test").map((s) => s.start.getTime());
 
     for (const n of notices) {
       if (!n.noticeAt || n.noticeAt.getTime() < since || !sameFirmInNotice(n.company, name)) continue;
@@ -130,14 +178,19 @@ export function companyProgress({
       // Interviews and offers come after applications close; one posted before is another process's.
       const cvClosesAt = cvEnd ? new Date(cvEnd).getTime() : -Infinity;
       if ((stage === "interview_shortlist" || stage === "offers") && when < cvClosesAt) continue;
-      // A room list belongs to a test the schedule already shows.
-      if (stage === "test" && testTimes.some((start) => Math.abs(start - when) <= TEST_SESSION_REACH_MS)) continue;
+      // A room list belongs to a test the schedule already shows; a round 2 one says which round that test is.
+      const scheduled = isTest(stage) ? scheduledTests.filter((s) => Math.abs(s.start - when) <= TEST_SESSION_REACH_MS) : [];
+      if (scheduled.length) {
+        if (stage === "round2") scheduled.sort((a, b) => Math.abs(a.start - when) - Math.abs(b.start - when))[0].step.stage = "round2";
+        continue;
+      }
       // A test known only from its room list happens a few hours after the list.
-      const past = stage === "test" ? when + ROOM_TO_TEST_MS <= t : when <= t;
+      const past = isTest(stage) ? when + ROOM_TO_TEST_MS <= t : when <= t;
       steps.push({ stage, at: n.noticeAt.toISOString(), past, noticeKey: n.noticeKey });
     }
 
     steps.sort((a, b) => a.at.localeCompare(b.at));
+    const track = trackOf(steps, companyJobs);
     list.push({
       key,
       name,
@@ -146,6 +199,8 @@ export function companyProgress({
       phase: phaseOf(steps, companyJobs, t),
       you: youAt(companyJobs),
       steps,
+      track,
+      next: track.find((s) => s.state === "open" || s.state === "upcoming" || s.state === "waiting") ?? null,
       lastAt: steps.at(-1)?.at ?? "",
     });
   }

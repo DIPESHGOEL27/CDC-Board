@@ -1,22 +1,38 @@
-import Link from "next/link";
-import type { CompanyProgress, Phase, Stage, You } from "@/lib/companies/progress";
+"use client";
 
-const PHASES: { phase: Phase; title: string; note: string }[] = [
-  { phase: "offers", title: "Results out", note: "CDC has posted the offers." },
-  { phase: "interviews", title: "Interviews", note: "The interview shortlist is out; results pending." },
-  { phase: "test_upcoming", title: "Test coming up", note: "A test is scheduled or its shortlist just came out." },
-  { phase: "test_done", title: "Test done, waiting", note: "No interview shortlist or results yet." },
-  { phase: "cv_open", title: "CV submission open", note: "Still taking applications." },
-  { phase: "cv_closed", title: "CV closed, waiting", note: "No test or interview shortlist yet." },
+import Link from "next/link";
+import { useState } from "react";
+import type { CompanyProgress, Phase, Stage, TrackStep, You } from "@/lib/companies/progress";
+
+type Filter = "all" | "cv_open" | "test_pending" | "test_done" | "interviews" | "offers";
+
+const FILTERS: { value: Filter; label: string; phases: Phase[] }[] = [
+  { value: "all", label: "All", phases: [] },
+  { value: "cv_open", label: "CV open", phases: ["cv_open"] },
+  { value: "test_pending", label: "Test pending", phases: ["cv_closed", "test_upcoming"] },
+  { value: "test_done", label: "Test done", phases: ["test_done"] },
+  { value: "interviews", label: "Interviews", phases: ["interviews"] },
+  { value: "offers", label: "Results out", phases: ["offers"] },
 ];
 
-const STAGE_LABEL: Record<Stage, [past: string, future: string]> = {
-  cv: ["CV closed", "CV closes"],
-  ppt: ["PPT", "PPT"],
-  test_shortlist: ["Test shortlist", "Test shortlist"],
-  test: ["Test", "Test"],
-  interview_shortlist: ["Interview shortlist", "Interview shortlist"],
-  offers: ["Offers", "Offers"],
+const STAGE_LABEL: Record<Stage, string> = {
+  ppt: "PPT",
+  cv: "CV",
+  test_shortlist: "Test shortlist",
+  test: "Test",
+  round2_shortlist: "Round 2 shortlist",
+  round2: "Round 2",
+  interview_shortlist: "Interview shortlist",
+  offers: "Offers",
+};
+
+const STATE_MARK: Record<TrackStep["state"], string> = { done: "✓", open: "●", upcoming: "◷", waiting: "○", skipped: "–" };
+const STATE_WORD: Record<TrackStep["state"], string> = {
+  done: "done",
+  open: "open now",
+  upcoming: "coming up",
+  waiting: "not yet",
+  skipped: "skipped",
 };
 
 const YOU_CHIP: Record<NonNullable<You>, { label: string; tone: string }> = {
@@ -27,16 +43,28 @@ const YOU_CHIP: Record<NonNullable<You>, { label: string; tone: string }> = {
   not_applied: { label: "Not applied", tone: "closed" },
 };
 
-const day = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+// CDC posts the final interview shortlists just before the placement season opens.
+const INTERVIEW_SHORTLIST_HINT = "usually late November";
 
-function Trail({ company }: { company: CompanyProgress }) {
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+
+function nextLine(next: TrackStep | null): string {
+  if (!next) return "Results out";
+  const label = STAGE_LABEL[next.stage];
+  if (next.state === "open") return next.at ? `CV submission open till ${day(next.at)}` : "CV submission open";
+  if (next.state === "upcoming") return next.at ? `${label} on ${day(next.at)}` : `${label} coming up`;
+  const hint = next.stage === "interview_shortlist" ? ` · ${INTERVIEW_SHORTLIST_HINT}` : "";
+  return `Waiting for ${label.toLowerCase()}${hint}`;
+}
+
+function Track({ company }: { company: CompanyProgress }) {
   return (
-    <ol className="trail" aria-label={`Stages at ${company.name}`}>
-      {company.steps.map((s, i) => (
-        <li key={`${s.stage}-${s.at}-${i}`} className={s.past ? "past" : "next"}>
-          {s.past ? "✓ " : <span className="sr-only">Upcoming: </span>}
-          {STAGE_LABEL[s.stage][s.past ? 0 : 1]} <span className="muted">{day(s.at)}</span>
+    <ol className="track" aria-label={`Stages at ${company.name}`}>
+      {company.track.map((s) => (
+        <li key={s.stage} className={`track-step ${s.state}`} title={`${STAGE_LABEL[s.stage]}: ${STATE_WORD[s.state]}`}>
+          <span aria-hidden="true">{STATE_MARK[s.state]}</span> {STAGE_LABEL[s.stage]}
+          {s.at && s.state !== "skipped" && <span className="track-date">{day(s.at)}</span>}
+          <span className="sr-only">, {STATE_WORD[s.state]}</span>
         </li>
       ))}
     </ol>
@@ -45,6 +73,7 @@ function Trail({ company }: { company: CompanyProgress }) {
 
 function Row({ company }: { company: CompanyProgress }) {
   const chip = company.you ? YOU_CHIP[company.you] : null;
+  const waiting = company.next?.state === "waiting";
   return (
     <li className="progress-row">
       <div className="progress-name">
@@ -53,68 +82,64 @@ function Row({ company }: { company: CompanyProgress }) {
         </Link>
         {chip && <span className={`badge ${chip.tone}`}>{chip.label}</span>}
         {company.profiles.length > 0 && <span className="small muted">{company.profiles.join(" · ")}</span>}
+        <span className={`progress-next${waiting ? " waiting" : ""}`}>Next: {nextLine(company.next)}</span>
       </div>
-      <Trail company={company} />
+      <Track company={company} />
     </li>
   );
 }
 
-/** Where every company's process stands, grouped by stage, with the student's own companies counted first. */
+/** Every company's hiring track (PPT, CV, tests, round 2, interviews, offers), filterable by where it stands. */
 export function CompanyProgressView({ companies, mineOnly }: { companies: CompanyProgress[]; mineOnly: boolean }) {
-  const applied = companies.filter((c) => c.you === "applied");
-  const shown = mineOnly ? applied : companies;
-  const count = (phase: Phase) => applied.filter((c) => c.phase === phase).length;
+  const [filter, setFilter] = useState<Filter>("all");
+  const [appliedOnly, setAppliedOnly] = useState(mineOnly);
+  const [query, setQuery] = useState("");
+
+  const q = query.trim().toLowerCase();
+  const base = companies.filter((c) => (!appliedOnly || c.you === "applied") && (!q || c.name.toLowerCase().includes(q)));
+  const inFilter = (c: CompanyProgress, f: Filter) => f === "all" || FILTERS.find((x) => x.value === f)!.phases.includes(c.phase);
+  const shown = base.filter((c) => inFilter(c, filter));
+  const applied = companies.filter((c) => c.you === "applied").length;
 
   return (
     <>
-      {applied.length > 0 && (
-        <section className="card card-pad progress-summary" aria-labelledby="mine-summary">
-          <h2 id="mine-summary">The {applied.length} companies you applied to</h2>
-          <dl className="pulse compact">
-            {PHASES.map(({ phase, title }) => (
-              <div key={phase} className={count(phase) ? undefined : "zero"}>
-                <dt>{title}</dt>
-                <dd>{count(phase)}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      )}
-
-      <div className="toolbar">
-        <Link className={`btn${mineOnly ? " ghost" : ""}`} href="/jobs?view=companies" aria-current={mineOnly ? undefined : "page"}>
-          All companies ({companies.length})
-        </Link>
-        <Link className={`btn${mineOnly ? "" : " ghost"}`} href="/jobs?view=companies&mine=1" aria-current={mineOnly ? "page" : undefined}>
-          Applied ({applied.length})
-        </Link>
+      <div className="toolbar progress-toolbar">
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search a company…"
+          aria-label="Search companies"
+        />
+        <label className="toggle">
+          <input type="checkbox" checked={appliedOnly} onChange={(e) => setAppliedOnly(e.target.checked)} /> Only the {applied}{" "}
+          I applied to
+        </label>
+      </div>
+      <div className="status-chips" role="group" aria-label="Where the company stands">
+        {FILTERS.map(({ value, label }) => (
+          <button key={value} type="button" className="status-chip" aria-pressed={filter === value} onClick={() => setFilter(value)}>
+            {label} <span className="chip-count">{base.filter((c) => inFilter(c, value)).length}</span>
+          </button>
+        ))}
       </div>
 
-      {PHASES.map(({ phase, title, note }) => {
-        const rows = shown.filter((c) => c.phase === phase);
-        if (!rows.length) return null;
-        return (
-          <section key={phase} className="card progress-group" aria-labelledby={`phase-${phase}`}>
-            <div className="card-pad">
-              <h2 id={`phase-${phase}`}>
-                {title} <span className="muted">({rows.length})</span>
-              </h2>
-              <p className="small muted card-note">{note}</p>
-            </div>
-            <ul className="list">
-              {rows.map((c) => (
-                <Row key={c.key} company={c} />
-              ))}
-            </ul>
-          </section>
-        );
-      })}
-      {!shown.length && (
-        <p className="empty">{mineOnly ? "No companies you applied to yet." : "No companies on the board yet."}</p>
-      )}
+      <section className="card progress-group" aria-label="Companies">
+        {shown.length ? (
+          <ul className="list">
+            {shown.map((c) => (
+              <Row key={c.key} company={c} />
+            ))}
+          </ul>
+        ) : (
+          <p className="empty">{appliedOnly ? "None of the companies you applied to are here." : "No companies match."}</p>
+        )}
+      </section>
+
       <p className="small muted">
-        Read from CDC&apos;s notices and schedule: test shortlists, room lists, interview shortlists and offers. A company
-        whose notices CDC hasn&apos;t posted yet stays at its last known stage.
+        ✓ done · ● open now · ◷ coming up · ○ not yet · – skipped. Read from CDC&apos;s schedule and notices: test
+        shortlists, room lists, round 2, interview shortlists and offers. A company stays at its last known stage until CDC
+        posts the next.
       </p>
     </>
   );
