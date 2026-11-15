@@ -66,7 +66,10 @@ export async function POST(req: Request) {
   if (result.events.length) after(() => deliverEvents(db, result.events, result.summaryOnly, now));
   const accepted = result.result === "accepted";
   // The board's shared jobs and notices are cached between page views: an upload that changed them clears that cache.
-  if (accepted && result.counts.new + result.counts.updated > 0) {
+  // A notice page that only confirms one already synced (most of them: links become clickable) waits for the cache's
+  // hourly refresh; each clear costs the next view a fresh read.
+  const changed = kind === "noticeBodies" ? result.counts.new > 0 : result.counts.new + result.counts.updated > 0;
+  if (accepted && changed) {
     await refreshShared(kind === "notices" || kind === "noticeBodies" ? SHARED.notices : SHARED.jobs);
   }
   // A room list just posted is fetched by this browser in the same cycle, not at the next check-in.
