@@ -47,7 +47,10 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
     return (
       <>
         {head}
-        <CompanyProgressView companies={companies} mineOnly={params.mine === "1"} />
+        <CompanyProgressView
+          companies={companies.map((c) => ({ key: c.key, name: c.name, profiles: c.profiles, jobKeys: c.jobKeys, phase: c.phase, you: c.you, track: c.track, next: c.next, lastAt: c.lastAt }))}
+          mineOnly={params.mine === "1"}
+        />
       </>
     );
   }

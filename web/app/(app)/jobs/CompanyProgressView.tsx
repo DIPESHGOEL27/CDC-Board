@@ -1,8 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import type { CompanyProgress, Phase, Stage, TrackStep, You } from "@/lib/companies/progress";
+import { useEffect, useRef, useState } from "react";
+import type { CompanyProgress as FullProgress, Phase, Stage, TrackStep, You } from "@/lib/companies/progress";
+
+/** What the view needs: the track, not the raw steps it was built from (less to send to the phone). */
+export type CompanyProgress = Omit<FullProgress, "steps">;
+
+const PAGE = 20;
 
 type Filter = "all" | "cv_open" | "test_pending" | "test_done" | "interviews" | "offers";
 
@@ -71,6 +76,30 @@ function Track({ company }: { company: CompanyProgress }) {
   );
 }
 
+// Roles shown before "+N more": some companies list a dozen long role names, which made their row very tall.
+const ROLES_SHOWN = 2;
+
+/** The company's roles, two lines at most until opened; the toggle sits outside the clamp so it never gets cut off. */
+function Roles({ profiles }: { profiles: string[] }) {
+  const [open, setOpen] = useState(false);
+  if (!profiles.length) return null;
+  const all = profiles.join(" · ");
+  const hidden = profiles.length - ROLES_SHOWN;
+  const text = open || hidden <= 0 ? all : profiles.slice(0, ROLES_SHOWN).join(" · ");
+  return (
+    <span className="small muted progress-roles">
+      <span className={open ? undefined : "clamped"} title={open ? undefined : all}>
+        {text}
+      </span>
+      {hidden > 0 && (
+        <button type="button" className="link-undo roles-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? "Show less" : `+${hidden} more ${hidden === 1 ? "role" : "roles"}`}
+        </button>
+      )}
+    </span>
+  );
+}
+
 function Row({ company }: { company: CompanyProgress }) {
   const chip = company.you ? YOU_CHIP[company.you] : null;
   const waiting = company.next?.state === "waiting";
@@ -81,7 +110,7 @@ function Row({ company }: { company: CompanyProgress }) {
           {company.name}
         </Link>
         {chip && <span className={`badge ${chip.tone}`}>{chip.label}</span>}
-        {company.profiles.length > 0 && <span className="small muted">{company.profiles.join(" · ")}</span>}
+        <Roles profiles={company.profiles} />
         <span className={`progress-next${waiting ? " waiting" : ""}`}>Next: {nextLine(company.next)}</span>
       </div>
       <Track company={company} />
@@ -94,11 +123,31 @@ export function CompanyProgressView({ companies, mineOnly }: { companies: Compan
   const [filter, setFilter] = useState<Filter>("all");
   const [appliedOnly, setAppliedOnly] = useState(mineOnly);
   const [query, setQuery] = useState("");
+  // Rows render a page at a time as the student scrolls; a new search or filter starts from the first page.
+  const [paging, setPaging] = useState<{ key: string; count: number }>({ key: "", count: PAGE });
+  const sentinel = useRef<HTMLLIElement>(null);
 
   const q = query.trim().toLowerCase();
   const base = companies.filter((c) => (!appliedOnly || c.you === "applied") && (!q || c.name.toLowerCase().includes(q)));
   const inFilter = (c: CompanyProgress, f: Filter) => f === "all" || FILTERS.find((x) => x.value === f)!.phases.includes(c.phase);
-  const shown = base.filter((c) => inFilter(c, filter));
+  const matching = base.filter((c) => inFilter(c, filter));
+  const pagingKey = JSON.stringify([q, filter, appliedOnly]);
+  const count = paging.key === pagingKey ? paging.count : PAGE;
+  const shown = matching.slice(0, count);
+  const more = matching.length > shown.length;
+
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || !more) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setPaging({ key: pagingKey, count: count + PAGE });
+      },
+      { rootMargin: "600px 0px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [more, pagingKey, count]);
   const applied = companies.filter((c) => c.you === "applied").length;
 
   return (
@@ -130,6 +179,11 @@ export function CompanyProgressView({ companies, mineOnly }: { companies: Compan
             {shown.map((c) => (
               <Row key={c.key} company={c} />
             ))}
+            {more && (
+              <li ref={sentinel} className="progress-more small muted" aria-live="polite">
+                Showing {shown.length} of {matching.length}…
+              </li>
+            )}
           </ul>
         ) : (
           <p className="empty">{appliedOnly ? "None of the companies you applied to are here." : "No companies match."}</p>
