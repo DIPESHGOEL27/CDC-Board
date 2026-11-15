@@ -28,6 +28,8 @@ export type AgendaSession = Base & {
   room: { room: string; confirmed: boolean } | null;
   /** The test's room list is out and doesn't have the student's roll number: how many it does list. */
   notListed: number | null;
+  /** On the test's day: "Got your test link?" with others' answers (lib/home/test-links.ts). */
+  link?: { key: string; report: { got: number; notYet: number; mine: boolean | null }; formUrl: string | null };
 };
 export type AgendaRoom = Base & { kind: "room"; what: string; where: string; room: string; confirmed: boolean };
 export type AgendaCv = Base & { kind: "cv"; jobKey: string; company: string; profile: string; ctc: string; closesAt: string };

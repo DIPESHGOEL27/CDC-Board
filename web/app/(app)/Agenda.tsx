@@ -5,6 +5,7 @@ import type { Todo } from "@/lib/actions/todos";
 import { formatDuration } from "@/lib/format";
 import type { Agenda as AgendaData, AgendaCv, AgendaForm, AgendaRoom, AgendaSession } from "@/lib/home/agenda";
 import { FormActions, FormRow, FormWhere, formLabel, formWhat } from "./FormRow";
+import { TestLinkPrompt } from "./TestLinkPrompt";
 import { useDoneMarks } from "./useDoneMarks";
 import { useNow } from "./useNow";
 
@@ -40,6 +41,7 @@ function SessionItem({ item, now }: { item: AgendaSession; now: number }) {
           {item.note && <span className="muted"> · {item.note}</span>}
         </span>
         <span className="small muted">{live ? <b className="live">On now</b> : "You applied"}</span>
+        {item.link && <TestLinkPrompt testKey={item.link.key} report={item.link.report} formUrl={item.link.formUrl} />}
       </div>
       {item.room && <Room room={item.room.room} />}
       {!item.room && item.notListed !== null && (

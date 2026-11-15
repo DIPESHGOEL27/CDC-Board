@@ -187,6 +187,21 @@ export const actionDone = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.actionKey] })],
 );
 
+/**
+ * Whether a student got their link for a test (asked on the test's day), so others can see how many have: "5 got
+ * theirs, have you?". Keyed by test (company and start, lib/tests/links.ts); only counts are ever shown to others.
+ */
+export const testLinkReports = pgTable(
+  "test_link_reports",
+  {
+    testKey: text("test_key").notNull(),
+    userId: text("user_id").notNull(),
+    received: boolean("received").notNull(),
+    reportedAt: createdNow("reported_at"),
+  },
+  (t) => [primaryKey({ columns: [t.testKey, t.userId] }), index("test_link_reports_reported_idx").on(t.reportedAt)],
+);
+
 /** The roll number a student typed on the Alerts page, so their test room can be pushed to them. Removable there. */
 export const studentRolls = pgTable(
   "student_rolls",

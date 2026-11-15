@@ -5,6 +5,7 @@ import { findDueReminders } from "@/lib/alerts/reminders";
 import { getDb } from "@/lib/db/client";
 import { events, rateLimits, uploads } from "@/lib/db/schema";
 import { cleanupRooms } from "@/lib/rooms/store";
+import { pruneLinkReports } from "@/lib/tests/links";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RETENTION_DAYS = 60;
@@ -26,6 +27,7 @@ export async function GET(req: Request) {
   await db.delete(uploads).where(lt(uploads.receivedAt, cutoff));
   await db.delete(rateLimits).where(lt(rateLimits.windowStart, new Date(now.getTime() - DAY_MS)));
   await cleanupRooms(db, now);
+  await pruneLinkReports(db, now);
 
   return Response.json({ ok: true, reminders: reminders.length, ...delivery });
 }

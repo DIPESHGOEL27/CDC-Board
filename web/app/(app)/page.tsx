@@ -5,9 +5,11 @@ import { countNewNotices, lastSyncedAt, listActionNotices, listJobs, listNotices
 import { getDb } from "@/lib/db/client";
 import { actionDone, apikey, pushSubscriptions } from "@/lib/db/schema";
 import { buildAgenda } from "@/lib/home/agenda";
+import { attachTestLinks, linkAskSessions } from "@/lib/home/test-links";
 import { roomsForUser } from "@/lib/rooms/store";
 import { loadSchedule } from "@/lib/schedule/load";
 import { requireUser } from "@/lib/session";
+import { linkReports, testLinkKey } from "@/lib/tests/links";
 import { HomeView } from "./HomeView";
 
 export const dynamic = "force-dynamic";
@@ -29,8 +31,12 @@ export default async function BoardPage() {
     roomsForUser(db, user.id, now),
     db.select({ n: count() }).from(pushSubscriptions).where(and(eq(pushSubscriptions.userId, user.id), eq(pushSubscriptions.kind, "web"))),
   ]);
-  const todos = buildTodos(extractActions(actionNotices), jobs, new Map(ticked.map((t) => [t.key, t.at])), now);
-  const agenda = buildAgenda({ schedule: schedule.days, jobs, todos, rooms: mine.rooms, missing: mine.missing, now });
+  const actions = extractActions(actionNotices);
+  const todos = buildTodos(actions, jobs, new Map(ticked.map((t) => [t.key, t.at])), now);
+  const planned = buildAgenda({ schedule: schedule.days, jobs, todos, rooms: mine.rooms, missing: mine.missing, now });
+  // Today's tests ask "Got your test link?", with how many others got theirs.
+  const asking = linkAskSessions(planned, now).map((s) => testLinkKey(s.company, s.startsAt));
+  const agenda = attachTestLinks(planned, await linkReports(db, user.id, asking), actions, now);
 
   return (
     <HomeView
