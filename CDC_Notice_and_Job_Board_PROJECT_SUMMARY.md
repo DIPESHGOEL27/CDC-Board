@@ -1,5 +1,7 @@
 # CDC Notice & Job Board Monitoring Platform (Chrome Extension + Headless Backend)
 
+> **Note (18 Nov 2026):** this summary describes v1 (the extension and the headless monitor, Jan–Mar 2026). The project has since become **CDC Board**, a crowd-synced web app with phone alerts used by 82 students; see [PROJECT_SUMMARY.md](PROJECT_SUMMARY.md) for the current platform.
+
 ## 1) Project Title
 
 **CDC Notice & Job Board Monitoring Platform for IIT Kharagpur ERP**
