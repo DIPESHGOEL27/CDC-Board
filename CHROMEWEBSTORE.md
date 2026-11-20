@@ -1,6 +1,6 @@
 # Chrome Web Store — CDC Board: IIT Kharagpur notices & jobs
 
-> Last Updated: 2026-11-06 · extension version 3.10 · developer account: Dipesh Goel
+> Last Updated: 2026-11-20 · extension version 3.11 · developer account: Dipesh Goel
 >
 > The second extension, EasyERP AutoLogin, has its own guide: `E:\EasyERP AutoLogin\CHROMEWEBSTORE.md`.
 
@@ -52,6 +52,7 @@ CDC Board is an unofficial, student-made tool. It is not affiliated with IIT Kha
 
 WHAT IT DOES
 • Closing soon: the CV submissions that close next, with the ones you have already applied to marked, and deadlines that CDC extended or reopened flagged.
+• A clearer ERP job list: on ERP's own job page, open jobs you haven't applied to move to the top, closing soonest first, then open ones you applied to, then ones that open later, then closed ones. Rows are coloured by where they stand, and one click switches back to ERP's order.
 • Latest notices: new CDC notices as they are posted.
 • No pop-ups: alerts for notices, deadlines and forms to fill come from the CDC Board app on your phone or laptop.
 • Test rooms: when CDC attaches a room allocation list to a notice, the extension passes it to the CDC Board, which sends each student who saved their roll number there their own room.
@@ -214,6 +215,7 @@ marks without permission.
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 3.11 | 2026-11-20 | ERP's job list, ordered and coloured: open jobs you haven't applied to first, closing soonest at the top, then open ones you applied to, then ones opening later, then closed ones. Rows closing within 24 hours without an application are red; a bar above the grid counts each group and switches back to ERP's order, and a column you sort by is left alone. Runs on ERP's job page only, in the page itself (Chrome's "world": "MAIN"), using the grid's own data; nothing is sent anywhere. No new permissions. | Draft |
 | 3.10 | 2026-11-06 | Test room alerts: when CDC attaches a room allocation list to a notice (usually half an hour before a test), the extension fetches that PDF from ERP and passes it to the CDC Board in the same sync, so students who saved their roll number get their room on their phone. No new permissions. | Draft |
 | 3.9 | 2026-11-06 | No more notifications from the extension: after a laptop woke up, a backlog of notices arrived as a pile of alerts and dialogs. Alerts come from the CDC Board app on phone or laptop. Drops the "notifications" permission. | Draft |
 | 3.8 | 2026-11-02 | Notices sync again after a new ERP sign-in (ERP's notice list stays empty until its notice page is opened, so the extension now opens it). The popup's refresh button checks ERP and syncs with the CDC Board in one go ("Sync now" is gone), and says when the board's notices are old. New setting, on by default: "Show my applications on the board" sends which jobs ERP shows you applied to, to your own account only. | Draft |

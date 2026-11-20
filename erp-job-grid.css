@@ -1,0 +1,55 @@
+/* CDC Board's colours on ERP's job grid (erp-job-grid.js). Loaded by the extension, so ERP's CSP doesn't apply. */
+
+#grid37 tr.jqgrow.cdc-urgent > td { background: #fde4e1 !important; }
+#grid37 tr.jqgrow.cdc-open > td { background: #fff4d6 !important; }
+#grid37 tr.jqgrow.cdc-applied > td { background: #e2f3e7 !important; }
+#grid37 tr.jqgrow.cdc-upcoming > td { background: #e5eefb !important; }
+#grid37 tr.jqgrow.cdc-closed > td { color: #8a857d !important; }
+#grid37 tr.jqgrow.cdc-closed > td a { color: #8a857d !important; }
+
+/* A coloured edge on each row, so the groups read at a glance even on ERP's grey theme. */
+#grid37 tr.jqgrow.cdc-urgent > td:first-child { box-shadow: inset 4px 0 0 #b42318; }
+#grid37 tr.jqgrow.cdc-open > td:first-child { box-shadow: inset 4px 0 0 #c98a00; }
+#grid37 tr.jqgrow.cdc-applied > td:first-child { box-shadow: inset 4px 0 0 #1f6b45; }
+#grid37 tr.jqgrow.cdc-upcoming > td:first-child { box-shadow: inset 4px 0 0 #24507a; }
+
+/* The closing time of an urgent row stands out. */
+#grid37 tr.jqgrow.cdc-urgent > td[aria-describedby="grid37_resumedeadline"] { color: #b42318 !important; font-weight: 700; }
+
+/* ERP's selected row keeps a visible outline over the colours. */
+#grid37 tr.jqgrow.ui-state-highlight > td { outline: 1px solid #5b5b5b; outline-offset: -1px; }
+
+/* The bar above the grid. */
+#cdc-board-jobs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  border: 1px solid #d8d2c6;
+  border-radius: 6px;
+  background: #fbf9f4;
+  font: 12px/1.4 Arial, Helvetica, sans-serif;
+  color: #2b2925;
+}
+#cdc-board-jobs-bar .cdc-bar-title { font-weight: 700; margin-right: 4px; }
+#cdc-board-jobs-bar .cdc-chip { padding: 2px 8px; border-radius: 999px; border-left: 4px solid transparent; }
+#cdc-board-jobs-bar .cdc-chip.cdc-urgent { background: #fde4e1; border-left-color: #b42318; }
+#cdc-board-jobs-bar .cdc-chip.cdc-open { background: #fff4d6; border-left-color: #c98a00; }
+#cdc-board-jobs-bar .cdc-chip.cdc-applied { background: #e2f3e7; border-left-color: #1f6b45; }
+#cdc-board-jobs-bar .cdc-chip.cdc-upcoming { background: #e5eefb; border-left-color: #24507a; }
+#cdc-board-jobs-bar .cdc-chip.cdc-closed { background: #efece6; color: #6f6a62; border-left-color: #b9b3a8; }
+#cdc-board-jobs-bar .cdc-bar-toggle {
+  margin-left: auto;
+  padding: 3px 10px;
+  border: 1px solid #8b1e2d;
+  border-radius: 4px;
+  background: #fff;
+  color: #8b1e2d;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+#cdc-board-jobs-bar .cdc-bar-toggle:hover { background: #8b1e2d; color: #fff; }
+#cdc-board-jobs-bar .cdc-bar-toggle:focus-visible { outline: 2px solid #8b1e2d; outline-offset: 2px; }
