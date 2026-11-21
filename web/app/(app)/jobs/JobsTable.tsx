@@ -6,16 +6,21 @@ import type { BoardJob } from "@/lib/board";
 import type { JobMark } from "@/lib/db/schema";
 import { formatCtc, formatDuration, formatIst, hoursLeft } from "@/lib/format";
 import { canMark, myJobState, STATE_CHIP, type MyJobState } from "@/lib/jobs/my-state";
+import { companyKeyOf, effectiveApplied } from "@/lib/jobs/preferences";
 import { departmentOptions, summarizeJob, type JobSummary } from "@/lib/jobs/summary";
+import { useCountEveryRole } from "../useCountEveryRole";
 import { useDoneMarks } from "../useDoneMarks";
 import { useNow } from "../useNow";
-import { JobDetail } from "./JobDetail";
+import { JobDetail, type PreferenceChoice } from "./JobDetail";
 import { useJobPages } from "./useJobPages";
 
 type Props = {
   jobs: BoardJob[];
   /** Each job's forms from CDC's notices (lib/actions/todos.ts buildChecklists). */
   forms: Record<string, Todo[]>;
+  /** The student's preferred role per company (company key → job key), and companies with a preference form. */
+  preferences: Record<string, string>;
+  preferenceCompanies: string[];
   now: string;
   focusKey: string | null;
   /** Admins also get the Excel downloads. */
@@ -130,7 +135,7 @@ function SelectionLine({ summary }: { summary: JobSummary }) {
   return parts.length ? <>{parts.join(" · ")}</> : <span className="muted">—</span>;
 }
 
-export function JobsTable({ jobs, forms, now: renderedAt, focusKey, isAdmin }: Props) {
+export function JobsTable({ jobs, forms, preferences, preferenceCompanies, now: renderedAt, focusKey, isAdmin }: Props) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<Status>("all");
   // Every job shows, labelled "Not for you" where ERP doesn't show it; hiding those is the student's choice.
@@ -150,6 +155,9 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey, isAdmin }: P
     () => new Map(jobs.flatMap((j) => (j.mark ? [[j.jobKey, j.mark] as const] : []))),
   );
   const [hideNotInterested, setHideNotInterested] = useState(false);
+  const [prefs, setPrefs] = useState<Record<string, string>>(preferences);
+  const prefForms = useMemo(() => new Set(preferenceCompanies), [preferenceCompanies]);
+  const [countEveryRole, setCountEveryRole] = useCountEveryRole();
   const notInterested = [...marks.values()].filter((m) => m === "not_interested").length;
   // Forms are shared by a company's jobs, so one tick shows on all of them.
   const { done: formsDone, toggle: toggleFormDone } = useDoneMarks(
@@ -171,6 +179,40 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey, isAdmin }: P
   // Forms matter for jobs the student applied to or can still apply to.
   const formsFor = (j: BoardJob) => (["applied", "to_act"].includes(myJobState(stateOf(j))) ? formsOf(j) : NO_FORMS);
   const allowedForMe = (j: BoardJob) => summaries.get(j.jobKey)?.eligibility.startsWith("Allowed for") ?? false;
+
+  // The student's preferred role at a company (marked here): one request each, rolled back if it fails.
+  async function choosePreference(company: string, jobKey: string | null, viaJob: string) {
+    const before = prefs;
+    const next = { ...prefs };
+    if (jobKey) next[company] = jobKey;
+    else delete next[company];
+    setPrefs(next);
+    const res = await fetch(`/api/jobs/${encodeURIComponent(jobKey ?? viaJob)}/preference`, { method: jobKey ? "PUT" : "DELETE" }).catch(
+      () => null,
+    );
+    if (!res?.ok) setPrefs(before);
+  }
+  const preferenceFor = (j: BoardJob): PreferenceChoice | null => {
+    if (!isApplied(j)) return null;
+    const company = companyKeyOf(j.company);
+    const roles = jobs.filter((o) => isApplied(o) && companyKeyOf(o.company) === company);
+    if (roles.length < 2) return null;
+    return {
+      roles: roles.map((o) => ({ jobKey: o.jobKey, profile: o.profile })),
+      preferred: prefs[company] ?? null,
+      hasForm: prefForms.has(company),
+      onChoose: (key) => choosePreference(company, key, j.jobKey),
+    };
+  };
+  function PreferenceBadge({ job }: { job: BoardJob }) {
+    const preferred = prefs[companyKeyOf(job.company)];
+    if (!preferred || !isApplied(job)) return null;
+    return preferred === job.jobKey ? (
+      <span className="badge open">Your preference</span>
+    ) : (
+      <span className="badge closed">Not preferred</span>
+    );
+  }
 
   const now = new Date();
   const q = query.trim().toLowerCase();
@@ -199,6 +241,9 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey, isAdmin }: P
   };
   const base = jobs.filter(matchesOthers);
   const counts = Object.fromEntries(STATUSES.map(({ value }) => [value, base.filter((j) => matchesStatus(j, value)).length]));
+  // Applications counted the effective way unless the student chose every role (lib/jobs/preferences.ts).
+  const effective = effectiveApplied(base.filter(isApplied), { preferenceCompanies: prefForms, preferences: prefs });
+  const chipCount = (value: Status) => (value === "applied" && !countEveryRole ? effective : counts[value]);
   const visible = base.filter((j) => matchesStatus(j, status)).sort(SORTERS[sort]);
 
   // Pages of 25; any change of filters or sort goes back to the first page.
@@ -321,10 +366,20 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey, isAdmin }: P
               aria-pressed={status === value}
               onClick={() => setStatus(value)}
             >
-              {label} <span className="chip-count">{counts[value]}</span>
+              {label} <span className="chip-count">{chipCount(value)}</span>
             </button>
           ))}
         </div>
+        {effective !== counts.applied && (
+          <p className="small muted count-note">
+            {countEveryRole
+              ? `Applied counts every role: ${counts.applied}.`
+              : `Applied counts ${effective} for your ${counts.applied} roles: a company with a preference form counts once.`}{" "}
+            <button type="button" className="link-undo" onClick={() => setCountEveryRole(!countEveryRole)}>
+              {countEveryRole ? "Count the effective way" : "Count every role"}
+            </button>
+          </p>
+        )}
 
         <details className="more-filters">
           <summary>More filters</summary>
@@ -427,6 +482,7 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey, isAdmin }: P
                     <div className="chips">
                       {chip && <span className={`badge ${chip.tone}`}>{chip.label}</span>}
                       <FormsBadge items={formsFor(j)} done={formsDone} now={formsAt} />
+                      <PreferenceBadge job={j} />
                       {myDepartment && state !== "not_for_you" && (
                         <span className={`badge ${!j.listing ? "upcoming" : allowedForMe(j) ? "open" : "closed"}`}>
                           {!j.listing ? "dept list pending" : allowedForMe(j) ? "my dept" : "not my dept"}
@@ -483,6 +539,7 @@ export function JobsTable({ jobs, forms, now: renderedAt, focusKey, isAdmin }: P
                         state={state}
                         markable={canMark(stateOf(j))}
                         forms={{ items: formsFor(j), done: formsDone, onDone: toggleFormDone, now: formsAt }}
+                        preference={preferenceFor(j)}
                       />
                     </td>
                   </tr>

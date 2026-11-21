@@ -1,6 +1,7 @@
 // Display helpers for text copied out of ERP. Pure functions; the board renders their output as React text,
 // never as HTML.
 import { sameNoticeText } from "@/lib/erp/notices";
+import { cleanUrl } from "./url";
 
 const URL_PATTERN = /https?:\/\/[^\s<>"'`]+/g;
 const SIGNATURE = /([^\s\n])(CDC,\s*IIT\s*Kharagpur)/g;
@@ -28,8 +29,11 @@ export function reflowGridText(text: string): string {
   let out = "";
   let last = 0;
   for (const match of text.matchAll(URL_PATTERN)) {
-    out += reflowPlain(text.slice(last, match.index)) + match[0];
-    last = match.index + match[0].length;
+    // "…/77zGVjBWqamMuMfS8Deadline: 4:00 PM": the glued word starts the next line.
+    const clean = cleanUrl(match[0]);
+    const glued = clean.length < trimTrailing(match[0]).length;
+    out += reflowPlain(text.slice(last, match.index)) + (glued ? `${clean}\n` : match[0]);
+    last = match.index + (glued ? clean.length : match[0].length);
   }
   return (out + reflowPlain(text.slice(last))).replace(/[ \t]*\n[ \t]*/g, "\n").trim();
 }
@@ -86,7 +90,7 @@ export function linkSegments(text: string): Segment[] {
   const segments: Segment[] = [];
   let last = 0;
   for (const match of text.matchAll(URL_PATTERN)) {
-    const url = trimTrailing(match[0]);
+    const url = trimTrailing(cleanUrl(match[0]));
     const start = match.index;
     if (start > last) segments.push({ text: text.slice(last, start) });
     segments.push({ text: url, href: url });

@@ -8,6 +8,7 @@ import { companyProgress } from "@/lib/companies/progress";
 import { getDb } from "@/lib/db/client";
 import { actionDone } from "@/lib/db/schema";
 import { timeAgo } from "@/lib/format";
+import { listPreferences, preferenceCompanies } from "@/lib/jobs/preferences";
 import { loadSchedule } from "@/lib/schedule/load";
 import { requireUser } from "@/lib/session";
 import { CompanyProgressView } from "./CompanyProgressView";
@@ -55,17 +56,27 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
     );
   }
 
-  const [actionNotices, ticked] = await Promise.all([
+  const [actionNotices, ticked, preferences] = await Promise.all([
     listActionNotices(db, now),
     db.select({ key: actionDone.actionKey, at: actionDone.doneAt }).from(actionDone).where(eq(actionDone.userId, user.id)),
+    listPreferences(db, user.id),
   ]);
-  const forms = buildChecklists(extractActions(actionNotices), jobs, new Map(ticked.map((t) => [t.key, t.at])));
+  const actions = extractActions(actionNotices);
+  const forms = buildChecklists(actions, jobs, new Map(ticked.map((t) => [t.key, t.at])));
   const focus = params.job;
 
   return (
     <>
       {head}
-      <JobsTable jobs={jobs} forms={forms} now={now.toISOString()} focusKey={typeof focus === "string" ? focus : null} isAdmin={user.isAdmin} />
+      <JobsTable
+        jobs={jobs}
+        forms={forms}
+        preferences={preferences}
+        preferenceCompanies={preferenceCompanies(actions)}
+        now={now.toISOString()}
+        focusKey={typeof focus === "string" ? focus : null}
+        isAdmin={user.isAdmin}
+      />
     </>
   );
 }

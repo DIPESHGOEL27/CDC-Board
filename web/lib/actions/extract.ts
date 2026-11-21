@@ -5,6 +5,7 @@
 // Notice text comes from students' uploads: it is capped and every pattern has fixed-size repeats.
 
 import { companyNameKey } from "@/lib/schedule/match";
+import { cleanUrl } from "@/lib/text/url";
 
 export type ActionNotice = {
   noticeKey: string;
@@ -38,6 +39,11 @@ export type NoticeAction = {
    * test link are requested to fill out the following form"): not a to-do for everyone.
    */
   onlyIfNoLink: boolean;
+  /**
+   * A preference form: a student who applied to several of the company's roles picks the one they'll be considered for
+   * ("required to kindly fill the preference form given below"). lib/jobs/preferences.ts counts such a company once.
+   */
+  preference: boolean;
   /** The latest notice about it. */
   noticeKey: string;
   postedAt: Date | null;
@@ -62,6 +68,12 @@ const DOCUMENTS = /^(drive\.google\.com|sheets\.google\.com|docs\.google\.com)$/
 const ASK = /\b(fill(?:ing)?|apply|applying|register|registering|registration|complete|submit|sign[ -]?up|enrol(?:l|ling)?)\b/i;
 const ASK_REACH = 300;
 // "who have not received the test link", "if you have applied but have not received the registration link".
+// "fill the preference form given below", "Preference Form: https://…", "Preference/Experience Form: https://…".
+const PREFERENCE = /\bpreference(?:\s{0,3}\/\s{0,3}[a-z]{1,20})?\s{0,3}(?:google\s{1,3})?form\b/i;
+// The preference asked inside another form (additional details): "Select the role(s) you wish to be considered for
+// and submit your preferences" (American Express), "select Elite Technology Engineer FTE as their role preference".
+const ASKS_PREFERENCE =
+  /\b(?:submit|fill|give|mark|indicate|select|choose)\s{1,3}(?:in\s{1,3})?(?:your|their)\s{1,3}(?:role\s{1,3})?preferences?\b|\bas\s{1,3}(?:your|their)\s{1,3}role\s{1,3}preference\b|\broles?(?:\(s\))?\s{1,3}you\s{1,3}(?:wish|want|would\s{1,3}like)\s{1,3}to\s{1,3}be\s{1,3}considered\s{1,3}for\b/i;
 const NO_LINK = /\b(?:not|n't)\s{1,3}(?:yet\s{1,3})?received\s{1,3}(?:the\s{1,3}|their\s{1,3}|any\s{1,3})?(?:test|registration|assessment|exam|interview)?\s{0,3}links?\b/i;
 // What an extension notice without a link moves: forms ("the survey form … extended") or portals ("CV submission …").
 const MOVES_FORMS = /\b(form|forms|link|registration|survey)\b/i;
@@ -146,7 +158,15 @@ export function findDeadline(input: string, posted: Date = new Date()): Date | n
  * Links a notice asks students to open: after an ask ("fill", "apply", "register" …), not meeting links or shared
  * documents (Drive files, Docs, Sheets); trailing punctuation dropped.
  */
-type FoundLink = { url: string; host: string; key: string; kind: NoticeAction["kind"]; wellKnown: boolean; onlyIfNoLink: boolean };
+type FoundLink = {
+  url: string;
+  host: string;
+  key: string;
+  kind: NoticeAction["kind"];
+  wellKnown: boolean;
+  onlyIfNoLink: boolean;
+  preference: boolean;
+};
 
 function links(text: string): FoundLink[] {
   const found: FoundLink[] = [];
@@ -154,7 +174,7 @@ function links(text: string): FoundLink[] {
     const start = m.index ?? 0;
     const before = text.slice(Math.max(0, start - ASK_REACH), start);
     if (!ASK.test(before)) continue;
-    const url = m[0].replace(/[.,;:!?]+$/, "");
+    const url = cleanUrl(m[0]);
     let parsed: URL;
     try {
       parsed = new URL(url);
@@ -172,6 +192,7 @@ function links(text: string): FoundLink[] {
       kind: isForm ? ("form" as const) : ("portal" as const),
       wellKnown: googleForm || EARLY_FORMS.test(host) || HIRING_SITES.test(host),
       onlyIfNoLink: NO_LINK.test(before),
+      preference: PREFERENCE.test(before),
     });
   }
   return found;
@@ -189,6 +210,7 @@ export function extractActions(notices: ActionNotice[]): NoticeAction[] {
     // The same key for every spelling the board counts as one company, so a form never shows up twice.
     const company = companyNameKey(n.company);
     const found = links(text);
+    const asksPreference = ASKS_PREFERENCE.test(text);
     for (const link of found) {
       const key = `${company}|${link.key}`;
       const before = actions.get(key);
@@ -204,6 +226,7 @@ export function extractActions(notices: ActionNotice[]): NoticeAction[] {
         deadline: next,
         extended: (before?.extended ?? false) || moved(before?.deadline ?? null, next),
         onlyIfNoLink: (before?.onlyIfNoLink ?? false) || link.onlyIfNoLink,
+        preference: (before?.preference ?? false) || link.preference || (link.kind === "form" && asksPreference),
         noticeKey: n.noticeKey,
         postedAt: before?.postedAt ?? n.noticeAt,
       });

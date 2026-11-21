@@ -19,7 +19,16 @@ function Countdown({ until, now, quiet }: { until: string; now: number; quiet?: 
   return <span className={`badge countdown ${tone}`}>{formatDuration(left)} left</span>;
 }
 
+/** The student's room; room "" is a test shortlist that names no rooms, so they're on it with the room to come. */
 function Room({ room }: { room: string }) {
+  if (!room) {
+    return (
+      <div className="agenda-room">
+        <span className="small muted">You&apos;re on the</span>
+        <span className="room-no shortlisted">Shortlist</span>
+      </div>
+    );
+  }
   return (
     <div className="agenda-room">
       <span className="small muted">Your room</span>
@@ -46,7 +55,7 @@ function SessionItem({ item, now }: { item: AgendaSession; now: number }) {
       {item.room && <Room room={item.room.room} />}
       {!item.room && item.notListed !== null && (
         <div className="agenda-room not-listed">
-          <span className="room-no">Not on the room list</span>
+          <span className="room-no">Not on the {item.notListedFrom ?? "room list"}</span>
           <span className="small muted">
             CDC&apos;s list has {item.notListed} students. Check the PDF on ERP.
           </span>
@@ -62,7 +71,7 @@ function RoomItem({ item }: { item: AgendaRoom }) {
       <span className="agenda-time">{item.time}</span>
       <div className="agenda-main">
         <span>
-          <span className="badge upcoming">Room</span> <span className="company">{item.what}</span>
+          <span className="badge upcoming">{item.room ? "Room" : "Shortlist"}</span> <span className="company">{item.what}</span>
         </span>
         {item.where && <span className="small muted">{item.where}</span>}
       </div>

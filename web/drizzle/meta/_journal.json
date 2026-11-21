@@ -85,6 +85,13 @@
       "when": 1794742276248,
       "tag": "0011_test_link_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795269185758,
+      "tag": "0012_job_preferences",
+      "breakpoints": true
     }
   ]
 }

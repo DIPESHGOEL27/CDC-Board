@@ -32,6 +32,7 @@ const form = (company: string, over: Partial<NoticeAction> = {}): NoticeAction =
   deadline: null,
   extended: false,
   onlyIfNoLink: true,
+  preference: false,
   noticeKey: "n1",
   postedAt: new Date("2026-11-15T03:00:00.000Z"),
   ...over,

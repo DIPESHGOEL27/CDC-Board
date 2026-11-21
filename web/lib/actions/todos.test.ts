@@ -14,6 +14,7 @@ const action = (key: string, company: string, over: Partial<NoticeAction> = {}):
   deadline: hours(5),
   extended: false,
   onlyIfNoLink: false,
+  preference: false,
   noticeKey: key,
   postedAt: hours(-2),
   ...over,

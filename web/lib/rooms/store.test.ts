@@ -242,6 +242,7 @@ describe("room lists a student isn't on", () => {
         where: "At Nalanda Classroom Complex, from 9:30 PM on 5 November.",
         listed: 2,
         postedAt: ago(1).toISOString(),
+        list: "room list",
       },
     ]);
   });
@@ -267,6 +268,7 @@ describe("roomsForUser and cleanup", () => {
           room: "NR 221",
           confirmed: false,
           postedAt: ago(1).toISOString(),
+          list: "room list",
         },
       ],
       missing: [],

@@ -4,12 +4,14 @@ import { normalizeRoll, ROLL_NO } from "./roll";
 
 /** A piece of text on a PDF page: its left edge and baseline in points (y grows upwards), and its size. */
 export type TextItem = { str: string; x: number; y: number; w: number; h: number };
+/** room is "" for a list without rooms (a test shortlist): the student is on it, room not given. */
 export type RoomRow = { roll: string; room: string };
 export type RoomList = { rows: RoomRow[]; conflicts: number };
 export type ParsedPdf = RoomList & { pages: number };
 
 const ROLL_HEADER = /\broll\b/i;
-const ROOM_HEADER = /\b(?:room|venue|hall|lab|classroom)\b/i;
+// "Exam Hall" and "Hall No." are where the test is; a bare "Hall" on a shortlist is the student's hall of residence.
+const ROOM_HEADER = /\b(?:room|venue|lab|classroom)\b|\b(?:exam|examination|test)\s+hall\b|\bhall\s*(?:no\.?|number)/i;
 const ROOM_WORD = /\broom\b/i; // preferred over a hall (of residence), venue or lab column
 /** Without a header, a cell counts as a room only if it looks like one: "NR 221", "S-301", "V1", "Room 7". */
 const ROOM_LIKE = /^(?:[A-Z]{1,4}[\s-]?\d{1,4}[A-Z]?|room\s*(?:no\.?\s*)?\d{1,4}[A-Z]?)$/i;
@@ -125,9 +127,13 @@ function pairsWithoutLayout(cells: Cell[]): RoomRow[] {
   return pairs;
 }
 
-/** Roll number → room from the text of a room-allocation PDF, page by page. A header carries over to later pages. */
+/**
+ * Roll number → room from the text of a room-allocation PDF, page by page. A header carries over to later pages. A PDF
+ * with roll numbers but no rooms (a test shortlist) gives each roll number with room "".
+ */
 export function roomsFromPages(pages: TextItem[][], { maxRows = MAX_ROWS } = {}): RoomList {
   const rooms = new Map<string, string>();
+  const listed = new Set<string>();
   let conflicts = 0;
   let layout: Layout | null = null;
   for (const page of pages) {
@@ -137,6 +143,7 @@ export function roomsFromPages(pages: TextItem[][], { maxRows = MAX_ROWS } = {})
         layout = header;
         continue;
       }
+      for (const cell of cells) if (listed.size < maxRows && isRoll(cell.text)) listed.add(normalizeRoll(cell.text));
       for (const { roll, room } of layout ? pairsByLayout(cells, layout) : pairsWithoutLayout(cells)) {
         const seen = rooms.get(roll);
         if (seen === undefined) {
@@ -148,6 +155,7 @@ export function roomsFromPages(pages: TextItem[][], { maxRows = MAX_ROWS } = {})
       }
     }
   }
+  if (!rooms.size) return { rows: [...listed].map((roll) => ({ roll, room: "" })), conflicts };
   return { rows: toRows(rooms), conflicts };
 }
 

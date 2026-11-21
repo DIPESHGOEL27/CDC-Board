@@ -4,7 +4,7 @@ import type { Db } from "@/lib/db/client";
 import { deadlineAlertsSent, notices, pushSubscriptions, roomLists, studentRolls, testRooms, user } from "@/lib/db/schema";
 import type { PushMessage } from "@/lib/alerts/fanout";
 import { sendPushes } from "@/lib/alerts/push";
-import { describeRoomNotice, isTestOver, mayCarryRooms, ROOM_LIST_SQL, ROOMS_SQL, roomAlertText } from "./notice";
+import { describeRoomNotice, isTestOver, listKindOf, mayCarryRooms, ROOM_LIST_SQL, ROOMS_SQL, roomAlertText, type ListKind } from "./notice";
 import type { RoomRow } from "./parse";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -236,9 +236,18 @@ export async function roomNoticesFor(db: Db, roll: string, now: Date): Promise<s
   return rows.filter((r) => leaderOf(lists.get(r.noticeKey) ?? [])?.fingerprint === r.fingerprint).map((r) => r.noticeKey);
 }
 
-export type MyRoom = { noticeKey: string; what: string; where: string; room: string; confirmed: boolean; postedAt: string | null };
-/** A room list in use that doesn't have the student's roll number; listed: how many students it does have. */
-export type MissingList = { noticeKey: string; what: string; where: string; listed: number; postedAt: string | null };
+/** room "" when the list names no rooms: the student is on a test shortlist. */
+export type MyRoom = {
+  noticeKey: string;
+  what: string;
+  where: string;
+  room: string;
+  confirmed: boolean;
+  postedAt: string | null;
+  list: ListKind;
+};
+/** A room list or shortlist in use that doesn't have the student's roll number; listed: how many students it does have. */
+export type MissingList = { noticeKey: string; what: string; where: string; listed: number; postedAt: string | null; list: ListKind };
 
 /**
  * The student's roll number, their rooms in the room lists in use (newest notice first), and the lists in use that
@@ -286,6 +295,7 @@ export async function roomsForUser(
         room: r.room,
         confirmed: leader.contributorIds.length >= CONFIRMED_BY,
         postedAt: n.noticeAt?.toISOString() ?? null,
+        list: listKindOf(n.content),
       },
     ];
   });
@@ -293,7 +303,15 @@ export async function roomsForUser(
   const missing: MissingList[] = [...leaders].flatMap(([key, leader]) => {
     const n = byKey.get(key);
     if (!leader?.rowCount || !n || found.has(key)) return [];
-    return [{ noticeKey: key, ...describeRoomNotice(n), listed: leader.rowCount, postedAt: n.noticeAt?.toISOString() ?? null }];
+    return [
+      {
+        noticeKey: key,
+        ...describeRoomNotice(n),
+        listed: leader.rowCount,
+        postedAt: n.noticeAt?.toISOString() ?? null,
+        list: listKindOf(n.content),
+      },
+    ];
   });
   const newest = (a: { postedAt: string | null }, b: { postedAt: string | null }) => (b.postedAt ?? "").localeCompare(a.postedAt ?? "");
   return { roll: mine.roll, rooms: rooms.sort(newest), missing: missing.sort(newest) };

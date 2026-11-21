@@ -202,6 +202,23 @@ export const testLinkReports = pgTable(
   (t) => [primaryKey({ columns: [t.testKey, t.userId] }), index("test_link_reports_reported_idx").on(t.reportedAt)],
 );
 
+/**
+ * The role a student put first on a company's preference form (CDC asks those who applied to several of its roles to
+ * pick one). One per company, keyed by the company's name key (lib/jobs/preferences.ts). Private to the student.
+ */
+export const jobPreferences = pgTable(
+  "job_preferences",
+  {
+    userId: text("user_id").notNull(),
+    companyKey: text("company_key").notNull(),
+    jobKey: text("job_key")
+      .notNull()
+      .references(() => jobs.jobKey, { onDelete: "cascade" }),
+    setAt: createdNow("set_at"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.companyKey] })],
+);
+
 /** The roll number a student typed on the Alerts page, so their test room can be pushed to them. Removable there. */
 export const studentRolls = pgTable(
   "student_rolls",

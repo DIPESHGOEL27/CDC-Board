@@ -61,6 +61,7 @@ const room = (what: string, over: Partial<MyRoom> = {}): MyRoom => ({
   room: "NR 221",
   confirmed: false,
   postedAt: iso(-0.25),
+  list: "room list",
   ...over,
 });
 const keys = (agenda: ReturnType<typeof buildAgenda>) => agenda.days.map((d) => [d.label, d.items.map((i) => `${i.kind}:${i.key}`)]);
@@ -131,6 +132,29 @@ describe("buildAgenda", () => {
     expect(day.items[1]).toMatchObject({ room: { room: "NR 221", confirmed: false } });
   });
 
+  it("marks a test you're shortlisted for, and lets its room list add the room", () => {
+    const schedule = [{ day: "2026-11-06", sessions: [session("AMAZON", 0.5, { day: "2026-11-06" })] }];
+    const jobs = [job("amazon", "Amazon Development Centre (India) Pvt. Ltd.", { applied: true })];
+    const shortlist = room("AMAZON test", { noticeKey: "s", room: "", list: "shortlist", postedAt: iso(-3) });
+    const onlyShortlist = buildAgenda({ schedule, jobs, todos: [], rooms: [shortlist], now: NOW });
+    expect(onlyShortlist.days[0].items[0]).toMatchObject({ kind: "session", room: { room: "" } });
+    const both = buildAgenda({ schedule, jobs, todos: [], rooms: [room("AMAZON test"), shortlist], now: NOW });
+    expect(both.days[0].items).toHaveLength(1);
+    expect(both.days[0].items[0]).toMatchObject({ kind: "session", room: { room: "NR 221" } });
+  });
+
+  it("says a test's shortlist is out without you", () => {
+    const agenda = buildAgenda({
+      schedule: [{ day: "2026-11-06", sessions: [session("PINE LABS", 0.5, { day: "2026-11-06" })] }],
+      jobs: [job("pine", "Pine Labs", { applied: true })],
+      todos: [],
+      rooms: [],
+      missing: [{ noticeKey: "p", what: "PINE LABS test", where: "", listed: 120, postedAt: iso(-2), list: "shortlist" }],
+      now: NOW,
+    });
+    expect(agenda.days[0].items[0]).toMatchObject({ kind: "session", notListed: 120, notListedFrom: "shortlist" });
+  });
+
   it("puts each room on the test that follows its list, not on another round", () => {
     const agenda = buildAgenda({
       schedule: [
@@ -182,7 +206,7 @@ describe("buildAgenda", () => {
       jobs: [job("pine", "Pine Labs", { applied: true })],
       todos: [],
       rooms: [],
-      missing: [{ noticeKey: "p", what: "PINE LABS test", where: "", listed: 309, postedAt: iso(-0.25) }],
+      missing: [{ noticeKey: "p", what: "PINE LABS test", where: "", listed: 309, postedAt: iso(-0.25), list: "room list" }],
       now: NOW,
     });
     expect(agenda.days[0].items[0]).toMatchObject({ kind: "session", room: null, notListed: 309 });
@@ -195,7 +219,7 @@ describe("buildAgenda", () => {
       jobs: [job("porter", "Porter", { applied: true })],
       todos: [],
       rooms: [room("PORTER test", { room: "NR 222" })],
-      missing: [{ noticeKey: "apm", what: "PORTER test", where: "", listed: 475, postedAt: iso(-0.25) }],
+      missing: [{ noticeKey: "apm", what: "PORTER test", where: "", listed: 475, postedAt: iso(-0.25), list: "room list" }],
       now: NOW,
     });
     expect(agenda.days[0].items).toHaveLength(1);
@@ -208,7 +232,7 @@ describe("buildAgenda", () => {
       jobs: [job("porter", "Porter", { applied: true })],
       todos: [],
       rooms: [room("PORTER test", { room: "NR 222" })],
-      missing: [{ noticeKey: "apm", what: "PORTER test", where: "", listed: 475, postedAt: iso(-0.25) }],
+      missing: [{ noticeKey: "apm", what: "PORTER test", where: "", listed: 475, postedAt: iso(-0.25), list: "room list" }],
       now: NOW,
     });
     const sessions = agenda.days[0].items.filter((i) => i.kind === "session");

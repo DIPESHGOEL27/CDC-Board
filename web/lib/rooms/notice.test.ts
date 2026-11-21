@@ -47,6 +47,14 @@ describe("isRoomListNotice", () => {
 });
 
 describe("roomAlertText", () => {
+  it("tells a student on a test shortlist without rooms that they're on it", () => {
+    const text = "PFA the test shortlist for the Online Assessment of Synopsys, scheduled from 7:00 PM onwards on 30th October, 2026.";
+    expect(roomAlertText({ company: "SYNOPSYS", content: text }, "", "DIPESH GOEL")).toEqual({
+      title: "SYNOPSYS test: you're on the shortlist",
+      body: "From 7:00 PM on 30 October. All the best, Dipesh!",
+    });
+  });
+
   it("names the company, the room, the venue and the time", () => {
     expect(roomAlertText({ company: "AMAZON", content: AMAZON }, "NR 221")).toEqual({
       title: "AMAZON test: your room is NR 221",

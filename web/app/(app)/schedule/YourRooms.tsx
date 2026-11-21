@@ -22,12 +22,12 @@ export function YourRooms({ roll, rooms, missing = [] }: { roll: string | null; 
     <section className="card" id="rooms" aria-labelledby="rooms-heading">
       <div className="card-pad">
         <h2 id="rooms-heading">Your test rooms</h2>
-        <p className="small muted card-note">From CDC&apos;s room lists, for {roll}.</p>
+        <p className="small muted card-note">From CDC&apos;s room lists and test shortlists, for {roll}.</p>
       </div>
       <ul className="list">
         {rooms.map((r) => (
           <li key={r.noticeKey} style={ROW}>
-            <span style={ROOM}>{r.room}</span>
+            <span style={ROOM}>{r.room || "Shortlisted"}</span>
             <span>
               <span className="company">{r.what}</span>
               {r.where && <span className="small muted" style={{ display: "block" }}>{r.where}</span>}
@@ -47,7 +47,7 @@ export function YourRooms({ roll, rooms, missing = [] }: { roll: string | null; 
               <li key={m.noticeKey}>
                 <span className="company">{m.what}</span>{" "}
                 <span className="small muted">
-                  · {m.listed} students listed{m.where ? ` · ${m.where}` : ""}
+                  · {m.list} · {m.listed} students listed{m.where ? ` · ${m.where}` : ""}
                 </span>
               </li>
             ))}

@@ -4,6 +4,7 @@ import { formatIst, timeAgo } from "@/lib/format";
 import { cvClosingWithin, type Agenda as AgendaData } from "@/lib/home/agenda";
 import { paragraphs } from "@/lib/text/format";
 import { Agenda } from "./Agenda";
+import { AppliedStat } from "./AppliedStat";
 import { HomeTips } from "./HomeTips";
 import { SetupChecklist } from "./SetupChecklist";
 
@@ -15,6 +16,8 @@ type Props = {
   notices: BoardNotice[];
   /** Notices posted and first synced in the last 24 hours. */
   newNotices: number;
+  /** Applications with a company that asked for a preference counted once (lib/jobs/preferences.ts). */
+  appliedEffective: number;
   /** The student's next three days: tests, forms and CV deadlines (lib/home/agenda.ts). */
   agenda: AgendaData;
   hasRoll: boolean;
@@ -32,7 +35,7 @@ const snippet = (text: string) => {
 };
 
 /** The board's home: four counts, what's coming up for the student, and the latest notices beside it. */
-export function HomeView({ jobs, notices, newNotices, agenda, hasRoll, syncedAt, hasExtension, hasAlerts, now }: Props) {
+export function HomeView({ jobs, notices, newNotices, appliedEffective, agenda, hasRoll, syncedAt, hasExtension, hasAlerts, now }: Props) {
   // Applied on ERP (sent by the student's extension) or marked applied on the board.
   const isApplied = (j: BoardJob) => j.applied || j.mark === "applied";
   const open = jobs.filter((j) => j.status === "open");
@@ -62,10 +65,7 @@ export function HomeView({ jobs, notices, newNotices, agenda, hasRoll, syncedAt,
           <dt title="Every job on the board this season">Total jobs</dt>
           <dd>{jobs.length}</dd>
         </div>
-        <div>
-          <dt title="Applied on ERP (from your extension) or marked applied here">Applied</dt>
-          <dd>{applied}</dd>
-        </div>
+        <AppliedStat everyRole={applied} effective={appliedEffective} />
         <div>
           <dt>Open now</dt>
           <dd>{open.length}</dd>

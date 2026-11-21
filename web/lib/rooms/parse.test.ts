@@ -15,6 +15,24 @@ const sideBySide = (top: number, rows: [string, string, string, string][]) => [
 ];
 
 describe("roomsFromPages", () => {
+  it("reads a test shortlist without rooms as the roll numbers on it", () => {
+    // A shortlist PDF: serial, roll number, name, department; no room column (CDC posts rooms later, or never).
+    const page = [
+      ...row(700, ["S. No.", 60], ["Roll No.", 100], ["Name", 200], ["Department", 400]),
+      ...row(685, ["1", 62], ["21CS30018", 100], ["Asha Kumari", 200], ["Computer Science", 400]),
+      ...row(670, ["2", 62], ["22ae30002", 100], ["Ravi Sen", 200], ["Aerospace", 400]),
+    ];
+    expect(roomsFromPages([page]).rows).toEqual([
+      { roll: "21CS30018", room: "" },
+      { roll: "22AE30002", room: "" },
+    ]);
+  });
+
+  it("keeps only the rooms when a list has them, never a roll-only row", () => {
+    const page = sideBySide(727, [["21CH30068", "NR 221", "23CS10040", "NR 222"]]);
+    expect(roomsFromPages([page]).rows.every((r) => r.room)).toBe(true);
+  });
+
   it("reads two tables side by side", () => {
     const page = sideBySide(727, [
       ["21CH30068", "NR 221", "23CS10040", "NR 222"],
@@ -64,13 +82,25 @@ describe("roomsFromPages", () => {
     ]);
   });
 
-  it("without a header, never takes a panel, slot or time for a room (an interview shortlist)", () => {
+  it("without a header, never takes a panel, slot or time for a room: an interview shortlist lists rolls only", () => {
     const page = [
       ...row(700, ["21CS30018", 60], ["Asha Kumari", 150], ["Panel 2", 300]),
       ...row(685, ["22AE30002", 60], ["Ravi Sen", 150], ["Slot 1", 300], ["10:30 AM", 380]),
       ...row(670, ["23CS10040", 60], ["Batch B2", 150]),
     ];
-    expect(roomsFromPages([page]).rows).toEqual([]);
+    expect(roomsFromPages([page]).rows).toEqual(["21CS30018", "22AE30002", "23CS10040"].map((roll) => ({ roll, room: "" })));
+  });
+
+  it("never reads a hall of residence as a room: a shortlist with a Hall column lists rolls only", () => {
+    const page = [
+      ...row(700, ["Roll No", 60], ["Name", 150], ["Hall", 300], ["Department", 400]),
+      ...row(685, ["21CS30018", 55], ["Asha Kumari", 150], ["RK", 305], ["CSE", 405]),
+      ...row(670, ["22AE30002", 55], ["Ravi Sen", 150], ["LLR", 305], ["AE", 405]),
+    ];
+    expect(roomsFromPages([page]).rows).toEqual([
+      { roll: "21CS30018", room: "" },
+      { roll: "22AE30002", room: "" },
+    ]);
   });
 
   it("prefers the Room column over a hall of residence or venue column", () => {

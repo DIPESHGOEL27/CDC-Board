@@ -16,6 +16,15 @@ export type FormChecklist = {
   now: number;
 };
 
+/** The student's applied roles at this company, and which one they put first on its preference form. */
+export type PreferenceChoice = {
+  roles: { jobKey: string; profile: string }[];
+  preferred: string | null;
+  /** CDC posted a preference form for this company. */
+  hasForm: boolean;
+  onChoose: (jobKey: string | null) => void;
+};
+
 type Props = {
   /** The job as the list has it (trimmed: no JD, department names only); `pages` brings the rest. */
   job: BoardJob;
@@ -28,7 +37,45 @@ type Props = {
   state: MyJobState;
   markable: boolean;
   forms: FormChecklist;
+  /** Shown when the student applied to two or more of the company's roles. */
+  preference: PreferenceChoice | null;
 };
+
+/**
+ * Which role the student put first on the company's preference form: CDC considers them for that role only, and
+ * students forget which one they picked. Tapping the marked role again clears it.
+ */
+function Preference({ roles, preferred, hasForm, onChoose }: PreferenceChoice) {
+  return (
+    <section className="preference">
+      <h3>Your preference at this company</h3>
+      <p className="small muted">
+        {hasForm
+          ? "CDC's preference form asks which of these roles you want; you're considered for that one only."
+          : "If CDC asks for a preference form, you're considered only for the role you put first."}{" "}
+        Mark it here so you remember.
+      </p>
+      <div className="preference-roles" role="radiogroup" aria-label="Preferred role">
+        {roles.map((r) => {
+          const chosen = preferred === r.jobKey;
+          return (
+            <button
+              key={r.jobKey}
+              type="button"
+              role="radio"
+              aria-checked={chosen}
+              className={`btn small${chosen ? "" : " ghost"}`}
+              onClick={() => onChoose(chosen ? null : r.jobKey)}
+            >
+              {chosen ? "✓ " : ""}
+              {r.profile || "This role"}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 
 /** Every form and portal for the company, closed ones too, so a forgotten form shows up before it's filled twice. */
 function Checklist({ items, done, onDone, now }: FormChecklist) {
@@ -165,12 +212,13 @@ function Description({ job, summary }: { job: BoardJob; summary: JobSummary }) {
   );
 }
 
-export function JobDetail({ job: listed, pages, summary: listedSummary, myDepartment, mark, onMark, state, markable, forms }: Props) {
+export function JobDetail({ job: listed, pages, summary: listedSummary, myDepartment, mark, onMark, state, markable, forms, preference }: Props) {
   if (pages.status !== "ready") {
     return (
       <div className="detail">
         <MarkButtons mark={mark} onMark={onMark} appliedOnErp={listed.applied} state={state} markable={markable} />
         <Checklist {...forms} />
+      {preference && <Preference {...preference} />}
         <Documents job={listed} />
         <p className="muted small" role="status">
           {pages.status === "loading"
@@ -187,6 +235,7 @@ export function JobDetail({ job: listed, pages, summary: listedSummary, myDepart
       <div className="detail">
         <MarkButtons mark={mark} onMark={onMark} appliedOnErp={job.applied} state={state} markable={markable} />
         <Checklist {...forms} />
+      {preference && <Preference {...preference} />}
         <Documents job={job} />
         <p className="muted small">Details arrive once an eligible contributor&apos;s extension syncs them.</p>
       </div>
@@ -200,6 +249,7 @@ export function JobDetail({ job: listed, pages, summary: listedSummary, myDepart
     <div className="detail">
       <MarkButtons mark={mark} onMark={onMark} appliedOnErp={job.applied} state={state} markable={markable} />
       <Checklist {...forms} />
+      {preference && <Preference {...preference} />}
       {summary.eligibility && <p className="eligibility">{summary.eligibility}</p>}
 
       <div className="detail-grid">

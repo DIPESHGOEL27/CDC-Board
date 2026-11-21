@@ -27,6 +27,12 @@ export function mayCarryRooms(content: string): boolean {
   return ROOM_LIST.test(content) || TEST_SHORTLIST.test(content);
 }
 
+/** Which list a notice posts: a room list, or a test shortlist (which may or may not give rooms). */
+export type ListKind = "room list" | "shortlist";
+export function listKindOf(content: string): ListKind {
+  return ROOM_LIST.test(content) ? "room list" : "shortlist";
+}
+
 function venueOf(text: string): string {
   const m = VENUE.exec(text);
   if (!m) return "";
@@ -97,14 +103,13 @@ export function describeRoomNotice(notice: RoomNotice): { what: string; where: s
   };
 }
 
-/** The push a student gets with their room. */
+/** The push a student gets with their room, or (room "") that they're on a test shortlist without rooms. */
 export function roomAlertText(notice: RoomNotice, room: string, name = ""): { title: string; body: string } {
   const { what, where } = describeRoomNotice(notice);
   const first = firstName(name);
-  return {
-    title: `${what}: your room is ${room}`,
-    body: `${where || "From CDC's room list on ERP."} ${first ? `All the best, ${first}!` : "All the best!"}`,
-  };
+  const wish = first ? `All the best, ${first}!` : "All the best!";
+  if (!room) return { title: `${what}: you're on the shortlist`, body: `${where || "From CDC's test shortlist on ERP."} ${wish}` };
+  return { title: `${what}: your room is ${room}`, body: `${where || "From CDC's room list on ERP."} ${wish}` };
 }
 
 /** "DIPESH GOEL" → "Dipesh"; '' for an account name that isn't a name (a roll number, an email). */

@@ -5,6 +5,7 @@
 import type { Todo } from "@/lib/actions/todos";
 import type { BoardJob } from "@/lib/board";
 import { formatCtc } from "@/lib/format";
+import type { ListKind } from "@/lib/rooms/notice";
 import type { MissingList, MyRoom } from "@/lib/rooms/store";
 import { matchSession, sameCompany, sameCompanyName } from "@/lib/schedule/match";
 import type { ScheduleDay } from "@/lib/schedule/merge";
@@ -28,6 +29,8 @@ export type AgendaSession = Base & {
   room: { room: string; confirmed: boolean } | null;
   /** The test's room list is out and doesn't have the student's roll number: how many it does list. */
   notListed: number | null;
+  /** Which list that was: the room list (the default) or the test shortlist. */
+  notListedFrom?: ListKind;
   /** On the test's day: "Got your test link?" with others' answers (lib/home/test-links.ts). */
   link?: { key: string; report: { got: number; notYet: number; mine: boolean | null }; formUrl: string | null };
 };
@@ -102,11 +105,12 @@ function sessions(schedule: ScheduleDay[], jobs: BoardJob[], now: Date, until: n
  */
 function placeRooms(rooms: MyRoom[], missing: MissingList[], items: AgendaSession[], now: Date): AgendaRoom[] {
   const alone: AgendaRoom[] = [];
-  for (const r of rooms) {
+  // Rooms first: a test's room list gives the room even when its shortlist (room "") came out before it.
+  for (const r of [...rooms.filter((x) => x.room), ...rooms.filter((x) => !x.room)]) {
     const posted = r.postedAt ? new Date(r.postedAt).getTime() : null;
-    const test = / test$/i.test(r.what) && posted != null ? nextTest(r.what.replace(/\s+test$/i, ""), posted, items) : null;
+    const test = / test$/i.test(r.what) && posted != null ? nextTest(r.what.replace(/\s+test$/i, ""), posted, items, Boolean(r.room)) : null;
     if (test) {
-      test.room = { room: r.room, confirmed: r.confirmed };
+      test.room ??= { room: r.room, confirmed: r.confirmed };
       continue;
     }
     if (posted == null || now.getTime() - posted > ROOM_FRESH_HOURS * HOUR_MS) continue;
@@ -119,16 +123,20 @@ function placeRooms(rooms: MyRoom[], missing: MissingList[], items: AgendaSessio
     const posted = m.postedAt ? new Date(m.postedAt).getTime() : null;
     if (posted != null && roomedAt.some((r) => r.what === m.what && Math.abs(r.at - posted) <= SAME_BATCH_MS)) continue;
     const test = / test$/i.test(m.what) && posted != null ? nextTest(m.what.replace(/\s+test$/i, ""), posted, items) : null;
-    if (test && test.notListed === null) test.notListed = m.listed;
+    if (test && test.notListed === null) {
+      test.notListed = m.listed;
+      test.notListedFrom = m.list;
+    }
   }
   return alone;
 }
 
-function nextTest(company: string, posted: number, items: AgendaSession[]): AgendaSession | null {
+/** forRoom: a room goes on a test without one; a shortlist ("" room) on any, without replacing its room. */
+function nextTest(company: string, posted: number, items: AgendaSession[], forRoom = true): AgendaSession | null {
   const candidates = items.filter((s) => {
     const start = new Date(s.startsAt).getTime();
     const sameFirm = sameCompanyName(company, s.company) || sameCompany(company, s.company);
-    return s.type === "test" && !s.room && sameFirm && start >= posted - ROOM_LEAD_HOURS * HOUR_MS && start <= posted + 24 * HOUR_MS;
+    return s.type === "test" && (!forRoom || !s.room?.room) && sameFirm && start >= posted - ROOM_LEAD_HOURS * HOUR_MS && start <= posted + 24 * HOUR_MS;
   });
   return candidates.sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0] ?? null;
 }

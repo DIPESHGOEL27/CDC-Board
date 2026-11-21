@@ -104,6 +104,18 @@ describe("unwrapLines", () => {
   });
 });
 
+describe("glued links", () => {
+  it("puts the word ERP glued to a link back on its own line, and keeps it out of the link", () => {
+    const text = "Fill the form: https://forms.gle/77zGVjBWqamMuMfS8Deadline: 4:00 PM, 14th November";
+    expect(reflowGridText(text)).toBe("Fill the form: https://forms.gle/77zGVjBWqamMuMfS8\nDeadline: 4:00 PM, 14th November");
+    expect(linkSegments("Link: https://forms.gle/4E6ryrdSr9umQsnn6Please fill it")).toEqual([
+      { text: "Link: " },
+      { text: "https://forms.gle/4E6ryrdSr9umQsnn6", href: "https://forms.gle/4E6ryrdSr9umQsnn6" },
+      { text: "Please fill it" },
+    ]);
+  });
+});
+
 describe("linkSegments", () => {
   it("turns http(s) addresses into links and leaves the rest as text", () => {
     expect(linkSegments("Link: https://zoom.us/j/992?pwd=abc. Join early")).toEqual([

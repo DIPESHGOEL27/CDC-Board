@@ -6,6 +6,7 @@ import { getDb } from "@/lib/db/client";
 import { actionDone, apikey, pushSubscriptions } from "@/lib/db/schema";
 import { buildAgenda } from "@/lib/home/agenda";
 import { attachTestLinks, linkAskSessions } from "@/lib/home/test-links";
+import { effectiveApplied, listPreferences, preferenceCompanies } from "@/lib/jobs/preferences";
 import { roomsForUser } from "@/lib/rooms/store";
 import { loadSchedule } from "@/lib/schedule/load";
 import { requireUser } from "@/lib/session";
@@ -19,7 +20,7 @@ export default async function BoardPage() {
   const user = await requireUser();
   const db = getDb();
   const now = new Date();
-  const [jobs, latest, newNotices, syncedAt, [keys], schedule, actionNotices, ticked, mine, [alerts]] = await Promise.all([
+  const [jobs, latest, newNotices, syncedAt, [keys], schedule, actionNotices, ticked, mine, [alerts], preferences] = await Promise.all([
     listJobs(db, user.id, now),
     listNotices(db, { pageSize: 8 }),
     countNewNotices(db, new Date(now.getTime() - DAY_MS)),
@@ -30,6 +31,7 @@ export default async function BoardPage() {
     db.select({ key: actionDone.actionKey, at: actionDone.doneAt }).from(actionDone).where(eq(actionDone.userId, user.id)),
     roomsForUser(db, user.id, now),
     db.select({ n: count() }).from(pushSubscriptions).where(and(eq(pushSubscriptions.userId, user.id), eq(pushSubscriptions.kind, "web"))),
+    listPreferences(db, user.id),
   ]);
   const actions = extractActions(actionNotices);
   const todos = buildTodos(actions, jobs, new Map(ticked.map((t) => [t.key, t.at])), now);
@@ -37,12 +39,15 @@ export default async function BoardPage() {
   // Today's tests ask "Got your test link?", with how many others got theirs.
   const asking = linkAskSessions(planned, now).map((s) => testLinkKey(s.company, s.startsAt));
   const agenda = attachTestLinks(planned, await linkReports(db, user.id, asking), actions, now);
+  const applied = jobs.filter((j) => j.applied || j.mark === "applied");
+  const appliedEffective = effectiveApplied(applied, { preferenceCompanies: new Set(preferenceCompanies(actions)), preferences });
 
   return (
     <HomeView
       jobs={jobs}
       notices={latest.items}
       newNotices={newNotices}
+      appliedEffective={appliedEffective}
       agenda={agenda}
       hasRoll={mine.roll !== null}
       syncedAt={syncedAt}

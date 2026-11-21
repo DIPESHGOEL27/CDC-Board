@@ -183,6 +183,72 @@ describe("extractActions", () => {
     });
   });
 
+  it("knows a preference form, where students pick the one role they'll be considered for", () => {
+    // Eternal, 16 Nov, and Deloitte, 17 Nov (CDC's wording).
+    const eternal = notice({
+      company: "ETERNAL",
+      text:
+        "All the eligible students who have applied for Eternal for the roles of (Software Development Engineer, Machine " +
+        "Learning Scientist, Product Analyst) are required to kindly fill the preference form given below. Link: " +
+        "https://forms.gle/d1FAmp5zCaw7ieiu6 Deadline: 16th November 2026, 11:59 PM",
+    });
+    const deloitte = notice({
+      company: "DELOITTE",
+      noticeKey: "2026-2027-102",
+      text:
+        "Its mandatory for all the candidates who are applying for the roles, to fill the following preference google form " +
+        "attached below: Preference Form: https://forms.gle/c9BhwxvbegJnxX1w5",
+    });
+    const actions = extractActions([eternal, deloitte, notice({ text: SURVEY })]);
+    expect(Object.fromEntries(actions.map((a) => [a.company, a.preference]))).toEqual({
+      ETERNAL: true,
+      DELOITTE: true,
+      "ITC LIMITED": false,
+    });
+  });
+
+  it("knows a preference asked inside another form, or a Preference/Experience form", () => {
+    // American Express and Accenture ask for the role in their additional-details form; CDC's own form, 3 Oct.
+    const amex = notice({
+      company: "AMERICAN EXPRESS",
+      text:
+        "All students who have applied are required to fill the additional details form: https://forms.gle/AmexForm1 " +
+        "3. Select the role(s) you wish to be considered for and submit your preferences.",
+    });
+    const accenture = notice({
+      company: "ACCENTURE",
+      noticeKey: "2026-2027-103",
+      text:
+        "Students from the shortlist are required to fill the form https://forms.gle/AccForm22 and select Elite Technology " +
+        "Engineer FTE as their role preference.",
+    });
+    const cdc = notice({
+      company: "IIT Kharagpur",
+      noticeKey: "2026-2027-104",
+      text: "Students are required to fill the Preference/Experience Form: https://forms.gle/CdcForm333",
+    });
+    const actions = extractActions([amex, accenture, cdc, notice({ text: SURVEY })]);
+    expect(Object.fromEntries(actions.map((a) => [a.company, a.preference]))).toEqual({
+      "AMERICAN EXPRESS": true,
+      ACCENTURE: true,
+      "IIT Kharagpur": true,
+      "ITC LIMITED": false,
+    });
+  });
+
+  it("cuts the next line's first word off a link ERP glued it to", () => {
+    // Accordion India, 14 Nov, as the grid has it: no line break after the link.
+    const [action] = extractActions([
+      notice({
+        company: "Accordion India",
+        linkable: false,
+        text: "All the students are required to fill the following form: https://forms.gle/77zGVjBWqamMuMfS8Deadline: 4:00 PM, 14th November, 2026",
+      }),
+    ]);
+    expect(action.url).toBe("https://forms.gle/77zGVjBWqamMuMfS8");
+    expect(action.deadline).toEqual(ist("2026-11-14 16:00"));
+  });
+
   it("stays fast on hostile text", () => {
     const hostile = `fill by ${"1st November 2026 ".repeat(5000)} https://${"a".repeat(30_000)}`;
     const started = performance.now();
