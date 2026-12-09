@@ -1,8 +1,8 @@
 # CDC Board: Placement Notices, Jobs and Test Rooms for IIT Kharagpur
 
-### Next.js web app + PWA alerts + crowd-synced Chrome MV3 extension (current, Oct–Nov 2026), grown from a Node.js headless monitor (v1)
+### Next.js web app + PWA alerts + crowd-synced Chrome MV3 extension (Oct–Dec 2026), grown from a Node.js headless monitor (v1)
 
-_Last updated 18 November 2026. Figures are from the production database on that date unless marked otherwise._
+_Updated 9 December 2026. Figures are read-only aggregates from production unless marked otherwise._
 
 ---
 
@@ -16,7 +16,7 @@ Live at [cdc-board.vercel.app](https://cdc-board.vercel.app), public setup guide
 
 ## 2. One-line Impact Statement
 
-Built and run a placement board used by 82 IIT KGP students (68 active in the last week) that turns CDC's ERP-only notices, job listings and room-allocation PDFs into phone alerts, delivering each student their test room 2–7 minutes after CDC posts the list, on free-tier infrastructure.
+Built and ran a crowd-synced placement platform used by **186 IIT KGP students** (**160 active in the last 14 days**, **92 joined during the peak 2-week sprint**) that turns ERP-only notices, job listings, Intraday sheets, shortlists, and room PDFs into targeted phone alerts on **$0/month** free-tier infrastructure.
 
 ---
 
@@ -122,20 +122,21 @@ The v1 monitor (section 12) solved alerts for one person by logging into ERP its
 
 ## 8. Metrics (production, 18 Nov 2026 unless noted)
 
-| Metric | Value |
+| Metric | Value (9 Dec 2026) |
 | --- | --- |
-| Students signed up (launched 30 Oct) | 82 |
-| Active in the last 7 days | 68 |
-| Students with phone or browser alerts on | 31 |
-| Extensions connected (syncing ERP) | 27 |
-| Roll numbers saved for room alerts | 46 |
-| Notices stored (placement only) | 740 |
-| Job listings stored | 285 |
+| Students signed up (launched 30 Oct) | **186** (`92` joined in the last 14 days) |
+| Active in the last 14 days / 7 days | **160** / **132** |
+| Students with Web Push alerts on | **79** (`97` devices) |
+| Roll numbers saved for room & shortlist alerts | **120** |
+| Extensions connected (syncing ERP) | **66** (`61` active in last 14 days) |
+| Placement notices stored | **1,383** |
+| Job listings stored | **642** |
+| Room / shortlist / Intraday PDFs parsed | **227** (`6,471` shortlist entries · `197` Intraday rows · `287` room rows) |
+| Alert claims delivered | **2,475** |
 | Room list to students' phones | 2–7 minutes after CDC's notice (measured 13 Nov) |
-| Shared jobs read from the database | 2.8 MB → 327 KB, then cached |
-| Job-list uploads that wrote nothing (after 15 Nov change) | 64 of 97 |
-| Automated tests | 481 (Vitest, PGlite) |
-| Hosting cost | Free tiers (Vercel Hobby, Neon Free) |
+| Shared jobs read from the database | 2.8 MB → 327 KB, then cached (Vercel Runtime Cache + 60s instance RAM cache) |
+| Automated tests | **545** (Vitest + PGlite across 70 files) + 4 extension tests |
+| Hosting cost | Free tiers (Vercel Hobby `sin1`, Neon Postgres 18 Free) |
 
 ---
 

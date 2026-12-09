@@ -1,8 +1,6 @@
 # Chrome Web Store — CDC Board: IIT Kharagpur notices & jobs
 
 > Last Updated: 2026-11-20 · extension version 3.11 · developer account: Dipesh Goel
->
-> The second extension, EasyERP AutoLogin, has its own guide: `E:\EasyERP AutoLogin\CHROMEWEBSTORE.md`.
 
 Everything you type into the Chrome Web Store Developer Dashboard is below, in the order the dashboard asks for
 it. Text inside code blocks is ready to paste as is (the store shows plain text only).

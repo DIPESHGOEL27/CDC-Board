@@ -21,13 +21,20 @@ CDC Job Board Files/
 CDC Notice Board Files/
 Notice_Board_Response.xml
 
-# Exports, logs, scratch
+# Exports, logs, scratch, local agent tooling & promo assets
 cdc_jobs_export_*.xlsx
+*.xlsx
 *.log
 spikes/
-
-# Plan execution scratch
 .superpowers/
+.playwright-mcp/
+.claude/
+.gemini/
+AGENTS.md
+web/.agents/
+web/.claude/
+web/skills-lock.json
+marketing/
 
 # Store upload packages
 release/

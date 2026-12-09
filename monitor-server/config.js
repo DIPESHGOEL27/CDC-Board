@@ -15,7 +15,7 @@ function parseSecurityQA(envStr) {
 
 const config = {
   erp: {
-    rollno: process.env.ERP_ROLLNO || "22NA30011",
+    rollno: process.env.ERP_ROLLNO || "",
     password: process.env.ERP_PASSWORD || "",
     securityQA: parseSecurityQA(process.env.ERP_SECURITY_QA),
     baseUrl: "https://erp.iitkgp.ac.in",

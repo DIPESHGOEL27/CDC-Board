@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance for working with the Chrome extension and the legacy `monitor-server/` runtime in this repository. For the Next.js web app (`web/`), see root `README.md` and `web/AGENTS.md`.
 
 ## What this is
 
@@ -11,7 +11,7 @@ Two independent runtimes that monitor IIT Kharagpur's ERP CDC (Career Developmen
 
 They do **not** talk to each other: the extension has no server URL and the server never reads extension storage. Each has its own dedup/state.
 
-There is no git repo, no test suite, no linter, and no bundler. Many root files are saved reference captures of ERP pages, not source: `*.har`, `*.mhtml`, `*.htm(l)`, `*_files/`, `CDC Notice Board Files/`, `CDC Job Board Files/`, `Notice_Board_Response.xml`, the `.xlsx` export, and the Chrome `.log`. Use them to learn ERP page/API structure; don't edit them, and avoid reading the large ones (`.har` 3–12 MB) in full — grep them.
+Saved ERP reference captures (`*.har`, `*.mhtml`, `*.htm(l)`, `.xlsx`, `.log`) are gitignored locally and never committed. Use them only to verify ERP payload shapes; never commit or paste session cookies or `.env` files.
 
 ## Commands
 
@@ -63,4 +63,4 @@ jqGrid hides columns `id`, `noticeby`, `upload`, `deactive` — they are **not i
 
 ## Prior context
 
-`PROJECT_SUMMARY.md` and `CDC_Notice_and_Job_Board_PROJECT_SUMMARY.md` are resume-oriented write-ups; their architecture and deployment details (GCP VM `34.14.187.107:3000`, PM2 `max_memory_restart: 200M`) are accurate but the metrics/claims are marketing-flavoured. `.github/prompts/plan-jobBoardPlan.prompt.md` is an unfinished plan for the *extension's* `notices-view.js` (latest 20 jobs with details, full-details fetch before XLSX export); the server-side Job Board page above was built separately and does not touch the extension. `ERP_Job_Board.har` (the newest capture) is the source of the real job-list and detail responses the job parsers were verified against.
+`PROJECT_SUMMARY.md` is a portfolio write-up; its v1 architecture and deployment notes (a legacy VM `<vm-ip>:3000`, PM2 `max_memory_restart: 200M`) describe the older standalone monitor before it was replaced by the Next.js crowd-sync board. `.github/prompts/plan-jobBoardPlan.prompt.md` was an earlier draft plan for `notices-view.js`.
