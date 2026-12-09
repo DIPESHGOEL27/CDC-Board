@@ -21,6 +21,7 @@ const NIGHT = {
   noticeAt: new Date("2026-11-09T15:50:00.000Z"),
 };
 
+const ist = (text: string) => new Date(`${text.replace(" ", "T")}:00+05:30`);
 const scheduled = (company: string, startIso: string): ScheduleDay => ({
   day: "2026-11-13",
   sessions: [
@@ -53,10 +54,43 @@ describe("addAnnouncedTests", () => {
     ]);
   });
 
-  it("leaves a test CDC's schedule already lists alone", () => {
-    const days = addAnnouncedTests([scheduled("MathWorks", "2026-11-13T17:30:00.000Z")], [MATHWORKS]);
-    expect(days[0].sessions).toHaveLength(1);
-    expect(days[0].sessions[0].company).toBe("MathWorks");
+  it("leaves a test CDC's schedule already lists alone, even with short names or abbreviations", () => {
+    const days = addAnnouncedTests(
+      [
+        scheduled("MathWorks", "2026-11-13T17:30:00.000Z"),
+        {
+          day: "2026-11-28",
+          sessions: [
+            { ...scheduled("ATHER ENERGY", "2026-11-28T02:30:00.000Z"), day: "2026-11-28" }.sessions[0],
+            {
+              kind: "test",
+              company: "CASHFREE PAYMENTS",
+              profile: "Software Development Engineer 1",
+              allProfiles: false,
+              note: null,
+              day: "2026-11-28",
+              start: ist("2026-11-28 10:00"),
+              end: ist("2026-11-28 11:30"),
+            },
+          ],
+        },
+      ],
+      [
+        MATHWORKS,
+        {
+          company: "ATHER",
+          content: "PFA the test room allocation for the Assessment of Ather for all the roles, scheduled from 08:00 AM onwards on 28th November, 2026.",
+          noticeAt: ist("2026-11-28 02:54"),
+        },
+        {
+          company: "Cashfree",
+          content: "PFA the test room allocation for the Assessment of Cashfree for the SDE-1 role, scheduled from 10:00 AM onwards on 28th November, 2026.",
+          noticeAt: ist("2026-11-28 02:35"),
+        },
+      ],
+    );
+    expect(days.find((d) => d.day === "2026-11-13")?.sessions).toHaveLength(1);
+    expect(days.find((d) => d.day === "2026-11-28")?.sessions).toHaveLength(2);
   });
 
   it("keeps a test after midnight with its evening, as CDC's schedules do", () => {

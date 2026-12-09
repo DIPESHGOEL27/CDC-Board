@@ -114,9 +114,11 @@ describe("sameNoticeText", () => {
   });
 
   // The grid drops line breaks, non-breaking spaces and Windows-1252 punctuation (’ • – …); the page keeps them.
-  it("accepts what ERP's grid drops: line breaks, spaces, curly quotes, bullets, dashes", () => {
+  it("accepts what ERP's grid drops: line breaks, spaces, quotes, joiners, bullets, dashes", () => {
     expect(sameNoticeText("POC: Aryan (81003 03122)\n\nCDC, IIT Kharagpur", "POC: Aryan (81003 03122)CDC,IITKharagpur")).toBe(true);
     expect(sameNoticeText("the Founder’s office role", "the Founders office role")).toBe(true);
+    expect(sameNoticeText("the company's portal, haven't received", "the companys portal, havent received")).toBe(true);
+    expect(sameNoticeText("2. MPHASIS", "2. \u2060MPHASIS")).toBe(true);
     expect(sameNoticeText("Outline :\n• Date: May 8\n• Time: 9:00 – 10:00", "Outline : Date: May 8 Time: 9:00 10:00")).toBe(true);
   });
 

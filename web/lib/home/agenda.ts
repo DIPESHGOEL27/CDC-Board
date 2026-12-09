@@ -6,13 +6,14 @@ import type { Todo } from "@/lib/actions/todos";
 import type { BoardJob } from "@/lib/board";
 import { formatCtc } from "@/lib/format";
 import type { ListKind } from "@/lib/rooms/notice";
-import type { MissingList, MyRoom } from "@/lib/rooms/store";
+import type { MissingList, MyRoom, MyShortlist } from "@/lib/rooms/store";
 import { matchSession, sameCompany, sameCompanyName } from "@/lib/schedule/match";
 import type { ScheduleDay } from "@/lib/schedule/merge";
 
 const HOUR_MS = 60 * 60 * 1000;
 const HORIZON_HOURS = 72;
 const ROOM_FRESH_HOURS = 6; // a room list without its test in the schedule is shown this long
+const SHORTLIST_FRESH_HOURS = 5 * 24; // interview shortlists stay visible on the board for 5 days
 const ROOM_LEAD_HOURS = 1; // a list posted just after its test began still belongs to it
 const SAME_BATCH_MS = 3 * HOUR_MS; // room lists for a company's roles come out together
 const IST = "Asia/Kolkata";
@@ -35,9 +36,10 @@ export type AgendaSession = Base & {
   link?: { key: string; report: { got: number; notYet: number; mine: boolean | null }; formUrl: string | null };
 };
 export type AgendaRoom = Base & { kind: "room"; what: string; where: string; room: string; confirmed: boolean };
+export type AgendaShortlist = Base & { kind: "shortlist"; company: string; role: string; confirmed: boolean };
 export type AgendaCv = Base & { kind: "cv"; jobKey: string; company: string; profile: string; ctc: string; closesAt: string };
 export type AgendaForm = Base & { kind: "form"; todo: Todo };
-export type AgendaItem = AgendaSession | AgendaRoom | AgendaCv | AgendaForm;
+export type AgendaItem = AgendaSession | AgendaRoom | AgendaShortlist | AgendaCv | AgendaForm;
 export type AgendaDay = { day: string; label: string; items: AgendaItem[] };
 export type Agenda = {
   days: AgendaDay[];
@@ -55,10 +57,12 @@ type Input = {
   rooms: MyRoom[];
   /** Room lists in use that don't have the student's roll number (lib/rooms/store.ts). */
   missing?: MissingList[];
+  /** Interview shortlists the student is on (lib/rooms/store.ts). */
+  shortlists?: MyShortlist[];
   now: Date;
 };
 
-const RANK: Record<AgendaItem["kind"], number> = { room: 0, session: 1, cv: 2, form: 3 };
+const RANK: Record<AgendaItem["kind"], number> = { shortlist: 0, room: 1, session: 2, cv: 3, form: 4 };
 const istDay = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: IST }); // YYYY-MM-DD
 const clock = (d: Date) => d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: IST });
 const shortDate = (day: string) =>
@@ -172,10 +176,33 @@ function cvDeadlines(jobs: BoardJob[], now: Date): AgendaCv[] {
     });
 }
 
-export function buildAgenda({ schedule, jobs, todos, rooms, missing = [], now }: Input): Agenda {
+function recentShortlists(shortlists: MyShortlist[], now: Date): AgendaShortlist[] {
+  const cutoff = now.getTime() - SHORTLIST_FRESH_HOURS * HOUR_MS;
+  const today = istDay(now);
+  return shortlists.flatMap((s) => {
+    const posted = s.postedAt ? new Date(s.postedAt).getTime() : null;
+    if (posted != null && posted < cutoff) return [];
+    const sort = s.postedAt ?? now.toISOString();
+    return [
+      {
+        kind: "shortlist",
+        key: `${s.noticeKey}|${s.company}|${s.role}`,
+        day: today,
+        sort,
+        time: "Shortlisted",
+        company: s.company,
+        role: s.role,
+        confirmed: s.confirmed,
+      },
+    ];
+  });
+}
+
+export function buildAgenda({ schedule, jobs, todos, rooms, missing = [], shortlists = [], now }: Input): Agenda {
   const until = now.getTime() + HORIZON_HOURS * HOUR_MS;
   const mine = sessions(schedule, jobs, now, until);
   const alone = placeRooms(rooms, missing, mine, now);
+  const interviewShortlists = recentShortlists(shortlists, now);
 
   const open = todos.filter((t) => !t.done);
   const soon = (t: Todo) => t.deadline != null && new Date(t.deadline).getTime() <= until;
@@ -187,7 +214,7 @@ export function buildAgenda({ schedule, jobs, todos, rooms, missing = [], now }:
     });
 
   const byDay = new Map<string, AgendaItem[]>();
-  for (const item of [...alone, ...mine, ...cvDeadlines(jobs, now), ...forms]) {
+  for (const item of [...interviewShortlists, ...alone, ...mine, ...cvDeadlines(jobs, now), ...forms]) {
     byDay.set(item.day, [...(byDay.get(item.day) ?? []), item]);
   }
   const days = [...byDay.entries()]

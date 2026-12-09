@@ -62,7 +62,7 @@ export function FormActions({ todo, done, onDone, label }: { todo: Todo; done: b
         </a>
       )}
       {/* Without a link (an unknown site, not yet confirmed by a second student) the notice is where it is. */}
-      <Link className="btn ghost" href={`/notices?q=${encodeURIComponent(todo.company)}`} aria-label={`Notice: ${label}`}>
+      <Link prefetch={false} className="btn ghost" href={`/notices?q=${encodeURIComponent(todo.company)}`} aria-label={`Notice: ${label}`}>
         Notice
       </Link>
       <button type="button" className="btn ghost mark-btn" aria-pressed={done} aria-label={`Done: ${label}`} onClick={() => onDone(!done)}>

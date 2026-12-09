@@ -55,7 +55,7 @@ const FAQ = [
     a: (
       <>
         Nothing personal. Your applications, marks, ticks and roll number are yours alone; others only ever see counts,
-        like how many got a test link. <Link href="/privacy">What we store, and what we never collect</Link>.
+        like how many got a test link. <Link prefetch={false} href="/privacy">What we store, and what we never collect</Link>.
       </>
     ),
   },
@@ -92,7 +92,7 @@ export default function GuidePage() {
         <h2 id="g-signin">0. Sign in</h2>
         <p className="muted">With your institute Google account. Do this on both your phone and your laptop.</p>
         <p>
-          <Link className="btn" href="/sign-in?next=/setup">
+          <Link prefetch={false} className="btn" href="/sign-in?next=/setup">
             Sign in to CDC Board
           </Link>
         </p>
@@ -111,7 +111,7 @@ export default function GuidePage() {
           ))}
         </div>
         <p className="small muted">
-          Still stuck? <Link href="/support">Help and support</Link> has the contact.
+          Still stuck? <Link prefetch={false} href="/support">Help and support</Link> has the contact.
         </p>
       </section>
 

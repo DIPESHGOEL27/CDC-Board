@@ -1,4 +1,5 @@
 import { lt } from "drizzle-orm";
+import { pruneBroadcastSlots } from "@/lib/alerts/broadcasts";
 import { deliverEvents } from "@/lib/alerts/deliver";
 import { findDueActionReminders } from "@/lib/actions/reminders";
 import { findDueReminders } from "@/lib/alerts/reminders";
@@ -28,6 +29,7 @@ export async function GET(req: Request) {
   await db.delete(rateLimits).where(lt(rateLimits.windowStart, new Date(now.getTime() - DAY_MS)));
   await cleanupRooms(db, now);
   await pruneLinkReports(db, now);
+  await pruneBroadcastSlots(db, now);
 
   return Response.json({ ok: true, reminders: reminders.length, ...delivery });
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { Todo } from "@/lib/actions/todos";
 import { formatDuration } from "@/lib/format";
-import type { Agenda as AgendaData, AgendaCv, AgendaForm, AgendaRoom, AgendaSession } from "@/lib/home/agenda";
+import type { Agenda as AgendaData, AgendaCv, AgendaForm, AgendaRoom, AgendaSession, AgendaShortlist } from "@/lib/home/agenda";
 import { FormActions, FormRow, FormWhere, formLabel, formWhat } from "./FormRow";
 import { TestLinkPrompt } from "./TestLinkPrompt";
 import { useDoneMarks } from "./useDoneMarks";
@@ -65,6 +65,24 @@ function SessionItem({ item, now }: { item: AgendaSession; now: number }) {
   );
 }
 
+function ShortlistItem({ item }: { item: AgendaShortlist }) {
+  return (
+    <li className="agenda-item mine">
+      <span className="agenda-time">{item.time}</span>
+      <div className="agenda-main">
+        <span>
+          <span className="badge open">Interview</span> <span className="company">{item.company}</span>
+          {item.role && <span className="muted"> · {item.role}</span>}
+        </span>
+        <span className="small muted">You&apos;re on the interview shortlist</span>
+      </div>
+      <div className="agenda-room">
+        <span className="room-no shortlisted">Shortlisted</span>
+      </div>
+    </li>
+  );
+}
+
 function RoomItem({ item }: { item: AgendaRoom }) {
   return (
     <li className="agenda-item mine">
@@ -94,7 +112,7 @@ function CvItem({ item, now }: { item: AgendaCv; now: number }) {
         </span>
       </div>
       <div className="todo-actions">
-        <Link className="btn ghost" href={`/jobs?job=${encodeURIComponent(item.jobKey)}`}>
+        <Link prefetch={false} className="btn ghost" href={`/jobs?job=${encodeURIComponent(item.jobKey)}`}>
           View job
         </Link>
       </div>
@@ -162,6 +180,7 @@ export function Agenda({ agenda, now: renderedAt, hasRoll }: { agenda: AgendaDat
             </h3>
             <ul className="list">
               {d.items.map((item) => {
+                if (item.kind === "shortlist") return <ShortlistItem key={`sl-${item.key}`} item={item} />;
                 if (item.kind === "session") return <SessionItem key={`s-${item.key}`} item={item} now={now} />;
                 if (item.kind === "room") return <RoomItem key={`r-${item.key}`} item={item} />;
                 if (item.kind === "cv") return <CvItem key={`c-${item.key}`} item={item} now={now} />;
@@ -176,7 +195,7 @@ export function Agenda({ agenda, now: renderedAt, hasRoll }: { agenda: AgendaDat
 
       {hasTests && !hasRoll && (
         <p className="card-pad small muted agenda-hint">
-          <Link href="/alerts#rooms-title">Save your roll number</Link> to see your test room here, and get it on your phone
+          <Link prefetch={false} href="/alerts#rooms-title">Save your roll number</Link> to see your test room here, and get it on your phone
           when CDC posts the room list.
         </p>
       )}
@@ -199,8 +218,9 @@ export function Agenda({ agenda, now: renderedAt, hasRoll }: { agenda: AgendaDat
         </details>
       )}
       <div className="card-pad agenda-links">
-        <Link href="/schedule">Full schedule</Link>
-        <Link href="/jobs">All jobs</Link>
+        <Link prefetch={false} href="/my">My hub</Link>
+        <Link prefetch={false} href="/schedule">Schedule</Link>
+        <Link prefetch={false} href="/jobs">All jobs</Link>
       </div>
     </section>
   );

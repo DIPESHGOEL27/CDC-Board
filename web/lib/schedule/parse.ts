@@ -38,13 +38,43 @@ const TIME = new RegExp(
     `(?:\\s{0,3},\\s{0,3}(\\d{1,2})(?:st|nd|rd|th)?\\s{1,3}${MONTH}(?:,?\\s{0,3}\\d{4})?)?\\s{0,3}\\)`,
   "i",
 );
-const PROFILE = /\(\s{0,3}Profile\s{0,3}:\s{0,3}([^()]{0,100})\)/i;
-const ALL_PROFILES = /\(\s{0,3}All\s{1,3}Profiles?\s{0,3}\)/i;
+const PROFILE_KV = /^\s{0,3}profiles?\s{0,3}:\s{0,3}(.+)$/i;
+const ALL_INLINE = /^all(?:\s{1,3}(?:the\s{1,3})?(?:profiles?|roles?))?$/i;
 // "(Tech Profiles)", "(Non-Tech Profiles)": a group of the company's profiles.
-const PROFILE_GROUP = /\(\s{0,3}([^():]{1,60}?)\s{1,3}Profiles?\s{0,3}\)/i;
+const PROFILE_GROUP = /^\s{0,3}([^():]{1,60}?)\s{1,3}profiles?\s{0,3}$/i;
 const DATE_ON_SESSION = new RegExp(`\\(\\s{0,3}(\\d{1,2})(?:st|nd|rd|th)?\\s{1,3}${MONTH}\\s{0,3}\\)`, "i");
+const DATE_INNER = new RegExp(`^\\s{0,3}(\\d{1,2})(?:st|nd|rd|th)?\\s{1,3}${MONTH}\\s{0,3}$`, "i");
 const DAY_MINUTES = 24 * 60;
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+/** Splits text into outside-parens text and top-level (...) groups in O(n), preserving nested parens like MTS(US). */
+function topLevelParens(text: string): { outside: string; groups: string[] } {
+  let outside = "";
+  const groups: string[] = [];
+  let depth = 0;
+  let current = "";
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === "(") {
+      if (depth === 0) {
+        outside += " ";
+        current = "";
+      } else {
+        current += ch;
+      }
+      depth += 1;
+    } else if (ch === ")" && depth > 0) {
+      depth -= 1;
+      if (depth === 0) groups.push(current);
+      else current += ch;
+    } else if (depth === 0) {
+      outside += ch;
+    } else {
+      current += ch;
+    }
+  }
+  return { outside, groups };
+}
 
 type Day = { year: number; month: number; date: number };
 
@@ -113,17 +143,43 @@ function toEvent(chunk: string, heading: Day): ScheduleEvent | null {
   let end = istMoment(day, minutes.end);
   if (end <= start) end = new Date(end.getTime() + DAY_MINUTES * 60_000); // runs past midnight
 
-  // "(All Profiles)", or "(Profile : All Profiles )".
-  const allProfiles = ALL_PROFILES.test(name) || /^all\s{1,3}profiles?$/i.test(clean(PROFILE.exec(name)?.[1] ?? ""));
-  const company = clean(name.replace(/\([^()]*\)/g, " ").replace(/[()]/g, " "));
+  // "(All Profiles)", "(Profile: All)", "(All roles)", "(Profile : MTS, MTS(US))", "(Tech Profiles)".
+  const { outside, groups } = topLevelParens(name);
+  let allProfiles = false;
+  let profile: string | null = null;
+  for (const rawGroup of groups) {
+    if (DATE_INNER.test(rawGroup)) continue;
+    const g = clean(rawGroup);
+    if (!g) continue;
+    if (ALL_INLINE.test(g)) {
+      allProfiles = true;
+      continue;
+    }
+    const kv = PROFILE_KV.exec(rawGroup);
+    if (kv) {
+      const val = clean(kv[1]);
+      if (ALL_INLINE.test(val)) allProfiles = true;
+      else if (val) profile = val;
+      continue;
+    }
+    const gp = PROFILE_GROUP.exec(rawGroup);
+    if (gp) profile = clean(gp[1]);
+  }
+  const company = clean(outside.replace(/[()]/g, " "));
   if (!company) return null;
-  const note = clean(tag[2].replace(/^[\s:]+/, ""));
+  const rawNote = clean(tag[2].replace(/^[\s:]+/, ""));
+  // "[PPT + TEST]" / "[TEST + PPT]" acts as a test (room boost, rooms, links, test stage) while noting the PPT.
+  const combined =
+    (tag[1].toUpperCase() === "PPT" && /\bTEST\b/i.test(rawNote)) ||
+    (tag[1].toUpperCase() === "TEST" && /\bPPT\b/i.test(rawNote));
+  const kind: ScheduleEvent["kind"] = combined ? "test" : (tag[1].toLowerCase() as ScheduleEvent["kind"]);
+  const note = combined ? "PPT + Test" : rawNote ? titleCase(rawNote) : null;
   return {
-    kind: tag[1].toLowerCase() as ScheduleEvent["kind"],
+    kind,
     company,
-    profile: allProfiles ? null : clean(PROFILE.exec(name)?.[1] ?? PROFILE_GROUP.exec(name)?.[1] ?? "") || null,
+    profile: allProfiles ? null : profile,
     allProfiles,
-    note: note ? titleCase(note) : null,
+    note,
     day: dayKey(heading),
     start,
     end,

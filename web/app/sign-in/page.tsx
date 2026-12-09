@@ -56,7 +56,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
           )}
           <GoogleButton next={next} />
           <p className="small">
-            New here? <Link href="/guide">Read the setup guide</Link> · <Link href="/privacy">What we store</Link>
+            New here? <Link prefetch={false} href="/guide">Read the setup guide</Link> · <Link prefetch={false} href="/privacy">What we store</Link>
           </p>
         </div>
         <footer className="signin-credit">

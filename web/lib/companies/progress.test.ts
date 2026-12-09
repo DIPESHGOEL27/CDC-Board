@@ -258,4 +258,67 @@ describe("companyProgress", () => {
     ]);
     expect(porter.next?.stage).toBe("cv");
   });
+
+  it("handles [PPT + TEST], MULTIPLE COMPANIES shortlists, unique short names, ACCENTURE AEH, and coding/task shortlists", () => {
+    const list = companyProgress({
+      jobs: [
+        job("zanskar", "Zanskar Research LLP"),
+        job("itc", "ITC Limited"),
+        job("itcinf", "ITC Infotech India Limited"),
+        job("goldman", "Goldman Sachs"),
+        job("acc", "Accenture Solutions Private Limited", { profile: "Elite Technology Engineer" }),
+        job("accjp", "Accenture Japan", { profile: "Software Engineer" }),
+        job("idfc", "IDFC FIRST Bank"),
+        job("axxela", "Axxela Research & Analytics Private Limited"),
+      ],
+      notices: [
+        notice(
+          "MULTIPLE COMPANIES",
+          "PFA the shortlist for MULTIPLE COMPANIES for the respective roles as follows: 1.Zanskar 2.ITC 3.Goldman Sachs",
+          2,
+          "Shortlist",
+        ),
+        notice("ACCENTURE AEH", "PFA the final Interview shortlist for Accenture AEH - Elite Technology Engineer.", 5, "Urgent"),
+        notice("IDFC First Bank", "PFA the shortlist of candidates for the Coding Round of IDFC FIRST Bank.", 30, "Urgent"),
+      ],
+      sessions: [{ ...test("AXXELA", -10), kind: "test", note: "PPT + Test" }],
+      now: NOW,
+    });
+    expect(phases(list)).toEqual({
+      "Zanskar Research LLP": "interviews",
+      "ITC Limited": "interviews",
+      "ITC Infotech India Limited": "cv_closed",
+      "Goldman Sachs": "interviews",
+      "Accenture Solutions Private Limited": "interviews",
+      "Accenture Japan": "cv_closed",
+      "IDFC FIRST Bank": "test_done",
+      "Axxela Research & Analytics Private Limited": "test_done",
+    });
+    const axxela = list.find((c) => c.name.startsWith("Axxela"))!;
+    expect(axxela.track.map((t) => `${t.stage}:${t.state}`)).toContain("ppt:done");
+    expect(axxela.track.map((t) => `${t.stage}:${t.state}`)).toContain("test:done");
+  });
+
+  it("treats inline extended shortlists (without the word interview) as interview_shortlist", () => {
+    const list = companyProgress({
+      jobs: [job("deshaw", "D. E. Shaw India")],
+      notices: [notice("D.E. Shaw", "PFB the extended shortlist for D. E. Shaw for Analyst:22ME3FP4923MA10029CDC, IIT Kharagpur", 1, "Urgent")],
+      sessions: [],
+      now: NOW,
+    });
+    expect(phases(list)).toEqual({ "D. E. Shaw India": "interviews" });
+  });
+
+  it("treats plain inline Shortlist notices and multi-company shorlist typos as interview_shortlist", () => {
+    const list = companyProgress({
+      jobs: [job("nw", "Natwest Group"), job("nv", "NVIDIA")],
+      notices: [
+        notice("Natwest Group", "PFB the shortlist for Natwest.22AE3AI0322CH30005By order,Dean, Career Development", 1, "Shortlist"),
+        notice("Multiple Companies", "PFA the shorlist for multiple companies:1. NVIDIA", 2, "Shortlist"),
+      ],
+      sessions: [],
+      now: NOW,
+    });
+    expect(phases(list)).toEqual({ "Natwest Group": "interviews", NVIDIA: "interviews" });
+  });
 });

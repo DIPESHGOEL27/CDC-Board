@@ -65,9 +65,13 @@ export function inlineText(html: string): string {
 export function titleAttr(html: string): string {
   const open = /title\s*=\s*(['"])/i.exec(html);
   if (!open) return "";
+  const quote = open[1];
   const start = open.index + open[0].length;
-  const end = html.indexOf(open[1], start);
-  return end < 0 ? "" : decodeEntities(html.slice(start, end)).trim();
+  const rest = html.slice(start);
+  // ERP leaves unescaped apostrophes inside title='…' (<a title='It's …' href='…'>); prefer the attribute boundary.
+  const attrEnd = rest.search(new RegExp(`${quote}(?=\\s{0,10}(?:href|onclick|class|id|style|target|rel)\\s{0,3}=|\\s{0,3}>)`, "i"));
+  const end = attrEnd >= 0 ? attrEnd : rest.indexOf(quote);
+  return end < 0 ? "" : decodeEntities(rest.slice(0, end)).trim();
 }
 
 /** Rows of a jqGrid XML response, each as its list of raw (CDATA-unwrapped) cell contents. */

@@ -2,17 +2,19 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import type { CompanyDriveLabel } from "@/lib/companies/labels";
 import type { CompanyProgress as FullProgress, Phase, Stage, TrackStep, You } from "@/lib/companies/progress";
 
 /** What the view needs: the track, not the raw steps it was built from (less to send to the phone). */
-export type CompanyProgress = Omit<FullProgress, "steps">;
+export type CompanyProgress = Omit<FullProgress, "steps"> & { drive?: CompanyDriveLabel | null };
 
 const PAGE = 20;
 
-type Filter = "all" | "cv_open" | "test_pending" | "test_done" | "interviews" | "offers";
+type Filter = "all" | "early" | "cv_open" | "test_pending" | "test_done" | "interviews" | "offers";
 
 const FILTERS: { value: Filter; label: string; phases: Phase[] }[] = [
   { value: "all", label: "All", phases: [] },
+  { value: "early", label: "Day 0–2", phases: [] },
   { value: "cv_open", label: "CV open", phases: ["cv_open"] },
   { value: "test_pending", label: "Test pending", phases: ["cv_closed", "test_upcoming"] },
   { value: "test_done", label: "Test done", phases: ["test_done"] },
@@ -106,9 +108,19 @@ function Row({ company }: { company: CompanyProgress }) {
   return (
     <li className="progress-row">
       <div className="progress-name">
-        <Link className="company" href={`/jobs?job=${encodeURIComponent(company.jobKeys[0])}`}>
+        <Link prefetch={false} className="company" href={`/jobs?job=${encodeURIComponent(company.jobKeys[0])}`}>
           {company.name}
         </Link>
+        {company.drive?.day && (
+          <span className={`badge ${company.drive.day === "Day 0" ? "urgent" : "upcoming"}`} title={company.drive.detail}>
+            {company.drive.day}
+          </span>
+        )}
+        {company.drive?.intraday?.reportingRoom && (
+          <span className="badge source" title={company.drive.intraday.allottedRooms || company.drive.intraday.mode}>
+            {company.drive.intraday.mode ? `${company.drive.intraday.mode} · ` : ""}Report {company.drive.intraday.reportingRoom}
+          </span>
+        )}
         {chip && <span className={`badge ${chip.tone}`}>{chip.label}</span>}
         <Roles profiles={company.profiles} />
         <span className={`progress-next${waiting ? " waiting" : ""}`}>Next: {nextLine(company.next)}</span>
@@ -129,7 +141,9 @@ export function CompanyProgressView({ companies, mineOnly }: { companies: Compan
 
   const q = query.trim().toLowerCase();
   const base = companies.filter((c) => (!appliedOnly || c.you === "applied") && (!q || c.name.toLowerCase().includes(q)));
-  const inFilter = (c: CompanyProgress, f: Filter) => f === "all" || FILTERS.find((x) => x.value === f)!.phases.includes(c.phase);
+  const inFilter = (c: CompanyProgress, f: Filter) =>
+    f === "all" ||
+    (f === "early" ? Boolean(c.drive?.inEarlyBasket || c.drive?.day) : FILTERS.find((x) => x.value === f)!.phases.includes(c.phase));
   const matching = base.filter((c) => inFilter(c, filter));
   const pagingKey = JSON.stringify([q, filter, appliedOnly]);
   const count = paging.key === pagingKey ? paging.count : PAGE;

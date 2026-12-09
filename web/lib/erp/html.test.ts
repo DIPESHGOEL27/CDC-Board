@@ -30,6 +30,10 @@ describe("htmlToText", () => {
 describe("titleAttr", () => {
   it("reads a quoted title", () => {
     expect(titleAttr(`<a title='It&#39;s "here"' href='#'>x</a>`)).toBe(`It's "here"`);
+    expect(titleAttr(`<a title='It's mandatory, else you won't be allowed' href='javascript:void(0);' onclick='ViewNotice("2026-2027","1");'>x</a>`)).toBe(
+      `It's mandatory, else you won't be allowed`,
+    );
+    expect(titleAttr(`<a title='Notice > update' onclick='ViewNotice("2026-2027","2");'>x</a>`)).toBe("Notice > update");
   });
 
   it("stays fast on unterminated titles", () => {

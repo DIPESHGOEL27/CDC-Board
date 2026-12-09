@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getAuth } from "./auth";
+import { createKeyCache } from "./auth/key-cache";
 import { getDb } from "./db/client";
 import { bannedUsers } from "./db/schema";
 
@@ -44,15 +45,21 @@ export async function requireApiKeyUser(req: Request): Promise<{ id: string; key
   const key = header.match(/^Bearer\s+(\S+)$/i)?.[1];
   if (!key) return Response.json({ error: "unauthorized" }, { status: 401 });
 
-  const result = await getAuth().api.verifyApiKey({ body: { key } });
-  const userId = result.valid ? result.key?.referenceId : null;
-  const keyId = result.valid ? result.key?.id : null;
-  if (!userId || !keyId) return Response.json({ error: "unauthorized" }, { status: 401 });
-
-  const banned = await getDb().select().from(bannedUsers).where(eq(bannedUsers.userId, userId));
-  if (banned.length) return Response.json({ error: "forbidden" }, { status: 403 });
-  return { id: userId, keyId };
+  let banned = false;
+  const user = await keyCache.get(key, async (k) => {
+    const result = await getAuth().api.verifyApiKey({ body: { key: k } });
+    const userId = result.valid ? result.key?.referenceId : null;
+    const keyId = result.valid ? result.key?.id : null;
+    if (!userId || !keyId) return null;
+    banned = (await getDb().select().from(bannedUsers).where(eq(bannedUsers.userId, userId))).length > 0;
+    return banned ? null : { id: userId, keyId };
+  });
+  if (banned) return Response.json({ error: "forbidden" }, { status: 403 });
+  if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
+  return user;
 }
+
+const keyCache = createKeyCache({ ttlMs: 5 * 60_000, maxEntries: 500 });
 
 /** Session cookie or API key — for read endpoints shared by the website and the extension. */
 export async function requireReader(req: Request): Promise<{ id: string } | Response> {

@@ -25,7 +25,7 @@ export function EasyErpCard() {
         <a className="btn" href={storeUrl(EASYERP_EXTENSION_ID)} target="_blank" rel="noopener noreferrer">
           Add EasyERP to Chrome
         </a>
-        <Link className="small" href="/privacy/easyerp">
+        <Link prefetch={false} className="small" href="/privacy/easyerp">
           Privacy
         </Link>
       </div>

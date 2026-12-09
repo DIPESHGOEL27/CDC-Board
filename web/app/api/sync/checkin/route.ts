@@ -2,6 +2,7 @@ import { and, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { deliverEvents } from "@/lib/alerts/deliver";
 import { findDueActionReminders } from "@/lib/actions/reminders";
+import { sendBroadcasts } from "@/lib/alerts/broadcasts";
 import { findDueReminders } from "@/lib/alerts/reminders";
 import { getDb } from "@/lib/db/client";
 import { contributorState, jobDetails, jobListingPages, jobSightings, jobs, notices } from "@/lib/db/schema";
@@ -106,11 +107,12 @@ export async function POST(req: Request) {
       .onConflictDoUpdate({ target: contributorState.userId, set: { lastCheckinAt: now, nextCheckinAt } });
   }
 
-  // Deadline reminders, and clearing room lists of tests that are over, ride on check-in traffic (no frequent cron on
-  // Hobby).
+  // Deadline reminders, the twice-daily system pushes, and clearing room lists of tests that are over, ride on
+  // check-in traffic (no frequent cron on Hobby).
   after(async () => {
     const reminders = [...(await findDueReminders(db, now)), ...(await findDueActionReminders(db, now))];
     await deliverEvents(db, reminders, false, now);
+    await sendBroadcasts(db, now);
     await cleanupRooms(db, now);
   });
 

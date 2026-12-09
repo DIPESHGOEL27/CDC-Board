@@ -266,6 +266,46 @@ export const testRooms = pgTable(
   ],
 );
 
+/** Multi-company or persistent interview shortlists: which company and role each roll number is shortlisted for. */
+export const shortlistEntries = pgTable(
+  "shortlist_entries",
+  {
+    noticeKey: text("notice_key").notNull(),
+    fingerprint: text("fingerprint").notNull(),
+    company: text("company").notNull(),
+    role: text("role").notNull().default(""),
+    rollNo: text("roll_no").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.noticeKey, t.fingerprint, t.company, t.role, t.rollNo] }),
+    foreignKey({ columns: [t.noticeKey, t.fingerprint], foreignColumns: [roomLists.noticeKey, roomLists.fingerprint] }).onDelete(
+      "cascade",
+    ),
+    index("shortlist_entries_roll_no_idx").on(t.rollNo),
+  ],
+);
+
+/** Day-wise intraday interview venue schedules: Mode, Company, Profile, Reporting Room, Allotted Rooms. */
+export const intradaySchedules = pgTable(
+  "intraday_schedules",
+  {
+    noticeKey: text("notice_key").notNull(),
+    fingerprint: text("fingerprint").notNull(),
+    seq: integer("seq").notNull(),
+    mode: text("mode").notNull().default(""),
+    company: text("company").notNull(),
+    profile: text("profile").notNull().default(""),
+    reportingRoom: text("reporting_room").notNull().default(""),
+    allottedRooms: text("allotted_rooms").notNull().default(""),
+  },
+  (t) => [
+    primaryKey({ columns: [t.noticeKey, t.fingerprint, t.seq] }),
+    foreignKey({ columns: [t.noticeKey, t.fingerprint], foreignColumns: [roomLists.noticeKey, roomLists.fingerprint] }).onDelete(
+      "cascade",
+    ),
+  ],
+);
+
 /**
  * Schedule sessions an admin took off the board: CDC cancelled them without a notice saying so, or a notice was read
  * wrongly. Keyed by kind, company, profile and day (lib/schedule/removals.ts), so a later notice listing the same

@@ -262,6 +262,18 @@ describe("buildAgenda", () => {
     const agenda = buildAgenda({ schedule: [], jobs: [job("a", "A", { sighted: false, forMe: null })], todos: [], rooms: [], now: NOW });
     expect(keys(agenda)).toEqual([["Tomorrow, 7 Nov", ["cv:a"]]]);
   });
+
+  it("includes fresh interview shortlists in the agenda", () => {
+    const agenda = buildAgenda({
+      schedule: [],
+      jobs: [],
+      todos: [],
+      rooms: [],
+      shortlists: [{ noticeKey: "m1", company: "Goldman Sachs", role: "Quantitative Strategist", confirmed: true, postedAt: iso(-2) }],
+      now: NOW,
+    });
+    expect(keys(agenda)).toEqual([["Today, 6 Nov", ["shortlist:m1|Goldman Sachs|Quantitative Strategist"]]]);
+  });
 });
 
 describe("cvClosingWithin", () => {

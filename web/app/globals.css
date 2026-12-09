@@ -66,7 +66,7 @@ h2 { font-size: 1.05rem; font-weight: 650; }
 .small { font-size: 0.82rem; }
 
 /* Layout */
-.shell { max-width: 1180px; margin: 0 auto; padding: 0 var(--space-4) var(--space-8); }
+.shell { max-width: 1180px; margin: 0 auto; padding: 0 var(--space-4) var(--space-8); overflow-x: clip; }
 .topbar {
   position: sticky; top: 0; z-index: 10;
   background: color-mix(in srgb, var(--paper) 88%, transparent);
@@ -90,7 +90,7 @@ h2 { font-size: 1.05rem; font-weight: 650; }
 }
 .nav a:hover { background: var(--surface); color: var(--ink); }
 .nav a[aria-current="page"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--rule); }
-.page-head { padding: var(--space-8) 0 var(--space-6); display: grid; gap: var(--space-2); }
+.page-head { padding: var(--space-8) 0 var(--space-6); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .freshness { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.85rem; }
 .freshness::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 .freshness.stale::before { background: var(--accent); }
@@ -359,8 +359,10 @@ td.detail-cell { padding-left: 68px; } /* lines up with the company column */
 }
 
 /* Placement schedule: the student's own sessions stand out (applied: green; elsewhere at that company: outlined). */
-.schedule { display: grid; gap: var(--space-4); }
+.schedule { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.schedule > *, .my-stack > * { min-width: 0; }
 .sessions li { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); gap: 2px var(--space-4); align-items: baseline; }
+.sessions li > * { min-width: 0; overflow-wrap: anywhere; }
 .session-time { font-size: 0.85rem; color: var(--ink-2); }
 .session-tag { grid-column: 2; color: var(--ink-2); }
 .session.applied { background: var(--ok-soft); box-shadow: inset 3px 0 0 var(--ok); }
@@ -406,7 +408,7 @@ td.detail-cell { padding-left: 68px; } /* lines up with the company column */
 .room-no { font-size: 1.4rem; font-weight: 800; letter-spacing: 0.01em; color: var(--accent); }
 .live { color: var(--accent); }
 .agenda-hint { border-top: 1px solid var(--rule); margin: 0; }
-.agenda-links { display: flex; gap: var(--space-6); border-top: 1px solid var(--rule); }
+.agenda-links { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); border-top: 1px solid var(--rule); }
 .unconfirmed { font-weight: 400; color: var(--muted); }
 /* A form's three buttons take their own row under its details, so the company name keeps its width. */
 @media (min-width: 641px) {
@@ -562,3 +564,12 @@ td.detail-cell { padding-left: 68px; } /* lines up with the company column */
 .count-note { margin: var(--space-2) 0 0; }
 .pulse-toggle { order: 2; align-self: flex-start; font-size: 0.75rem; }
 .room-no.shortlisted { font-size: 1.1rem; color: var(--ok); }
+.my-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.room-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2) var(--space-4); align-items: center; }
+.room-row.mine { box-shadow: inset 3px 0 0 var(--ok); }
+.room-row > * { min-width: 0; }
+.room-main { display: grid; gap: 3px; min-width: 0; overflow-wrap: break-word; }
+.room-badges { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.room-row .agenda-room { max-width: clamp(6rem, 32vw, 11rem); text-align: right; overflow-wrap: break-word; }
+.test-room-row { display: grid; grid-template-columns: minmax(5.5rem, auto) minmax(0, 1fr); gap: var(--space-2) var(--space-4); align-items: center; }
+.test-room-row > * { min-width: 0; overflow-wrap: break-word; }

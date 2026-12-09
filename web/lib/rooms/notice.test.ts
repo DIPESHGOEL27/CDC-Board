@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRoomListNotice, isTestOver, mayCarryRooms, roomAlertText, testStartOf } from "./notice";
+import { intradayAlertText, isInterviewShortlistNotice, isIntradayNotice, isRoomListNotice, isTestOver, mayCarryRooms, roomAlertText, shortlistAlertText, testStartOf } from "./notice";
 
 // CDC's notices (11 Nov and 9 Nov), as the grid stores them: line breaks gone.
 const COGNIZANT = {
@@ -22,12 +22,49 @@ const AMAZON =
   "Venue: Nalanda Classroom ComplexStudents are required to carry their original Institute ID card.";
 
 describe("mayCarryRooms", () => {
-  it("counts a test shortlist, whose PDF often has a room column, as well as room lists", () => {
+  it("counts test shortlists, interview shortlists, and room lists", () => {
     // Urban Company's room came only in its (revised) test shortlist, 9 Nov.
     expect(mayCarryRooms("PFA the revised test shortlist for the Assessment of Urban Company, scheduled from 12:15 AM.")).toBe(true);
+    expect(mayCarryRooms("PFA the shortlist for the Assessment of Flipkart for AI Engineer Role, scheduled from 6:00 PM onwards.")).toBe(true);
+    expect(mayCarryRooms("PFA the shortlist of candidates for the Coding Round of IDFC FIRST Bank.")).toBe(true);
+    expect(mayCarryRooms("PFA the shortlist for MULTIPLE COMPANIES for the respective roles as follows: 1.Brevan Howard")).toBe(true);
+    expect(mayCarryRooms("PFB the shortlist for the Interview round of JSW Group.")).toBe(true);
     expect(mayCarryRooms(AMAZON)).toBe(true);
-    expect(mayCarryRooms("PFB the shortlist for the Interview round of JSW Group.")).toBe(false);
     expect(mayCarryRooms("All applicants are eligible to appear. Venue: NR 221, Nalanda Classroom Complex")).toBe(false);
+  });
+});
+
+describe("isInterviewShortlistNotice", () => {
+  it("distinguishes interview & multi-company shortlists from test shortlists and room lists", () => {
+    expect(isInterviewShortlistNotice("PFA the shortlist for MULTIPLE COMPANIES for the respective roles as follows: 1.Brevan Howard")).toBe(true);
+    expect(isInterviewShortlistNotice("PFA the shorlist for multiple companies:1. Nutanix2. NVIDIA")).toBe(true);
+    expect(isInterviewShortlistNotice("PFA the final Interview shortlist for Accenture AEH - Elite Technology Engineer.")).toBe(true);
+    expect(isInterviewShortlistNotice("PFB the shortlist for the Interview round of JSW Group.")).toBe(true);
+    expect(isInterviewShortlistNotice("PFB the shortlist for Natwest.22AE3AI0322CH30005By order,Dean, Career Development")).toBe(true);
+    expect(isInterviewShortlistNotice("PFB shortlist for CBA22AE3AI03By order Dean, CD")).toBe(true);
+    expect(isInterviewShortlistNotice("PFA the shortlist for the Assessment of Flipkart for AI Engineer Role.")).toBe(false);
+    expect(isInterviewShortlistNotice("PFA the test shortlist for Urban Company: 22AE3AI03")).toBe(false);
+    expect(isInterviewShortlistNotice(AMAZON)).toBe(false);
+  });
+
+  it("formats shortlist alert copy for one or more companies", () => {
+    expect(shortlistAlertText([{ company: "ACCENTURE AEH", role: "Elite Technology Engineer" }], "DIPESH GOEL")).toEqual({
+      title: "ACCENTURE AEH interviews: you're shortlisted!",
+      body: "Role: Elite Technology Engineer. Check CDC Board for details. All the best, Dipesh!",
+    });
+    expect(
+      shortlistAlertText(
+        [
+          { company: "Brevan Howard", role: "Graduate Trainee" },
+          { company: "Zanskar", role: "Infrastructure Developer" },
+          { company: "Plutus Research", role: "Quantitative Analyst" },
+        ],
+        "DIPESH GOEL",
+      ),
+    ).toEqual({
+      title: "Interview shortlist: Brevan Howard, Zanskar + 1 more",
+      body: "Shortlisted for Brevan Howard, Zanskar, Plutus Research. All the best, Dipesh!",
+    });
   });
 });
 
@@ -115,5 +152,26 @@ describe("isTestOver", () => {
     const navi = { content: "PFA the room allocation for the Assessment of Navi.", noticeAt: COGNIZANT.noticeAt };
     expect(isTestOver(navi, istHours(COGNIZANT.noticeAt.toISOString(), 23))).toBe(false);
     expect(isTestOver(navi, istHours(COGNIZANT.noticeAt.toISOString(), 25))).toBe(true);
+  });
+
+  it("recognises Intraday notices, exempts them from test expiry, and formats alerts", () => {
+    const intraday = {
+      company: "INTRADAY",
+      content: "All students eligible for placement are advised to take note of Intraday in the attached document.CDC,IITKharagpur",
+      noticeAt: COGNIZANT.noticeAt,
+    };
+    expect(isIntradayNotice(intraday.content, intraday.company)).toBe(true);
+    expect(isInterviewShortlistNotice(intraday.content, intraday.company)).toBe(false);
+    expect(mayCarryRooms(intraday.content, intraday.company)).toBe(true);
+    expect(isTestOver(intraday, istHours(COGNIZANT.noticeAt.toISOString(), 48))).toBe(false);
+    expect(
+      intradayAlertText(
+        { company: "D. E. SHAW INDIA", mode: "Offline", reportingRoom: "TR 121", allottedRooms: "TR 122 - TR 128" },
+        "DIPESH GOEL",
+      ),
+    ).toEqual({
+      title: "D. E. SHAW INDIA (Offline): report at TR 121",
+      body: "Allotted: TR 122 - TR 128. All the best, Dipesh!",
+    });
   });
 });

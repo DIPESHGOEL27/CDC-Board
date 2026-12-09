@@ -10,6 +10,6 @@ describe("which pages need signing in", () => {
   });
 
   it("keeps the board itself behind sign-in", () => {
-    for (const path of ["/", "/jobs", "/schedule", "/setup", "/admin"]) expect(needsSignIn(path)).toBe(true);
+    for (const path of ["/", "/jobs", "/my", "/schedule", "/setup", "/admin"]) expect(needsSignIn(path)).toBe(true);
   });
 });

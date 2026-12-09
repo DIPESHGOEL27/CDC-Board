@@ -1,5 +1,5 @@
 import { and, count, eq } from "drizzle-orm";
-import { extractActions } from "@/lib/actions/extract";
+import { extractActionsCached } from "@/lib/actions/extract";
 import { buildTodos } from "@/lib/actions/todos";
 import { countNewNotices, lastSyncedAt, listActionNotices, listJobs, listNotices } from "@/lib/board";
 import { getDb } from "@/lib/db/client";
@@ -21,7 +21,7 @@ export default async function BoardPage() {
   const db = getDb();
   const now = new Date();
   const [jobs, latest, newNotices, syncedAt, [keys], schedule, actionNotices, ticked, mine, [alerts], preferences] = await Promise.all([
-    listJobs(db, user.id, now),
+    listJobs(db, user.id, now, { slim: true }),
     listNotices(db, { pageSize: 8 }),
     countNewNotices(db, new Date(now.getTime() - DAY_MS)),
     lastSyncedAt(db),
@@ -33,9 +33,28 @@ export default async function BoardPage() {
     db.select({ n: count() }).from(pushSubscriptions).where(and(eq(pushSubscriptions.userId, user.id), eq(pushSubscriptions.kind, "web"))),
     listPreferences(db, user.id),
   ]);
-  const actions = extractActions(actionNotices);
-  const todos = buildTodos(actions, jobs, new Map(ticked.map((t) => [t.key, t.at])), now);
-  const planned = buildAgenda({ schedule: schedule.days, jobs, todos, rooms: mine.rooms, missing: mine.missing, now });
+  const actions = extractActionsCached(actionNotices);
+  const actionNoticeByKey = new Map(actions.map((a) => [a.key, a.noticeKey]));
+  const noticeTextByKey = new Map(actionNotices.map((n) => [n.noticeKey, n.text]));
+  const todos = buildTodos(actions, jobs, new Map(ticked.map((t) => [t.key, t.at])), now).map((t) => {
+    if (
+      !t.relevance &&
+      mine.shortlists.length > 0 &&
+      /shortlist(?:ed)?[^.\n]{0,50}multiple/i.test(noticeTextByKey.get(actionNoticeByKey.get(t.key) ?? "") ?? t.company)
+    ) {
+      return { ...t, relevance: "applied" as const };
+    }
+    return t;
+  });
+  const planned = buildAgenda({
+    schedule: schedule.days,
+    jobs,
+    todos,
+    rooms: mine.rooms,
+    missing: mine.missing,
+    shortlists: mine.shortlists,
+    now,
+  });
   // Today's tests ask "Got your test link?", with how many others got theirs.
   const asking = linkAskSessions(planned, now).map((s) => testLinkKey(s.company, s.startsAt));
   const agenda = attachTestLinks(planned, await linkReports(db, user.id, asking), actions, now);

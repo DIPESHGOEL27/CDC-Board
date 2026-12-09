@@ -11,7 +11,7 @@ export type SessionMatch = { level: "applied" | "other-profile" | "eligible" | n
 const LEGAL_WORDS = new Set(["private", "pvt", "ltd", "limited", "llp", "inc", "incorporated", "co", "corp", "corporation", "company", "india", "the"]);
 // Words that name what a company does rather than who it is: "TREDENCE ANALYTICS" is ERP's "Tredence".
 const GENERIC_WORDS = new Set(["analytics", "technologies", "technology", "tech", "solutions", "services", "systems", "labs", "consulting", "group", "global", "international"]);
-const COMPANY_ALIASES: Record<string, string> = { jpmc: "jpmorgan", jpm: "jpmorgan" };
+const COMPANY_ALIASES: Record<string, string> = { jpmc: "jpmorgan", jpm: "jpmorgan", db: "deutschebank", arcfont: "arcfront" };
 const PROFILE_ABBREVIATIONS: Record<string, string[]> = {
   sde: ["software", "development", "engineer"],
   swe: ["software", "engineer"],
@@ -24,7 +24,7 @@ const PROFILE_ABBREVIATIONS: Record<string, string[]> = {
   ml: ["machine", "learning"],
 };
 // "SDE Test 2" is the second test for the SDE profile, not another profile.
-const PROFILE_FILLER = new Set(["profile", "profiles", "test", "role", "of", "the", "and", "for", "in", "ii", "iii"]);
+const PROFILE_FILLER = new Set(["profile", "profiles", "test", "role", "roles", "of", "the", "and", "for", "in", "ii", "iii"]);
 
 const words = (text: string) =>
   text
@@ -36,14 +36,21 @@ const words = (text: string) =>
     .filter(Boolean);
 // "insights" → "insight"; "business" stays.
 const singular = (word: string) => (word.length > 3 ? word.replace(/([^s])s$/, "$1") : word);
-function companyWords(name: string): string[] {
+/** A company name's words that tell firms apart. Remembered per name; the array is shared, so callers only read it. */
+function companyWords(name: string): readonly string[] {
+  const known = nameWords.get(name);
+  if (known) return known;
   const named = words(name).filter((w) => !LEGAL_WORDS.has(w)).map((w) => COMPANY_ALIASES[w] ?? w);
   const distinctive = named.filter((w) => !GENERIC_WORDS.has(w));
-  return distinctive.length ? distinctive : named;
+  const result = distinctive.length ? distinctive : named;
+  if (nameWords.size >= MAX_NAME_KEYS) nameWords.clear();
+  nameWords.set(name, result);
+  return result;
 }
+const nameWords = new Map<string, readonly string[]>();
 
 /** CDC's name starts the company's ("INDUS INSIGHT", "Indus Insights"), or does once spaces go ("CARS 24", "Cars24"). */
-function startsName(short: string[], long: string[]): boolean {
+function startsName(short: readonly string[], long: readonly string[]): boolean {
   if (short.length <= long.length && short.every((w, i) => singular(w) === singular(long[i]))) return true;
   const joined = short.join("");
   let prefix = "";
@@ -73,8 +80,16 @@ export function sameCompanyName(a: string, b: string): boolean {
 
 /** The name sameCompanyName compares: "NAVI TECHNOLOGIES PVT LTD" and "Navi" are both "navi". */
 export function companyNameKey(name: string): string {
-  return companyWords(name).filter((w) => w !== "and").map(singular).join("");
+  const known = nameKeys.get(name);
+  if (known !== undefined) return known;
+  const key = companyWords(name).filter((w) => w !== "and").map(singular).join("");
+  // Pages compare the same few hundred names thousands of times per view; remembering them saves that CPU.
+  if (nameKeys.size >= MAX_NAME_KEYS) nameKeys.clear();
+  nameKeys.set(name, key);
+  return key;
 }
+const nameKeys = new Map<string, string>();
+const MAX_NAME_KEYS = 5_000;
 
 const profileWords = (text: string) =>
   words(text)
@@ -82,15 +97,22 @@ const profileWords = (text: string) =>
     .filter((w) => !PROFILE_FILLER.has(w) && !/^\d+$/.test(w))
     .map(singular);
 
+function matchesProfile(scheduleProfile: string, have: readonly string[]): boolean {
+  const want = profileWords(scheduleProfile);
+  if (!want.length) return true;
+  return want.every((w) => have.includes(w)) || (want.length > 1 && have.join("").includes(want.join("")));
+}
+
 /**
  * Every word of CDC's profile is in the job's (after expanding abbreviations), or, for a profile of several words,
  * in it once spaces go ("Business Analyst" in "BusinessAnalyst"; a lone "AI" is never looked for inside words).
+ * Comma- or "and"-separated profile lists ("Analog Design, Design Verification") match if any listed profile does.
  */
 export function sameProfile(scheduleProfile: string, jobProfile: string): boolean {
-  const want = profileWords(scheduleProfile);
-  if (!want.length) return true;
   const have = profileWords(jobProfile);
-  return want.every((w) => have.includes(w)) || (want.length > 1 && have.join("").includes(want.join("")));
+  if (matchesProfile(scheduleProfile, have)) return true;
+  const parts = scheduleProfile.split(/\s{0,3},\s{0,3}|\s{1,3}and\s{1,3}/i).map((p) => p.trim()).filter(Boolean);
+  return parts.length > 1 && parts.some((part) => matchesProfile(part, have));
 }
 
 /** How a schedule session relates to the student's jobs, most relevant first. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractActions, findDeadline, type ActionNotice } from "./extract";
+import { extractActions, extractActionsCached, findDeadline, type ActionNotice } from "./extract";
 
 /** The moment of an IST wall-clock time, "2026-11-05 20:00". */
 const ist = (text: string) => new Date(`${text.replace(" ", "T")}:00+05:30`);
@@ -249,10 +249,99 @@ describe("extractActions", () => {
     expect(action.deadline).toEqual(ist("2026-11-14 16:00"));
   });
 
+  it("attributes each company's form in a Multiple Companies notice and catches 'provide'/'communication'", () => {
+    const multi = notice({
+      company: "Multiple Companies",
+      noticeKey: "multi-1",
+      text: [
+        "All eligible students who have applied to the following companies are required to fill in the respective Additional Details forms, wherever applicable.",
+        "1. ATHER ENERGY – https://forms.gle/JxJNMNYejRY2xp1Y9",
+        "2. INTELLIMATION AI – https://forms.gle/bi8CTqAdsUNr2Wod8",
+        "3. SLB – https://forms.gle/GN3k8hPjxzKSow117",
+        "4. PIRAMAL FINANCE – https://forms.gle/scMdRrkdpNVyeUxw6",
+        "5. JAVIS – https://forms.gle/tUWuigtehLBUgtuc7",
+        "6. FINARB – https://forms.gle/PUWWMQ6bzRNyxYcn9",
+        "7. AURO GROUP – https://forms.gle/hCjiDjPCMyUeK7S78",
+        "8. DIAGEO – https://forms.gle/nUAQduS31WAEAGUs5",
+        "9. RISA LABS – https://forms.gle/B9qqB7G32HjHJb1H9",
+        "10. NOMURA – https://forms.gle/TJrBk3ijQkX823UV8",
+        "Deadline: 23rd November 2026, 8:00 PM",
+      ].join("\n"),
+    });
+    const deloitteMulti = notice({
+      company: "Multiple Companies",
+      noticeKey: "multi-deloitte",
+      text: [
+        "The following companies are open for CV Submission till 8:00 PM, 25th November, 2026 with revised eligibility",
+        "1) DELOITTE (Profile: Analyst)",
+        "2) DELOITTE TOUCHE TOHMATSU (Profile: Analyst | GPS)",
+        "All interested students are advised to fill in the preference form as well as the job portal:",
+        "preference form link: https://forms.gle/8Y4yByoaxU29capr8",
+        "portal link: https://usijobs.deloitte.com/careersUSI/HiddenJob?jobId=369832",
+      ].join("\n"),
+    });
+    const yms = notice({
+      company: "YMS Financial Private Limited",
+      noticeKey: "yms-1",
+      text: "All students who have applied are required to provide their Assignment Submission Repository Link through the below google form. Google Form: https://forms.gle/wq24s7MHaeBR3NoX7 Deadline: 28th November 2026, 4:00 PM",
+    });
+    const accentureNoComm = notice({
+      company: "ACCENTURE",
+      noticeKey: "acc-1",
+      text: "The remaining students in the shortlist who have not received this communication are requested to fill the form: https://forms.gle/AccNoComm1",
+    });
+
+    const multiActions = extractActions([multi]);
+    expect(multiActions).toHaveLength(10);
+    expect(multiActions.map((a) => a.company)).toEqual([
+      "ATHER ENERGY",
+      "INTELLIMATION AI",
+      "SLB",
+      "PIRAMAL FINANCE",
+      "JAVIS",
+      "FINARB",
+      "AURO GROUP",
+      "DIAGEO",
+      "RISA LABS",
+      "NOMURA",
+    ]);
+    expect(multiActions[9].deadline).toEqual(ist("2026-11-23 20:00"));
+
+    const deloitteActions = extractActions([deloitteMulti]);
+    expect(deloitteActions.map((a) => [a.company, a.kind])).toEqual([
+      ["DELOITTE", "form"],
+      ["DELOITTE", "portal"],
+    ]);
+
+    expect(extractActions([yms])).toHaveLength(1);
+    expect(extractActions([accentureNoComm])[0].onlyIfNoLink).toBe(true);
+  });
+
+  it("never turns WhatsApp or Telegram group invite links into portal to-dos", () => {
+    const wa = notice({
+      company: "DE Shaw",
+      noticeKey: "wa-1",
+      text: "Shortlisted students must join the WhatsApp group: https://chat.whatsapp.com/AbCdEfGhIjKlMnOpQrStUv before 8:00 PM today.",
+    });
+    expect(extractActions([wa])).toEqual([]);
+  });
+
   it("stays fast on hostile text", () => {
     const hostile = `fill by ${"1st November 2026 ".repeat(5000)} https://${"a".repeat(30_000)}`;
     const started = performance.now();
     extractActions([notice({ text: hostile })]);
     expect(performance.now() - started).toBeLessThan(250);
+  });
+});
+
+describe("extractActionsCached", () => {
+  it("reuses the parse while the notices are the same, and parses again when one changes", () => {
+    const first = [notice({ text: SURVEY })];
+    const a = extractActionsCached(first);
+    expect(a).toEqual(extractActions(first));
+    expect(extractActionsCached([notice({ text: SURVEY })])).toBe(a);
+    const changed = [notice({ text: SURVEY.replace("8:00 PM", "9:00 PM") })];
+    expect(extractActionsCached(changed)).not.toBe(a);
+    expect(extractActionsCached(changed)[0]?.deadline).toEqual(extractActions(changed)[0]?.deadline);
   });
 });

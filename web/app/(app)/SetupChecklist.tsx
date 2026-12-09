@@ -41,12 +41,12 @@ export function SetupChecklist({ hasExtension, hasAlerts, hasRoll }: SetupState)
             <a className="btn" href={storeUrl(CDC_BOARD_EXTENSION_ID)} target="_blank" rel="noopener noreferrer">
               Add to Chrome
             </a>
-            <Link className="btn ghost" href="/setup#extension">
+            <Link prefetch={false} className="btn ghost" href="/setup#extension">
               How
             </Link>
           </>
         ) : (
-          <Link className="btn ghost" href="/setup#extension">
+          <Link prefetch={false} className="btn ghost" href="/setup#extension">
             How
           </Link>
         ),
@@ -62,16 +62,16 @@ export function SetupChecklist({ hasExtension, hasAlerts, hasRoll }: SetupState)
             Install app
           </button>
         ) : device === "phone" && install ? (
-          <Link className="btn ghost" href="/setup#phone">
+          <Link prefetch={false} className="btn ghost" href="/setup#phone">
             How
           </Link>
         ) : (
           <>
-            <Link className="btn" href="/alerts">
+            <Link prefetch={false} className="btn" href="/alerts">
               Turn on alerts
             </Link>
             {device === "computer" && (
-              <Link className="btn ghost" href="/setup#phone">
+              <Link prefetch={false} className="btn ghost" href="/setup#phone">
                 On my phone
               </Link>
             )}
@@ -84,7 +84,7 @@ export function SetupChecklist({ hasExtension, hasAlerts, hasRoll }: SetupState)
       title: "Save your roll number",
       why: "Your test room comes to your phone the moment CDC posts the room list.",
       action: (
-        <Link className="btn ghost" href="/alerts#rooms-title">
+        <Link prefetch={false} className="btn ghost" href="/alerts#rooms-title">
           Save it
         </Link>
       ),
@@ -98,7 +98,7 @@ export function SetupChecklist({ hasExtension, hasAlerts, hasRoll }: SetupState)
         <div>
           <h2 id="setup-title">Set up CDC Board</h2>
           <p className="small muted card-note">
-            {doneCount} of {steps.length} done · <Link href="/setup">Full guide</Link>
+            {doneCount} of {steps.length} done · <Link prefetch={false} href="/setup">Full guide</Link>
           </p>
         </div>
         <button type="button" className="icon-btn" aria-label="Hide this checklist" onClick={hide}>

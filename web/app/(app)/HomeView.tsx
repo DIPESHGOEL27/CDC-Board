@@ -7,6 +7,7 @@ import { Agenda } from "./Agenda";
 import { AppliedStat } from "./AppliedStat";
 import { HomeTips } from "./HomeTips";
 import { SetupChecklist } from "./SetupChecklist";
+import { WhatsNew } from "./WhatsNew";
 
 const URGENT_HOURS = 24;
 const STALE_MINUTES = 30;
@@ -60,6 +61,8 @@ export function HomeView({ jobs, notices, newNotices, appliedEffective, agenda, 
         <SetupChecklist hasExtension={hasExtension} hasAlerts={hasAlerts} hasRoll={hasRoll} />
       )}
 
+      <WhatsNew />
+
       <dl className="pulse">
         <div>
           <dt title="Every job on the board this season">Total jobs</dt>
@@ -103,7 +106,7 @@ export function HomeView({ jobs, notices, newNotices, appliedEffective, agenda, 
             <p className="empty">No notices yet. They appear once a contributor&apos;s extension syncs.</p>
           )}
           <div className="card-pad">
-            <Link href="/notices">All notices →</Link>
+            <Link prefetch={false} href="/notices">All notices →</Link>
           </div>
         </section>
       </div>

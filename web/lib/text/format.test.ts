@@ -54,6 +54,17 @@ describe("reflowGridText", () => {
     const text = "Open to B.Tech, M.Tech and M.Sc students.";
     expect(reflowGridText(text)).toBe(text);
   });
+
+  it("separates concatenated roll numbers and trailing signatures in inline shortlists", () => {
+    expect(
+      reflowGridText(
+        "PFB the shortlist for InMobi.23MA1003922AE3AI0322NA30028By order,Dean, Career Development",
+      ),
+    ).toBe("PFB the shortlist for InMobi.\n23MA10039\n22AE3AI03\n22NA30028\nBy order,\nDean, Career Development");
+    expect(reflowGridText("PFB shortlist for CBA22AE3AI0322CH30005By order Dean, CD")).toBe(
+      "PFB shortlist for CBA\n22AE3AI03\n22CH30005\nBy order Dean, CD",
+    );
+  });
 });
 
 describe("noticeDisplayText", () => {

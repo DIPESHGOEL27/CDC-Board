@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchSession, sameCompany, sameCompanyName, sameProfile, type MatchJob } from "./match";
+import { companyNameKey, matchSession, sameCompany, sameCompanyName, sameProfile, type MatchJob } from "./match";
 import type { ScheduleEvent } from "./parse";
 
 const session = (company: string, over: Partial<ScheduleEvent> = {}): ScheduleEvent => ({
@@ -50,6 +50,8 @@ describe("sameCompanyName", () => {
     expect(sameCompanyName("JP MORGANCHASE", "JPMorgan Chase & Co.")).toBe(true);
     expect(sameCompanyName("ITC LIMITED", "ITC Infotech India Limited")).toBe(false);
     expect(sameCompanyName("AMERICAN EXPRESS", "American Express Global Business Travel")).toBe(false);
+    expect(sameCompanyName("DB", "Deutsche Bank")).toBe(true);
+    expect(sameCompanyName("ARCFONT", "Arcfront")).toBe(true);
   });
 });
 
@@ -61,10 +63,13 @@ describe("sameProfile", () => {
     expect(sameProfile("Product Applications Engineer", "Product Application Engineer")).toBe(true);
   });
 
-  it("reads profiles ERP writes without spaces", () => {
+  it("reads profiles ERP writes without spaces and comma-separated profile lists", () => {
     expect(sameProfile("Business Analyst", "Associate - BusinessAnalyst")).toBe(true);
     expect(sameProfile("SDE 1", "Associate - BusinessAnalyst")).toBe(false);
     expect(sameProfile("AI", "Graduate Engineer Trainee")).toBe(false);
+    expect(sameProfile("Analog Design, Design Verification", "Analog Design")).toBe(true);
+    expect(sameProfile("MTS, MTS(US)", "MTS")).toBe(true);
+    expect(sameProfile("Analog Design, Design Verification", "Software Engineer")).toBe(false);
   });
 });
 
@@ -103,5 +108,13 @@ describe("matchSession", () => {
 
   it("leaves out jobs marked not interested", () => {
     expect(matchSession(session("CARS 24"), [job("Cars24", "Generative AI", { mark: "not_interested" })]).level).toBe(null);
+  });
+});
+
+describe("companyNameKey", () => {
+  it("gives the same key on every call, remembered or not", () => {
+    expect(companyNameKey("NAVI TECHNOLOGIES PVT LTD")).toBe("navi");
+    expect(companyNameKey("NAVI TECHNOLOGIES PVT LTD")).toBe("navi");
+    expect(companyNameKey("Navi")).toBe("navi");
   });
 });

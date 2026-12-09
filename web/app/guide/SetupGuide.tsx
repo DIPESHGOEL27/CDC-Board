@@ -82,7 +82,7 @@ export function SetupGuide() {
           </div>
         </div>
         <p className="small muted">
-          On your laptop too? Open <Link href="/alerts">Alerts</Link> there and turn them on for that browser as well.
+          On your laptop too? Open <Link prefetch={false} href="/alerts">Alerts</Link> there and turn them on for that browser as well.
         </p>
       </section>
 
@@ -94,7 +94,7 @@ export function SetupGuide() {
         </p>
         <ol className="guide-steps">
           <li>
-            Open <Link href="/alerts#rooms-title">Alerts</Link> and find <b>Test room alerts</b>.
+            Open <Link prefetch={false} href="/alerts#rooms-title">Alerts</Link> and find <b>Test room alerts</b>.
           </li>
           <li>
             Enter your roll number as ERP shows it (like 22CS10001) and save.

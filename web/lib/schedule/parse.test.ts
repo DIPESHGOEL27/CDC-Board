@@ -123,6 +123,23 @@ describe("parseSchedule", () => {
     ]);
   });
 
+  it("recognizes (Profile: All), [PPT + TEST], plural Profiles:, and nested parens like MTS(US)", () => {
+    const nov28 = `All students eligible for placement are advised to take note of the tentative placement schedule for Saturday, 28th November 2026.
+1. [TEST] APPLIED MATERIALS (Profile: All) (7:00 AM – 8:00 AM)
+2. [PPT + TEST] AXXELA (Profile : Trainee Analyst) (6:00 PM – 8:00 PM)
+3. [TEST] RISA (Profile : MTS, MTS(US)) (10:30 PM – 11:30 PM)
+4. [TEST] OLA (Profiles: Graduate Engineer Trainee roles) (11:00 AM – 1:00 PM)
+5. [TEST] HERO (All roles) (1:00 PM – 2:00 PM)`;
+    const sessions = parseSchedule(nov28);
+    expect(sessions.map((s) => [s.kind, s.company, s.profile, s.allProfiles, s.note])).toEqual([
+      ["test", "APPLIED MATERIALS", null, true, null],
+      ["test", "AXXELA", "Trainee Analyst", false, "PPT + Test"],
+      ["test", "RISA", "MTS, MTS(US)", false, null],
+      ["test", "OLA", "Graduate Engineer Trainee roles", false, null],
+      ["test", "HERO", null, true, null],
+    ]);
+  });
+
   it("finds nothing in a notice that isn't a schedule", () => {
     expect(parseSchedule("The CV submission of Liora Labs for all the roles has been opened till 11:59 PM.")).toEqual([]);
   });

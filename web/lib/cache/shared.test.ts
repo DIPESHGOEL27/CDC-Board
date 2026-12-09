@@ -60,4 +60,23 @@ describe("sharedRead", () => {
     await expect(sharedRead(db, "k", SHARED.notices, failing, fakeCache())).rejects.toThrow("db down");
     expect(reads).toBe(1);
   });
+
+  it("serves repeated reads from per-instance memory without calling Runtime Cache get again", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const cache = fakeCache();
+    const getSpy = vi.spyOn(cache, "get");
+    let reads = 0;
+    const read = async () => ({ n: ++reads });
+
+    expect(await sharedRead(db, "jobs:slim", SHARED.jobs, read, cache)).toEqual({ n: 1 });
+    expect(await sharedRead(db, "jobs:slim", SHARED.jobs, read, cache)).toEqual({ n: 1 });
+    expect(await sharedRead(db, "jobs:slim", SHARED.jobs, read, cache)).toEqual({ n: 1 });
+    expect(getSpy).toHaveBeenCalledTimes(1);
+    expect(reads).toBe(1);
+
+    await refreshShared(SHARED.jobs, cache);
+    expect(await sharedRead(db, "jobs:slim", SHARED.jobs, read, cache)).toEqual({ n: 2 });
+    expect(getSpy).toHaveBeenCalledTimes(2);
+    expect(reads).toBe(2);
+  });
 });

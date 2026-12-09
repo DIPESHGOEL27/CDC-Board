@@ -12,10 +12,35 @@ const GLUED_SENTENCE = /((?:[a-z0-9)\]]|\b[AP]M)[.!?]|\))(?=[A-Z][A-Za-z])/g;
 const GLUED_ITEM = /([^\s\d])(?=\d{1,2}\.\s+[A-Z])/g;
 // Labels CDC notices start lines with, glued to the end of the previous line: "officeDate & Time -", "8718Passcode:".
 const GLUED_LABEL = /([a-z0-9.)])(?=(?:POC|Venue|Date & Time|Meeting ID|Passcode|Note)\s*[:\-–])/g;
+const ROLL_RUN = /\d{2}[A-Z]{2}[0-9A-Z]{5}/g;
+const TWO_ROLLS = /(?<!\d)\d{2}[A-Z]{2}[0-9A-Z]{5}\d{2}[A-Z]{2}[0-9A-Z]{5}/;
+const ROLL_SIGNAL = /\bshort?lists?\b/i;
+
+function formatInlineRolls(text: string): string {
+  if (!ROLL_SIGNAL.test(text) && !TWO_ROLLS.test(text)) return text;
+  let out = "";
+  let cursor = 0;
+  let prevEnd = -1;
+  for (const m of text.matchAll(ROLL_RUN)) {
+    const start = m.index ?? 0;
+    if (start > 0 && /\d/.test(text[start - 1]) && start !== prevEnd) continue;
+    if (prevEnd > 0 && start > prevEnd && !/[\s\n]/.test(text[prevEnd])) out += "\n";
+    const end = start + m[0].length;
+    out += text.slice(cursor, start);
+    if (start > 0 && !/[\s\n]/.test(text[start - 1])) out += "\n";
+    out += m[0];
+    cursor = end;
+    prevEnd = end;
+  }
+  if (prevEnd > 0 && prevEnd < text.length && !/[\s\n]/.test(text[prevEnd])) out += "\n";
+  return out + text.slice(cursor);
+}
 
 function reflowPlain(text: string): string {
-  return text
+  return formatInlineRolls(text)
     .replace(SIGNATURE, "$1\n$2")
+    .replace(/([^\s\n])(By\s+order\b)/g, "$1\n$2")
+    .replace(/(By\s+order\s*,)\s*(?=Dean\b)/g, "$1\n")
     .replace(GLUED_SENTENCE, "$1\n")
     .replace(GLUED_ITEM, "$1\n")
     .replace(GLUED_LABEL, "$1\n");

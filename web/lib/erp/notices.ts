@@ -85,9 +85,10 @@ export function parseNoticeDetailHtml(html: string): NoticeDetail | null {
   return { type: headerField(area, "Type"), subject: headerField(area, "Subject"), company: headerField(area, "Company"), body };
 }
 
-// Characters ERP's notice grid leaves out but its notice page keeps: Latin-1 (incl. the non-breaking space) and the
-// Windows-1252 punctuation (’ “ ” • – — … €), i.e. ERP's single-byte text above ASCII.
-const GRID_DROPS = /[\u0080-ÿŒœŠšŸŽžƒˆ˜–—‘-‚“-„†-•…‰‹›€™]/;
+// Characters ERP's notice grid leaves out (or varies) while its notice page keeps them: Latin-1, Windows-1252
+// punctuation (’ “ ” • – — … €), straight quotes (stripped by ERP's grid), and Word Joiner (U+2060, WhatsApp copy).
+const WORD_JOINER = /\u2060/g;
+const GRID_DROPS = /[\u0080-ÿŒœŠšŸŽžƒˆ˜–—‘-‚“-„†-•…‰‹›€™'"\u2060]/;
 const SPACE = /\s/;
 const skippable = (ch: string) => SPACE.test(ch) || GRID_DROPS.test(ch);
 
@@ -97,7 +98,7 @@ const skippable = (ch: string) => SPACE.test(ch) || GRID_DROPS.test(ch);
  * be a space or line break in the body, so an upload can never join two words or move where a link ends.
  */
 export function sameNoticeText(body: string, content: string): boolean {
-  const grid = singleSpaced(content);
+  const grid = singleSpaced(content.replace(WORD_JOINER, ""));
   if (!grid || !/\S/.test(body)) return false;
   let j = 0;
   for (let i = 0; i < grid.length; i += 1) {

@@ -53,7 +53,9 @@ const MAX_TEXT = 3_000; // the stage is in a notice's first lines
 const OFFERS =
   /\b(?:extended\s{1,3}(?:the\s{1,3}|an\s{1,3})?offers?|final\s{1,3}(?:selections?|results?|list)|offers?\s{1,3}(?:have|has)\s{1,3}been\s{1,3}(?:made|rolled\s{1,3}out|extended)|(?:has|have)\s{1,3}been\s{1,3}selected\s{1,3}by)\b/i;
 const INTERVIEW_SHORTLIST = /\bshortlist(?:ed)?\b[^.\n]{0,60}\binterview|\binterview\b[^.\n]{0,40}\bshortlist/i;
-const TEST_SHORTLIST = /\btest\s{1,3}shortlists?\b|\bshortlist(?:s|ed)?\b[^.\n]{0,80}\b(?:assessment|test)\b/i;
+const TEST_SHORTLIST =
+  /\btest\s{1,3}shortlists?\b|\btask\s{1,3}shortlists?\b|\bshortlist(?:s|ed)?\b[^.\n]{0,80}\b(?:assessment|test|coding\s+round|ai\s+assessment|online\s+assessment|further\s+process)\b|\bhirevue\s+assessment\b/i;
+const MULTI_COMPANY = /^multiple\s+compan/i;
 const ROOM_LIST = /\broom[\s-]{0,3}(?:allocation|allotment)/i;
 // "the Assessment (Round 2) of Commonwealth Bank of Australia", "Round-II", "second round", "2nd assessment".
 const ROUND2 = /\bround[\s-]{0,3}(?:2|ii|two)\b|\b(?:second|2nd)\s{1,3}(?:round|assessment|test)\b/i;
@@ -64,8 +66,8 @@ const ROOM_TO_TEST_MS = 3 * 60 * 60 * 1000; // a room list comes out shortly bef
 
 const PHASE_RANK: Record<Phase, number> = { cv_closed: 0, cv_open: 1, test_done: 2, test_upcoming: 3, interviews: 4, offers: 5 };
 
-// Notices name companies as ERP does ("ITC LIMITED" isn't ITC Infotech); the schedule uses CDC's short names ("CARS 24").
-const sameFirmInNotice = (noticeCompany: string, company: string) => sameCompanyName(noticeCompany, company);
+// Notices name companies as ERP does ("ITC LIMITED" isn't ITC Infotech), so they match on companyNameKey exactly;
+// the schedule uses CDC's short names ("CARS 24").
 const sameFirmInSchedule = (scheduleCompany: string, company: string) =>
   sameCompanyName(scheduleCompany, company) || sameCompany(scheduleCompany, company);
 
@@ -80,7 +82,21 @@ function stageOfNotice(n: ProgressNotice): Stage | null {
   const round2 = ROUND2.test(text);
   if (roomListAt >= 0 && (shortlistAt < 0 || roomListAt < shortlistAt)) return round2 ? "round2" : "test";
   if (shortlistAt >= 0) return round2 ? "round2_shortlist" : "test_shortlist";
+  if (/\bextended\s{1,3}shortlists?\b/i.test(text)) return "interview_shortlist";
+  if (MULTI_COMPANY.test(n.company) && /\bshort?lists?\b/i.test(text) && /\bshortlist\b/i.test(n.category)) {
+    return "interview_shortlist";
+  }
+  if (/\bshortlist\b/i.test(n.category) && /\d{2}[A-Z]{2}[0-9A-Z]{5}/.test(text)) return "interview_shortlist";
   return null;
+}
+
+/** Company names in "PFA the shortlist for MULTIPLE COMPANIES ... 1.Brevan Howard 2.ITC ...". */
+function listedNoticeCompanies(n: ProgressNotice): string[] {
+  if (!MULTI_COMPANY.test(n.company)) return [n.company];
+  if (/cv\s+submission|date\s+extension/i.test(n.category)) return [];
+  const text = n.text.slice(0, MAX_TEXT).replace(/\bCDC,\s*IIT\s*Kharagpur\b.*$/i, "");
+  const parts = text.split(/\b\d{1,2}[.)]\s*/).slice(1);
+  return parts.map((p) => p.replace(/\([^()]*\)/g, "").trim()).filter((p) => p.length >= 2 && p.length <= 80);
 }
 
 const isTest = (stage: Stage) => stage === "test" || stage === "round2";
@@ -148,6 +164,40 @@ export function companyProgress({
     const key = companyNameKey(j.company) || j.company.toLowerCase();
     groups.set(key, [...(groups.get(key) ?? []), j]);
   }
+  // Each notice's company key once, not once per company: this runs on every By-company view.
+  const noticesByFirm = new Map<string, ProgressNotice[]>();
+  const groupEntries = [...groups.entries()].map(([key, companyJobs]) => ({
+    key,
+    name: companyJobs[0].company,
+    profiles: [...new Set(companyJobs.map((j) => j.profile).filter(Boolean))],
+  }));
+  const attachNotice = (firmKey: string, n: ProgressNotice) => {
+    noticesByFirm.set(firmKey, [...(noticesByFirm.get(firmKey) ?? []), n]);
+  };
+  for (const n of notices) {
+    for (const listedName of listedNoticeCompanies(n)) {
+      const exactKey = companyNameKey(listedName);
+      if (!exactKey) continue;
+      if (groups.has(exactKey)) {
+        attachNotice(exactKey, n);
+        continue;
+      }
+      // Fallback for CDC's short names in "MULTIPLE COMPANIES" ("Zanskar" -> "Zanskar Research LLP") when no exact
+      // key matches, and profile-disambiguated names ("ACCENTURE AEH" -> "Accenture Solutions" via profile text).
+      if (MULTI_COMPANY.test(n.company)) {
+        const prefixMatches = groupEntries.filter((g) => sameCompany(listedName, g.name));
+        if (prefixMatches.length === 1) {
+          attachNotice(prefixMatches[0].key, n);
+          continue;
+        }
+      }
+      const lowerText = n.text.toLowerCase();
+      const reverseMatches = groupEntries.filter(
+        (g) => (sameCompany(listedName, g.name) || sameCompany(g.name, listedName)) && g.profiles.some((p) => lowerText.includes(p.toLowerCase())),
+      );
+      if (reverseMatches.length === 1) attachNotice(reverseMatches[0].key, n);
+    }
+  }
 
   const list: CompanyProgress[] = [];
   for (const [key, companyJobs] of groups) {
@@ -164,14 +214,17 @@ export function companyProgress({
     const mine = sessions.filter((s) => s.start.getTime() >= since && sameFirmInSchedule(s.company, name));
     const scheduledTests: { step: Step; start: number }[] = [];
     for (const s of mine) {
+      if (s.kind === "test" && /\bppt\b/i.test(s.note ?? "")) {
+        steps.push({ stage: "ppt", at: s.start.toISOString(), past: s.end.getTime() <= t, noticeKey: null });
+      }
       const stage: Stage = s.kind === "ppt" ? "ppt" : ROUND2.test(`${s.profile ?? ""} ${s.note ?? ""}`) ? "round2" : "test";
       const step: Step = { stage, at: s.start.toISOString(), past: s.end.getTime() <= t, noticeKey: null };
       steps.push(step);
       if (s.kind === "test") scheduledTests.push({ step, start: s.start.getTime() });
     }
 
-    for (const n of notices) {
-      if (!n.noticeAt || n.noticeAt.getTime() < since || !sameFirmInNotice(n.company, name)) continue;
+    for (const n of noticesByFirm.get(key) ?? []) {
+      if (!n.noticeAt || n.noticeAt.getTime() < since) continue;
       const stage = stageOfNotice(n);
       if (!stage) continue;
       const when = n.noticeAt.getTime();

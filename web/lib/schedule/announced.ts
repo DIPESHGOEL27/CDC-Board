@@ -1,5 +1,5 @@
 import { companyFromText, isRoomListNotice, testStartOf } from "@/lib/rooms/notice";
-import { sameCompanyName } from "./match";
+import { sameCompany, sameCompanyName, sameProfile } from "./match";
 import type { ScheduleDay } from "./merge";
 import type { ScheduleEvent } from "./parse";
 
@@ -46,8 +46,15 @@ function announcedTest(n: AnnouncedNotice): ScheduleEvent | null {
 
 /** Same company, profiles that could be the same test (one names none), starting within half a day. */
 function sameTest(a: ScheduleEvent, b: ScheduleEvent): boolean {
-  if (a.kind !== "test" || b.kind !== "test" || !sameCompanyName(a.company, b.company)) return false;
-  const profilesMatch = !a.profile || !b.profile || a.profile.toLowerCase() === b.profile.toLowerCase();
+  const sameFirm = sameCompanyName(a.company, b.company) || sameCompany(a.company, b.company) || sameCompany(b.company, a.company);
+  if (a.kind !== "test" || b.kind !== "test" || !sameFirm) return false;
+  const profilesMatch =
+    a.allProfiles ||
+    b.allProfiles ||
+    !a.profile ||
+    !b.profile ||
+    sameProfile(a.profile, b.profile) ||
+    sameProfile(b.profile, a.profile);
   return profilesMatch && Math.abs(a.start.getTime() - b.start.getTime()) <= SAME_TEST_MS;
 }
 

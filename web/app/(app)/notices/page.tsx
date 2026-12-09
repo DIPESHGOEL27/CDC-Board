@@ -9,8 +9,8 @@ import { LinkedText } from "../LinkedText";
 
 export const metadata: Metadata = { title: "Notices" };
 export const dynamic = "force-dynamic";
-// The newest 20 a page: most visits are for what came in last; older pages load on request.
-const PAGE_SIZE = 20;
+// The newest 10 a page: most visits are for what came in last; older pages and searches load on request.
+const PAGE_SIZE = 10;
 
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
 
@@ -82,7 +82,7 @@ export default async function NoticesPage({ searchParams }: PageProps<"/notices"
       {pages > 1 && (
         <nav className="pager" aria-label="Pages">
           {page > 1 && (
-            <Link className="btn ghost" href={linkTo(page - 1)}>
+            <Link prefetch={false} className="btn ghost" href={linkTo(page - 1)}>
               ← Newer
             </Link>
           )}
@@ -90,7 +90,7 @@ export default async function NoticesPage({ searchParams }: PageProps<"/notices"
             Page {page} of {pages}
           </span>
           {page < pages && (
-            <Link className="btn ghost" href={linkTo(page + 1)}>
+            <Link prefetch={false} className="btn ghost" href={linkTo(page + 1)}>
               Older →
             </Link>
           )}

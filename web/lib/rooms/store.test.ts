@@ -1,16 +1,20 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { deadlineAlertsSent, notices, pushSubscriptions, roomLists, studentRolls, testRooms } from "@/lib/db/schema";
+import { deadlineAlertsSent, intradaySchedules, notices, pushSubscriptions, roomLists, shortlistEntries, studentRolls, testRooms } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/test/db";
 import {
   cleanupRooms,
   findRoomNotice,
   hasSentRoomList,
+  intradayForBoard,
   planRoomAlerts,
   roomNoticesFor,
   roomNoticesForUser,
   roomNoticesWanted,
   roomsForUser,
+  storeIntradaySchedule,
   storeRoomList,
+  storeShortlistEntries,
+  syncInlineShortlists,
 } from "./store";
 
 const NOW = new Date("2026-11-05T15:30:00.000Z"); // 21:00 IST
@@ -44,7 +48,9 @@ afterAll(async () => {
   await t.close();
 });
 beforeEach(async () => {
-  for (const table of [testRooms, roomLists, notices, studentRolls, pushSubscriptions, deadlineAlertsSent]) await t.db.delete(table);
+  for (const table of [intradaySchedules, shortlistEntries, testRooms, roomLists, notices, studentRolls, pushSubscriptions, deadlineAlertsSent]) {
+    await t.db.delete(table);
+  }
   await t.db.insert(notices).values([
     notice("901", ago(1), AMAZON),
     notice("902", ago(1), "PFA the test shortlist for the Assessment of JPMC."),
@@ -161,7 +167,7 @@ describe("room alerts", () => {
         subId: 1,
         title: "AMAZON test: your room is NR 221",
         body: "At Nalanda Classroom Complex, from 9:30 PM on 5 November. All the best!",
-        url: "/schedule#rooms",
+        url: "/my#rooms",
         urgent: true,
       },
     ]);
@@ -272,8 +278,9 @@ describe("roomsForUser and cleanup", () => {
         },
       ],
       missing: [],
+      shortlists: [],
     });
-    expect(await roomsForUser(t.db, "nobody", NOW)).toEqual({ roll: null, rooms: [], missing: [] });
+    expect(await roomsForUser(t.db, "nobody", NOW)).toEqual({ roll: null, rooms: [], missing: [], shortlists: [] });
 
     await t.db.insert(deadlineAlertsSent).values({ jobKey: `room:${KEY}:s1:NR 221`, thresholdHours: 0, sentAt: NOW });
     await cleanupRooms(t.db, new Date(NOW.getTime() + 49 * 3_600_000));
@@ -286,7 +293,7 @@ describe("roomsForUser and cleanup", () => {
     await t.db.insert(studentRolls).values({ userId: "s1", rollNo: "21CS30018" });
     await storeRoomList(t.db, { userId: "u1", noticeKey: KEY, fileSha256: "f1", rows, now: NOW });
     const after = new Date(NOW.getTime() + 4 * 3_600_000); // 1:00 AM; the 9:30 PM test ended its three hours at 12:30
-    expect(await roomsForUser(t.db, "s1", after)).toEqual({ roll: "21CS30018", rooms: [], missing: [] });
+    expect(await roomsForUser(t.db, "s1", after)).toEqual({ roll: "21CS30018", rooms: [], missing: [], shortlists: [] });
     expect((await roomNoticesWanted(t.db, "u9", after)).map((n) => n.id)).not.toContain("901");
     expect(await findRoomNotice(t.db, "2026-2027", "901", after)).toBeNull();
     await cleanupRooms(t.db, after);
@@ -301,5 +308,155 @@ describe("roomsForUser and cleanup", () => {
     expect((await roomsForUser(t.db, "s1", during)).rooms).toHaveLength(1);
     await cleanupRooms(t.db, during);
     expect(await t.db.select().from(roomLists)).toHaveLength(1);
+  });
+});
+
+describe("interview shortlists", () => {
+  const MULTI = "PFA the shortlist for MULTIPLE COMPANIES for the respective roles as follows: 1.Brevan Howard 2.Plutus Research";
+  const entries = [
+    { company: "Brevan Howard", role: "Graduate Trainee", roll: "21CS30018" },
+    { company: "Plutus Research", role: "Quant Analyst", roll: "21CS30018" },
+    { company: "Plutus Research", role: "Trading Systems", roll: "22AE30002" },
+  ];
+
+  it("asks for interview shortlists, stores multi-company entries, pushes alerts, and keeps them beyond 48h", async () => {
+    await t.db.insert(notices).values({ ...notice("950", ago(60), MULTI), noticeKey: "950-multi", company: "MULTIPLE COMPANIES" });
+    await t.db.insert(studentRolls).values({ userId: "s1", rollNo: "21CS30018" });
+    await t.db.insert(pushSubscriptions).values({ id: 1, userId: "s1", endpoint: "https://fcm.googleapis.com/1", p256dh: "p", auth: "a", kind: "web" });
+
+    expect((await roomNoticesWanted(t.db, "u1", NOW)).map((n) => n.id)).toContain("950");
+    expect((await findRoomNotice(t.db, "2026-2027", "950", NOW))?.noticeKey).toBe("950-multi");
+
+    const stored = await storeShortlistEntries(t.db, { userId: "u1", noticeKey: "950-multi", fileSha256: "s1", entries, now: NOW });
+    expect(stored).toEqual({ status: "new", leaderChanged: true });
+
+    const alerts = await planRoomAlerts(t.db, "950-multi", NOW);
+    expect(alerts).toEqual([
+      {
+        subId: 1,
+        title: "Interview shortlist: Brevan Howard, Plutus Research",
+        body: "Shortlisted for Brevan Howard, Plutus Research. All the best!",
+        url: "/my#shortlists",
+        urgent: true,
+      },
+    ]);
+    expect(await planRoomAlerts(t.db, "950-multi", NOW)).toEqual([]);
+
+    // Still present after 5 days, cleaned up after 22 days.
+    const day5 = new Date(NOW.getTime() + 5 * 24 * 3_600_000);
+    await cleanupRooms(t.db, day5);
+    expect((await roomsForUser(t.db, "s1", day5)).shortlists).toEqual([
+      {
+        noticeKey: "950-multi",
+        company: "Brevan Howard",
+        role: "Graduate Trainee",
+        confirmed: false,
+        postedAt: ago(60).toISOString(),
+      },
+      {
+        noticeKey: "950-multi",
+        company: "Plutus Research",
+        role: "Quant Analyst",
+        confirmed: false,
+        postedAt: ago(60).toISOString(),
+      },
+    ]);
+    await cleanupRooms(t.db, new Date(NOW.getTime() + 22 * 24 * 3_600_000));
+    expect(await t.db.select().from(shortlistEntries)).toEqual([]);
+  });
+
+  it("asks for Intraday notices, stores rows cleanly, pushes venue alerts to shortlisted users, and reads board rows", async () => {
+    await t.db.insert(notices).values([
+      {
+        ...notice("960", ago(2), "PFA shortlist for MULTIPLE COMPANIES: 1. D. E. SHAW INDIA"),
+        noticeKey: "960-sl",
+        company: "MULTIPLE COMPANIES",
+      },
+      {
+        ...notice("961", ago(1), "All students eligible for placement are advised to take note of Intraday in the attached document.CDC,IITKharagpur"),
+        noticeKey: "961-intra",
+        company: "INTRADAY",
+      },
+    ]);
+    await t.db.insert(studentRolls).values({ userId: "s1", rollNo: "21CS30018" });
+    await t.db.insert(pushSubscriptions).values({ id: 1, userId: "s1", endpoint: "https://fcm.googleapis.com/1", p256dh: "p", auth: "a", kind: "web" });
+
+    await storeShortlistEntries(t.db, {
+      userId: "u1",
+      noticeKey: "960-sl",
+      fileSha256: "sl1",
+      entries: [{ company: "D. E. SHAW INDIA", role: "Technology Developer", roll: "21CS30018" }],
+      now: NOW,
+    });
+
+    expect((await roomNoticesWanted(t.db, "u1", NOW)).map((n) => n.id)).toContain("961");
+    expect((await findRoomNotice(t.db, "2026-2027", "961", NOW))?.noticeKey).toBe("961-intra");
+
+    const stored = await storeIntradaySchedule(t.db, {
+      userId: "u1",
+      noticeKey: "961-intra",
+      fileSha256: "in1",
+      entries: [
+        { mode: "Offline", company: "D. E. SHAW INDIA", profile: "Technology Developer", reportingRoom: "TR 121 https://chat.whatsapp.com/FooBar", allottedRooms: "TR 122 - TR 128" },
+        { mode: "Online", company: "QUANTBOX RESEARCH", profile: "Quant Analyst", reportingRoom: "TR 321", allottedRooms: "TR 322 - TR 328" },
+      ],
+      now: NOW,
+    });
+    expect(stored).toEqual({ status: "new", leaderChanged: true });
+
+    const alerts = await planRoomAlerts(t.db, "961-intra", NOW);
+    expect(alerts).toEqual([
+      {
+        subId: 1,
+        title: "D. E. SHAW INDIA (Offline): report at TR 121",
+        body: "Allotted: TR 122 - TR 128. All the best!",
+        url: "/my#shortlists",
+        urgent: true,
+      },
+    ]);
+    expect(await planRoomAlerts(t.db, "961-intra", NOW)).toEqual([]);
+
+    const sheets = await intradayForBoard(t.db, NOW);
+    expect(sheets).toHaveLength(1);
+    expect(sheets[0].entries.map((e) => [e.company, e.reportingRoom])).toEqual([
+      ["D. E. SHAW INDIA", "TR 121"],
+      ["QUANTBOX RESEARCH", "TR 321"],
+    ]);
+  });
+
+  it("picks up inline extended shortlists without PDF attachments in roomsForUser and pushes alerts on sync", async () => {
+    await t.db.insert(notices).values({
+      ...notice("2010", ago(0.5), "PFB the extended shortlist for D. E. Shaw for Analyst:22ME3FP4923MA10029CDC, IIT Kharagpur", false),
+      noticeKey: "2010-deshaw",
+      company: "D.E. Shaw",
+      verified: true,
+    });
+    await t.db.insert(studentRolls).values({ userId: "s2", rollNo: "22ME3FP49" });
+    await t.db.insert(pushSubscriptions).values({ id: 2, userId: "s2", endpoint: "https://fcm.googleapis.com/2", p256dh: "p", auth: "a", kind: "web" });
+
+    // Even before syncInlineShortlists runs, roomsForUser reads already-stored inline notices.
+    const before = await roomsForUser(t.db, "s2", NOW);
+    expect(before.shortlists).toEqual([
+      {
+        noticeKey: "2010-deshaw",
+        company: "D.E. Shaw",
+        role: "Analyst",
+        confirmed: true,
+        postedAt: ago(0.5).toISOString(),
+      },
+    ]);
+
+    const notified = await syncInlineShortlists(t.db, { userId: "u1", now: NOW });
+    expect(notified).toEqual(["2010-deshaw"]);
+    const alerts = await planRoomAlerts(t.db, "2010-deshaw", NOW);
+    expect(alerts).toEqual([
+      {
+        subId: 2,
+        title: "D.E. Shaw interviews: you're shortlisted!",
+        body: "Role: Analyst. Check CDC Board for details. All the best!",
+        url: "/my#shortlists",
+        urgent: true,
+      },
+    ]);
   });
 });

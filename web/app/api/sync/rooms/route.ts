@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
 import { after } from "next/server";
+import { refreshShared, SHARED } from "@/lib/cache/shared";
 import { getDb } from "@/lib/db/client";
 import { uploads } from "@/lib/db/schema";
-import { parseRoomPdf } from "@/lib/rooms/parse";
-import { deliverRoomAlerts, findRoomNotice, hasSentRoomList, storeRoomList } from "@/lib/rooms/store";
+import { isInterviewShortlistNotice, isIntradayNotice } from "@/lib/rooms/notice";
+import { parseIntradayPdf, parseRoomPdf, parseShortlistPdf } from "@/lib/rooms/parse";
+import { deliverRoomAlerts, findRoomNotice, hasSentRoomList, storeIntradaySchedule, storeRoomList, storeShortlistEntries } from "@/lib/rooms/store";
 import { requireApiKeyUser } from "@/lib/session";
 import { consumeRateLimit } from "@/lib/sync/ratelimit";
 import { readCapped } from "@/lib/sync/upload";
@@ -43,6 +45,36 @@ export async function POST(req: Request) {
   const record = (result: "accepted" | "rejected", reason: string | null, rows = 0) =>
     db.insert(uploads).values({ userId: user.id, kind: "roomList", sha256: fileSha256, bytes: bytes.byteLength, result, reason, counts: { new: rows, updated: 0 } });
 
+  if (isIntradayNotice(notice.content, notice.company)) {
+    const parsed = await parseIntradayPdf(bytes);
+    if ("error" in parsed) {
+      await record("rejected", parsed.error);
+      return Response.json({ accepted: false, reason: parsed.error }, { status: 422 });
+    }
+    const stored = await storeIntradaySchedule(db, { userId: user.id, noticeKey: notice.noticeKey, fileSha256, entries: parsed.entries, now });
+    await record("accepted", stored.status === "new" ? null : stored.status, parsed.entries.length);
+    if (stored.leaderChanged) {
+      await refreshShared(SHARED.rooms);
+      after(() => deliverRoomAlerts(db, notice.noticeKey, now));
+    }
+    return Response.json({ accepted: true, status: stored.status, rows: parsed.entries.length });
+  }
+
+  if (isInterviewShortlistNotice(notice.content, notice.company)) {
+    const parsed = await parseShortlistPdf(bytes, { fallbackCompany: notice.company });
+    if ("error" in parsed) {
+      await record("rejected", parsed.error);
+      return Response.json({ accepted: false, reason: parsed.error }, { status: 422 });
+    }
+    const stored = await storeShortlistEntries(db, { userId: user.id, noticeKey: notice.noticeKey, fileSha256, entries: parsed.entries, now });
+    await record("accepted", stored.status === "new" ? null : stored.status, parsed.entries.length);
+    if (stored.leaderChanged) {
+      await refreshShared(SHARED.rooms);
+      after(() => deliverRoomAlerts(db, notice.noticeKey, now));
+    }
+    return Response.json({ accepted: true, status: stored.status, rows: parsed.entries.length });
+  }
+
   const parsed = await parseRoomPdf(bytes);
   if ("error" in parsed) {
     await record("rejected", parsed.error);
@@ -50,6 +82,9 @@ export async function POST(req: Request) {
   }
   const stored = await storeRoomList(db, { userId: user.id, noticeKey: notice.noticeKey, fileSha256, rows: parsed.rows, now });
   await record("accepted", stored.status === "new" ? null : stored.status, parsed.rows.length);
-  if (stored.leaderChanged) after(() => deliverRoomAlerts(db, notice.noticeKey, now));
+  if (stored.leaderChanged) {
+    await refreshShared(SHARED.rooms);
+    after(() => deliverRoomAlerts(db, notice.noticeKey, now));
+  }
   return Response.json({ accepted: true, status: stored.status, rows: parsed.rows.length });
 }

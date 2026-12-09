@@ -30,6 +30,11 @@ const TABS: Item[] = [
     icon: glyph(<><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3 12.5h18" /></>),
   },
   {
+    href: "/my",
+    label: "My",
+    icon: glyph(<><circle cx="12" cy="8" r="3.5" /><path d="M5 20a7 7 0 0 1 14 0" /></>),
+  },
+  {
     href: "/schedule",
     label: "Schedule",
     icon: glyph(<><rect x="3.5" y="5" width="17" height="15" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>),
@@ -38,11 +43,6 @@ const TABS: Item[] = [
     href: "/notices",
     label: "Notices",
     icon: glyph(<><path d="M6 3h8.5L19 7.5V21H6z" /><path d="M14 3v5h5M9 13h7M9 17h5" /></>),
-  },
-  {
-    href: "/alerts",
-    label: "Alerts",
-    icon: glyph(<><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></>),
   },
 ];
 
@@ -55,18 +55,23 @@ export function AppNav({ email, isAdmin }: Props) {
   const install = useSyncExternalStore(subscribeInstall, installKind, () => null);
   const closeMenu = () => document.getElementById(MENU_ID)?.hidePopover?.();
   const current = (href: string) => (isCurrent(pathname, href) ? "page" : undefined);
-  const more = [{ href: "/setup", label: "Get started" }, { href: "/extension", label: "Extension" }, ...(isAdmin ? [{ href: "/admin", label: "Admin" }] : [])];
+  const more = [
+    { href: "/alerts", label: "Alerts" },
+    { href: "/setup", label: "Get started" },
+    { href: "/extension", label: "Extension" },
+    ...(isAdmin ? [{ href: "/admin", label: "Admin" }] : []),
+  ];
 
   return (
     <>
       <header className="topbar">
         <div className="topbar-inner">
-          <Link href="/" className="brand">
+          <Link prefetch={false} href="/" className="brand">
             CDC<span>·</span>Board
           </Link>
           <nav className="nav" aria-label="Main">
             {[...TABS, ...more].map((item) => (
-              <Link key={item.href} href={item.href} aria-current={current(item.href)}>
+              <Link prefetch={false} key={item.href} href={item.href} aria-current={current(item.href)}>
                 {item.label}
               </Link>
             ))}
@@ -81,7 +86,7 @@ export function AppNav({ email, isAdmin }: Props) {
           <div id={MENU_ID} popover="auto" className="more-menu">
             <p className="muted small">{email}</p>
             {more.map((item) => (
-              <Link key={item.href} href={item.href} aria-current={current(item.href)} onClick={closeMenu}>
+              <Link prefetch={false} key={item.href} href={item.href} aria-current={current(item.href)} onClick={closeMenu}>
                 {item.label}
               </Link>
             ))}
@@ -103,7 +108,7 @@ export function AppNav({ email, isAdmin }: Props) {
       </header>
       <nav className="tabbar" aria-label="Main">
         {TABS.map((tab) => (
-          <Link key={tab.href} href={tab.href} aria-current={current(tab.href)}>
+          <Link prefetch={false} key={tab.href} href={tab.href} aria-current={current(tab.href)}>
             {tab.icon}
             <span>{tab.label}</span>
           </Link>

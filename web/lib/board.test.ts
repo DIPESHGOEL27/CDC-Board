@@ -92,6 +92,13 @@ describe("listJobs", () => {
     expect(job.listing).toMatchObject({ cgpaCutoff: "7.5", description: "", departments: [{ name: "Computer Science", programs: [] }] });
   });
 
+  it("lists jobs without their pages for the Board and Schedule, keeping each student's state", async () => {
+    const slim = await listJobs(t.db, "me", NOW, { slim: true });
+    const job = slim.find((j) => j.jobKey === "2026-2027-1-1");
+    expect(job).toMatchObject({ company: expect.any(String), applied: true, detail: null, listing: null });
+    expect(slim.map((j) => j.jobKey).sort()).toEqual((await listJobs(t.db, "me", NOW)).map((j) => j.jobKey).sort());
+  });
+
   it("lists everything when asked for the full jobs (the Excel export)", async () => {
     const [job] = (await listJobs(t.db, "me", NOW, { full: true })).filter((j) => j.jobKey === "2026-2027-1-1");
     expect(job.trimmed).toBe(false);

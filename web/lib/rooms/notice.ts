@@ -17,14 +17,35 @@ export function isRoomListNotice(content: string): boolean {
   return ROOM_LIST.test(content);
 }
 
-// A test shortlist's PDF often has a room column (Urban Company, 9 Nov, posted no separate room list).
-const TEST_SHORTLIST = /\btest\s{1,3}shortlists?\b/i;
-/** Room lists and test shortlists, for Postgres (`~*`). */
-export const ROOMS_SQL = `${ROOM_LIST_SQL}|test[[:space:]]+shortlists?`;
+// A test shortlist's PDF often has a room column (Urban Company, 9 Nov), or lists who made an assessment/coding round.
+const TEST_SHORTLIST =
+  /\btest\s{1,3}shortlists?\b|\btask\s{1,3}shortlists?\b|\bshortlist(?:s|ed)?\b[^.\n]{0,60}\b(?:assessment|test|coding\s{1,3}round|further\s{1,3}process)\b/i;
+const INTERVIEW_SHORTLIST =
+  /\binterview\s{1,3}short?lists?\b|\bextended\s{1,3}short?lists?\b|\bshort?list(?:s|ed)?\b[^.\n]{0,60}\binterviews?\b|\bshort?list\s{1,3}for\s{1,3}multiple\s{1,3}companies\b/i;
+export const INTERVIEW_SHORTLIST_SQL =
+  "interview[[:space:]]+short?lists?|extended[[:space:]]+short?lists?|short?list(s|ed)?[^.\\n]{0,60}interviews?|short?list[[:space:]]+for[[:space:]]+multiple[[:space:]]+companies";
+const INTRADAY = /\bintraday\b/i;
+export const INTRADAY_SQL = "intraday";
+/** Room lists, test shortlists, interview shortlists, and Intraday venue sheets, for Postgres (`~*`). */
+export const ROOMS_SQL = `${ROOM_LIST_SQL}|short?lists?|${INTRADAY_SQL}`;
 
-/** A notice whose attachment may name each student's room: a room list, or a test shortlist. */
-export function mayCarryRooms(content: string): boolean {
-  return ROOM_LIST.test(content) || TEST_SHORTLIST.test(content);
+/** A notice whose attachment is a day-wise Intraday interview venue schedule. */
+export function isIntradayNotice(content: string, company = ""): boolean {
+  return INTRADAY.test(company) || INTRADAY.test(content);
+}
+
+/** A notice whose attachment or inline roll list announces an interview shortlist. */
+export function isInterviewShortlistNotice(content: string, company = ""): boolean {
+  if (isIntradayNotice(content, company) || ROOM_LIST.test(content) || TEST_SHORTLIST.test(content)) return false;
+  return (
+    INTERVIEW_SHORTLIST.test(content) ||
+    (/\bshort?lists?\b/i.test(content) && /\d{2}[A-Z]{2}[0-9A-Z]{5}/.test(content) && !/\b(?:scheduled|venue\s*[:-])\b/i.test(content))
+  );
+}
+
+/** A notice whose attachment may name each student's room, shortlist status, or Intraday reporting room. */
+export function mayCarryRooms(content: string, company = ""): boolean {
+  return ROOM_LIST.test(content) || TEST_SHORTLIST.test(content) || INTERVIEW_SHORTLIST.test(content) || isIntradayNotice(content, company);
 }
 
 /** Which list a notice posts: a room list, or a test shortlist (which may or may not give rooms). */
@@ -72,7 +93,7 @@ const UNDATED_OVER_MS = 24 * HOUR_MS;
 // CDC posts room lists before the test, or just after it starts; a start further back is a slip of the date.
 const POSTED_LATE_MS = HOUR_MS;
 
-type DatedNotice = { content: string; noticeAt: Date | null };
+type DatedNotice = { company?: string; content: string; noticeAt: Date | null };
 
 /**
  * When the test starts, as the notice says ("scheduled from 6:00 PM onwards on 11th November"). A start hours before
@@ -87,6 +108,9 @@ export function testStartOf(notice: DatedNotice): Date | null {
 
 /** The test a room notice is for is over: its list no longer shows, isn't fetched, and is deleted. */
 export function isTestOver(notice: DatedNotice, now: Date): boolean {
+  if (isInterviewShortlistNotice(notice.content, notice.company ?? "") || isIntradayNotice(notice.content, notice.company ?? "")) {
+    return false;
+  }
   const start = testStartOf(notice);
   if (start) return now.getTime() > start.getTime() + TEST_OVER_MS;
   return notice.noticeAt ? now.getTime() > notice.noticeAt.getTime() + UNDATED_OVER_MS : false;
@@ -110,6 +134,46 @@ export function roomAlertText(notice: RoomNotice, room: string, name = ""): { ti
   const wish = first ? `All the best, ${first}!` : "All the best!";
   if (!room) return { title: `${what}: you're on the shortlist`, body: `${where || "From CDC's test shortlist on ERP."} ${wish}` };
   return { title: `${what}: your room is ${room}`, body: `${where || "From CDC's room list on ERP."} ${wish}` };
+}
+
+/** The push a student gets when their roll number appears on a single- or multi-company interview shortlist. */
+export function shortlistAlertText(
+  matches: { company: string; role: string }[],
+  name = "",
+): { title: string; body: string } {
+  const first = firstName(name);
+  const wish = first ? `All the best, ${first}!` : "All the best!";
+  const companies = [...new Set(matches.map((m) => m.company).filter(Boolean))];
+  if (companies.length <= 1) {
+    const company = companies[0] ?? "CDC";
+    const roles = [...new Set(matches.map((m) => m.role).filter(Boolean))];
+    return {
+      title: `${company} interviews: you're shortlisted!`,
+      body: `${roles.length ? `Role: ${roles.join(", ")}. ` : ""}Check CDC Board for details. ${wish}`,
+    };
+  }
+  const head = companies.slice(0, 2).join(", ");
+  const rest = companies.length - 2;
+  return {
+    title: `Interview shortlist: ${head}${rest > 0 ? ` + ${rest} more` : ""}`,
+    body: `Shortlisted for ${companies.join(", ")}. ${wish}`,
+  };
+}
+
+/** The push a student gets when CDC posts Intraday reporting & allotted rooms for their shortlisted company. */
+export function intradayAlertText(
+  row: { company: string; mode: string; reportingRoom: string; allottedRooms: string },
+  name = "",
+): { title: string; body: string } {
+  const first = firstName(name);
+  const wish = first ? `All the best, ${first}!` : "All the best!";
+  const mode = row.mode ? ` (${row.mode})` : "";
+  const room = row.reportingRoom || row.allottedRooms || "see My CDC";
+  const allotted = row.allottedRooms && row.allottedRooms !== row.reportingRoom ? `Allotted: ${row.allottedRooms}. ` : "";
+  return {
+    title: `${row.company}${mode}: report at ${room}`,
+    body: `${allotted}${wish}`,
+  };
 }
 
 /** "DIPESH GOEL" → "Dipesh"; '' for an account name that isn't a name (a roll number, an email). */

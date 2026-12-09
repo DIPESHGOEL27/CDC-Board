@@ -3,11 +3,13 @@
 import { type MouseEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { isToFill, type Todo } from "@/lib/actions/todos";
 import type { BoardJob } from "@/lib/board";
+import type { CompanyDriveLabel } from "@/lib/companies/labels";
 import type { JobMark } from "@/lib/db/schema";
 import { formatCtc, formatDuration, formatIst, hoursLeft } from "@/lib/format";
 import { canMark, myJobState, STATE_CHIP, type MyJobState } from "@/lib/jobs/my-state";
 import { companyKeyOf, effectiveApplied } from "@/lib/jobs/preferences";
 import { departmentOptions, summarizeJob, type JobSummary } from "@/lib/jobs/summary";
+import { companyNameKey } from "@/lib/schedule/match";
 import { useCountEveryRole } from "../useCountEveryRole";
 import { useDoneMarks } from "../useDoneMarks";
 import { useNow } from "../useNow";
@@ -21,19 +23,21 @@ type Props = {
   /** The student's preferred role per company (company key → job key), and companies with a preference form. */
   preferences: Record<string, string>;
   preferenceCompanies: string[];
+  driveLabels?: Record<string, CompanyDriveLabel>;
   now: string;
   focusKey: string | null;
   /** Admins also get the Excel downloads. */
   isAdmin: boolean;
 };
 type Sort = "endDesc" | "endAsc" | "ctc" | "company";
-type Status = "all" | "open" | "soon" | "upcoming" | "applied" | "forms" | "closed";
+type Status = "all" | "open" | "soon" | "early" | "upcoming" | "applied" | "forms" | "closed";
 
 const PAGE_SIZE = 25;
 const STATUSES: { value: Status; label: string }[] = [
   { value: "all", label: "All" },
   { value: "open", label: "Open now" },
   { value: "soon", label: "Closing ≤ 48 h" },
+  { value: "early", label: "Day 0–2" },
   { value: "upcoming", label: "Upcoming" },
   { value: "applied", label: "Applied" },
   { value: "forms", label: "Forms to fill" },
@@ -135,7 +139,7 @@ function SelectionLine({ summary }: { summary: JobSummary }) {
   return parts.length ? <>{parts.join(" · ")}</> : <span className="muted">—</span>;
 }
 
-export function JobsTable({ jobs, forms, preferences, preferenceCompanies, now: renderedAt, focusKey, isAdmin }: Props) {
+export function JobsTable({ jobs, forms, preferences, preferenceCompanies, driveLabels = {}, now: renderedAt, focusKey, isAdmin }: Props) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<Status>("all");
   // Every job shows, labelled "Not for you" where ERP doesn't show it; hiding those is the student's choice.
@@ -217,11 +221,16 @@ export function JobsTable({ jobs, forms, preferences, preferenceCompanies, now: 
   const now = new Date();
   const q = query.trim().toLowerCase();
   const min = parseFloat(minLpa);
+  const driveFor = (j: BoardJob) => driveLabels[companyNameKey(j.company)];
   const matchesStatus = (j: BoardJob, s: Status) => {
     if (s === "all") return true;
     if (s === "soon") {
       const left = hoursLeft(j.resumeEnd, now);
       return j.status === "open" && left != null && left <= SOON_HOURS;
+    }
+    if (s === "early") {
+      const d = driveFor(j);
+      return Boolean(d?.inEarlyBasket || d?.day);
     }
     if (s === "applied") return isApplied(j);
     // An open row stays while its last form is ticked, so a slip can be undone where it happened.
@@ -458,6 +467,9 @@ export function JobsTable({ jobs, forms, preferences, preferenceCompanies, now: 
               const isOpen = expanded.has(j.jobKey);
               const state = myJobState(stateOf(j));
               const chip = STATE_CHIP[state];
+              const summary = summaries.get(j.jobKey)!;
+              const drive = driveFor(j);
+              const hasBond = /^yes/i.test(summary.bond);
               const isStarred = starred.has(j.jobKey);
               const jdPdf = j.documents.find((d) => d.kind === "jd");
               // The whole row opens the details; its own buttons and links keep their meaning.
@@ -481,6 +493,16 @@ export function JobsTable({ jobs, forms, preferences, preferenceCompanies, now: 
                     <div className="company">{j.company}</div>
                     <div className="chips">
                       {chip && <span className={`badge ${chip.tone}`}>{chip.label}</span>}
+                      {drive?.day && (
+                        <span className={`badge ${drive.day === "Day 0" ? "urgent" : "upcoming"}`} title={drive.detail}>
+                          {drive.day}
+                        </span>
+                      )}
+                      {hasBond && (
+                        <span className="badge urgent" title={`Bond: ${summary.bond}`}>
+                          Bond
+                        </span>
+                      )}
                       <FormsBadge items={formsFor(j)} done={formsDone} now={formsAt} />
                       <PreferenceBadge job={j} />
                       {myDepartment && state !== "not_for_you" && (

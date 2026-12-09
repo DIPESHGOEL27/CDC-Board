@@ -16,7 +16,7 @@ export default function SupportPage() {
       </p>
 
       <p>
-        Setting up for the first time? The <Link href="/guide">setup guide</Link> walks through every step, with fixes
+        Setting up for the first time? The <Link prefetch={false} href="/guide">setup guide</Link> walks through every step, with fixes
         for the usual problems.
       </p>
 
@@ -61,7 +61,7 @@ export default function SupportPage() {
         </li>
       </ul>
       <p className="small">
-        <Link href="/privacy">CDC Board privacy policy</Link>
+        <Link prefetch={false} href="/privacy">CDC Board privacy policy</Link>
       </p>
 
       <h2 id="easyerp" style={{ marginTop: 16 }}>EasyERP AutoLogin</h2>
@@ -91,7 +91,7 @@ export default function SupportPage() {
       </ul>
       <p className="small">
         Report EasyERP problems on <a href="https://github.com/DIPESHGOEL27/EasyERP/issues">GitHub</a> or by email.{" "}
-        <Link href="/privacy/easyerp">EasyERP AutoLogin privacy policy</Link>
+        <Link prefetch={false} href="/privacy/easyerp">EasyERP AutoLogin privacy policy</Link>
       </p>
     </main>
   );

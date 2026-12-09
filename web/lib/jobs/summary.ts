@@ -46,6 +46,9 @@ const LIST_FIELD_LABELS = [
   "If Yes, Mode",
   "Is there a CGPA Criteria?",
   "If Yes, minimum CGPA required",
+  "Bonds",
+  "Bond Duration",
+  "Bond Amount",
 ].map(normalize);
 
 export function listFields(fields: Record<string, string>): Record<string, string> {

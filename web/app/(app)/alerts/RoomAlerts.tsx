@@ -46,7 +46,7 @@ export function RoomAlerts({ initialRoll }: { initialRoll: string | null }) {
       <h2 id="rooms-title">Test room alerts</h2>
       <p className="small muted">
         CDC posts the room list for a test about half an hour before it starts. Save your roll number and your room comes to
-        this device as soon as any student&apos;s extension reads the list from ERP. It also shows on the Schedule page.
+        this device as soon as any student&apos;s extension reads the list from ERP. It also shows on your My page.
       </p>
       <form className="toolbar" style={{ margin: 0 }} onSubmit={submit}>
         <label className="check">

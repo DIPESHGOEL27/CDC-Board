@@ -92,6 +92,17 @@ export async function getJobPages(db: Db, jobKey: string): Promise<JobPages | nu
   return row ? jobPages(row.d, row.l, true) : null;
 }
 
+/** A job's full pages and its CV deadline (how long a browser may keep them: a closed job's never change). */
+export async function getJobPagesWithEnd(db: Db, jobKey: string): Promise<{ pages: JobPages; resumeEnd: Date | null } | null> {
+  const [row] = await db
+    .select({ end: jobs.resumeEnd, d: jobDetails, l: jobListingPages })
+    .from(jobs)
+    .leftJoin(jobDetails, eq(jobDetails.jobKey, jobs.jobKey))
+    .leftJoin(jobListingPages, eq(jobListingPages.jobKey, jobs.jobKey))
+    .where(eq(jobs.jobKey, jobKey));
+  return row ? { pages: jobPages(row.d, row.l, true), resumeEnd: row.end } : null;
+}
+
 /** A job as every student sees it, without anyone's own state; JSON-safe so it can sit in the shared cache. */
 type SharedJob = Omit<BoardJob, "status" | "sighted" | "starred" | "forMe" | "mark" | "applied" | "trimmed"> & {
   firstSeenAt: string;
@@ -122,7 +133,7 @@ function sharedJob(j: JobRow, pages: JobPages): SharedJob {
 }
 
 // Detail fields the list may need (listFields picks the exact labels); the rest stay in the database until a job opens.
-const LIST_FIELD_PATTERNS = ["%shortlist%resume%", "%written test%", "%if yes%mode%", "%cgpa criteria%", "%minimum cgpa%"];
+const LIST_FIELD_PATTERNS = ["%shortlist%resume%", "%written test%", "%if yes%mode%", "%cgpa criteria%", "%minimum cgpa%", "%bond%"];
 
 /**
  * Every job, trimmed in the query itself: no descriptions, department names only, a handful of detail fields
@@ -168,6 +179,15 @@ async function readListJobs(db: Db): Promise<SharedJob[]> {
   );
 }
 
+/**
+ * Every job without its pages (no detail or listing: about a tenth of the list's size), for the Board and Schedule,
+ * which only need names, dates, pay and documents.
+ */
+async function readSlimJobs(db: Db): Promise<SharedJob[]> {
+  const rows = await db.select().from(jobs).orderBy(desc(jobs.resumeEnd));
+  return rows.map((j) => sharedJob(j, { detail: null, listing: null }));
+}
+
 async function readFullJobs(db: Db): Promise<SharedJob[]> {
   const rows = await db
     .select()
@@ -185,9 +205,19 @@ const parseDate = (iso: string | null) => (iso ? new Date(iso) : null);
  * Trimmed for the pages' lists (and shared between students through the cache) unless `full` (the Excel export,
  * and extensions reading the board).
  */
-export async function listJobs(db: Db, userId: string, now = new Date(), { full = false } = {}): Promise<BoardJob[]> {
+export async function listJobs(
+  db: Db,
+  userId: string,
+  now = new Date(),
+  { full = false, slim = false } = {},
+): Promise<BoardJob[]> {
+  const shared = full
+    ? readFullJobs(db)
+    : slim
+      ? sharedRead(db, "jobs:slim:v1", SHARED.jobs, readSlimJobs)
+      : sharedRead(db, "jobs:list:v1", SHARED.jobs, readListJobs);
   const [rows, mySightings, myStars, myMarks, myApplications, [myState]] = await Promise.all([
-    full ? readFullJobs(db) : sharedRead(db, "jobs:list:v1", SHARED.jobs, readListJobs),
+    shared,
     db.select({ jobKey: jobSightings.jobKey }).from(jobSightings).where(eq(jobSightings.userId, userId)),
     db.select({ jobKey: jobStars.jobKey }).from(jobStars).where(eq(jobStars.userId, userId)),
     db.select({ jobKey: jobMarks.jobKey, mark: jobMarks.mark }).from(jobMarks).where(eq(jobMarks.userId, userId)),
@@ -220,7 +250,7 @@ export type NoticeQuery = { q?: string; type?: string; category?: string; page?:
  */
 export async function listNotices(db: Db, query: NoticeQuery) {
   if (query.q || query.type || query.category || query.since) return readNotices(db, query);
-  const key = `notices:latest:v1:${query.pageSize ?? ""}:${query.page ?? 1}`;
+  const key = `notices:latest:v2:${query.pageSize ?? ""}:${query.page ?? 1}`;
   const cached = await sharedRead(db, key, SHARED.notices, async (d) => {
     const result = await readNotices(d, query);
     return { ...result, items: result.items.map((n) => ({ ...n, noticeAt: n.noticeAt?.toISOString() ?? null })) };

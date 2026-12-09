@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setDbForTests } from "@/lib/db/client";
-import { notices, roomLists, testRooms, uploads } from "@/lib/db/schema";
+import { intradaySchedules, notices, roomLists, shortlistEntries, testRooms, uploads } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/test/db";
 import { makePdf } from "@/test/pdf";
 
@@ -90,5 +90,59 @@ describe("room list uploads", () => {
     expect(await (await post("b", "not a pdf")).json()).toEqual({ accepted: true, status: "already_sent" });
     expect((await t.db.select().from(roomLists)).map((l) => l.contributorIds)).toEqual([["a", "b"]]);
     expect(await t.db.$count(testRooms)).toBe(1179);
+  });
+
+  it("parses and stores a multi-company interview shortlist PDF", async () => {
+    await t.db.insert(notices).values({
+      noticeKey: "902-x",
+      noticeId: "902",
+      year: "2026-2027",
+      rawDateTime: "x",
+      noticeAt: new Date(Date.now() - 3_600_000),
+      company: "MULTIPLE COMPANIES",
+      content: "PFA the shortlist for MULTIPLE COMPANIES for the respective roles as follows: 1.Brevan Howard 2.Goldman Sachs",
+      hasAttachments: true,
+      firstContributorId: "c",
+    });
+    const pdf = makePdf([[
+      { x: 50, y: 740, text: "Brevan Howard" },
+      { x: 250, y: 740, text: "Goldman Sachs" },
+      { x: 50, y: 720, text: "Graduate Trainee" },
+      { x: 250, y: 720, text: "Quant Strategist" },
+      { x: 55, y: 700, text: "22CS30011" },
+      { x: 255, y: 700, text: "22CS30011" },
+    ]]);
+    const res = await post("a", pdf, { "x-year": "2026-2027", "x-notice-id": "902" });
+    expect(await res.json()).toEqual({ accepted: true, status: "new", rows: 2 });
+    expect(await t.db.$count(shortlistEntries)).toBe(2);
+  });
+
+  it("parses and stores an Intraday venue schedule PDF", async () => {
+    await t.db.insert(notices).values({
+      noticeKey: "903-x",
+      noticeId: "903",
+      year: "2026-2027",
+      rawDateTime: "x",
+      noticeAt: new Date(Date.now() - 3_600_000),
+      company: "INTRADAY",
+      content: "All students eligible for placement are advised to take note of Intraday in the attached document.",
+      hasAttachments: true,
+      firstContributorId: "c",
+    });
+    const pdf = makePdf([[
+      { x: 40, y: 740, text: "Mode" },
+      { x: 100, y: 740, text: "Company" },
+      { x: 240, y: 740, text: "Profile" },
+      { x: 360, y: 740, text: "Reporting Room" },
+      { x: 460, y: 740, text: "Alloted Rooms" },
+      { x: 40, y: 720, text: "Offline" },
+      { x: 100, y: 720, text: "D. E. SHAW INDIA" },
+      { x: 240, y: 720, text: "Technology Developer" },
+      { x: 360, y: 720, text: "TR 121" },
+      { x: 460, y: 720, text: "TR 122 - TR 128" },
+    ]]);
+    const res = await post("a", pdf, { "x-year": "2026-2027", "x-notice-id": "903" });
+    expect(await res.json()).toEqual({ accepted: true, status: "new", rows: 1 });
+    expect(await t.db.$count(intradaySchedules)).toBe(1);
   });
 });

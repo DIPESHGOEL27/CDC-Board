@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { deliverEvents } from "@/lib/alerts/deliver";
 import { refreshShared, SHARED } from "@/lib/cache/shared";
 import { getDb } from "@/lib/db/client";
-import { roomNoticesWanted } from "@/lib/rooms/store";
+import { deliverRoomAlerts, roomNoticesWanted, syncInlineShortlists } from "@/lib/rooms/store";
 import { requireApiKeyUser } from "@/lib/session";
 import {
   ingestJobDetail,
@@ -71,6 +71,12 @@ export async function POST(req: Request) {
   const changed = kind === "noticeBodies" ? result.counts.new > 0 : result.counts.new + result.counts.updated > 0;
   if (accepted && changed) {
     await refreshShared(kind === "notices" || kind === "noticeBodies" ? SHARED.notices : SHARED.jobs);
+  }
+  if (accepted && changed && (kind === "notices" || kind === "noticeBodies")) {
+    after(async () => {
+      const inlineChanged = await syncInlineShortlists(db, { userId: user.id, now });
+      for (const noticeKey of inlineChanged) await deliverRoomAlerts(db, noticeKey, now);
+    });
   }
   // A room list just posted is fetched by this browser in the same cycle, not at the next check-in.
   const roomListsWanted = accepted && kind === "notices" && result.counts.new ? await roomNoticesWanted(db, user.id, now) : [];
